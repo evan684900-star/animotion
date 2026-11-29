@@ -2,6 +2,7 @@
 import { M, clipsOn, clipEnd, mediaById, trackById } from './model.js';
 import { animFrame, gifFrame } from './media.js';
 import { makeCanvas } from '../util.js';
+import { gradeActive, applyGrade, GRADE } from './grade.js';
 import { TRANSITION_LIST, TRANSITION_BY_ID, EFFECT_LIST, applyFx, applyTransition, layer } from './fx.js';
 
 export const hooks = { redraw: () => {}, onElement: () => {} };
@@ -55,7 +56,35 @@ export const FILTERS = {
   drama: { label: 'Dramatique', contrast: 150, brightness: 90, saturate: 70 },
   reve: { label: 'Rêve', brightness: 110, saturate: 120, blur: 1, tint: ['#ff7ad9', 0.08] },
   delave: { label: 'Délavé', contrast: 80, brightness: 110, saturate: 70 },
+  // préréglages qui utilisent aussi l'étalonnage avancé (champ grade, dosé par l'intensité du filtre)
+  portrait: { label: 'Portrait doux', cat: 'Portrait', brightness: 104, contrast: 94, saturate: 104, grade: { clarity: -30, highlights: 10, temperature: 6 } },
+  teint: { label: 'Teint naturel', cat: 'Portrait', grade: { vibrance: 15, temperature: 6, shadows: 12 } },
+  eclat: { label: 'Éclaircissement doux', cat: 'Portrait', brightness: 106, grade: { shadows: 28, highlights: -12, clarity: -10 } },
+  tealorange: { label: 'Teal & orange', cat: 'Cinéma', contrast: 110, grade: { vibrance: 20, wheels: { lift: { x: -0.531, y: -0.142, l: 0 }, gain: { x: 0.390, y: 0.225, l: 0 } } } },
+  'cine-froid': { label: 'Tons froids', cat: 'Cinéma', contrast: 108, grade: { temperature: -38, tint: 6, shadows: -8 } },
+  'cine-chaud': { label: 'Tons chauds', cat: 'Cinéma', contrast: 106, grade: { temperature: 38, vibrance: 10 } },
+  kodak: { label: 'Kodak', cat: 'Cinéma', contrast: 112, saturate: 112, grade: { temperature: 16, blacks: -10, highlights: -12, vibrance: 15 } },
+  fuji: { label: 'Fuji', cat: 'Cinéma', contrast: 105, grade: { temperature: -8, tint: -10, hsl: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [-8, -12, 0], [0, 0, 0], [0, 10, 0], [0, 0, 0], [0, 0, 0]] } },
+  'nb-contraste': { label: 'N&B contrasté', cat: 'Noir et blanc', grayscale: 100, contrast: 145 },
+  'nb-argentique': { label: 'N&B argentique', cat: 'Noir et blanc', grayscale: 100, contrast: 115, grade: { grain: 35, vignette: 30 } },
+  'nb-estompe': { label: 'N&B estompé', cat: 'Noir et blanc', grayscale: 100, contrast: 82, brightness: 108, grade: { blacks: 30 } },
+  nourriture: { label: 'Nourriture', cat: 'Thèmes', saturate: 118, grade: { temperature: 14, vibrance: 25, clarity: 15 } },
+  paysage: { label: 'Paysage', cat: 'Thèmes', saturate: 112, grade: { vibrance: 30, clarity: 25, hsl: [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 18, 0], [0, 0, 0], [0, 25, -10], [0, 0, 0], [0, 0, 0]] } },
+  'nuit-ville': { label: 'Nuit en ville', cat: 'Thèmes', contrast: 110, grade: { temperature: -28, shadows: -10, highlights: 12, vibrance: 25 } },
+  'retro-70': { label: 'Années 70', cat: 'Thèmes', sepia: 22, grade: { blacks: 22, grain: 25, temperature: 18, wheels: { lift: { x: 0.287, y: 0.201, l: 0 } } } },
 };
+/** Étalonnage du clip + celui de son filtre (dosé par l'intensité) */
+export function effectiveGrade(c) {
+  const f = FILTERS[c.filter?.name];
+  if (!f?.grade) return c.grade;
+  const k = (c.filter?.amount ?? 100) / 100, g = c.grade ? structuredClone(c.grade) : GRADE();
+  for (const [key, v] of Object.entries(f.grade)) {
+    if (typeof v === 'number') g[key] = (g[key] || 0) + v * k;
+    else if (key === 'hsl') v.forEach((t, i) => t.forEach((x, j) => (g.hsl[i][j] += x * k)));
+    else if (key === 'wheels') for (const [w, o] of Object.entries(v)) { g.wheels[w].x += o.x * k; g.wheels[w].y += o.y * k; g.wheels[w].l += (o.l || 0) * k; }
+  }
+  return g;
+}
 const NEUTRAL = { brightness: 100, contrast: 100, saturate: 100, hue: 0, blur: 0, grayscale: 0, sepia: 0, invert: 0 };
 
 function filterOf(c, extraBlur, sx) {
@@ -167,6 +196,23 @@ export function renderShape(c) {
       x.moveTo(0, h * 0.35); x.lineTo(w * 0.6, h * 0.35); x.lineTo(w * 0.6, 0); x.lineTo(w, cy);
       x.lineTo(w * 0.6, h); x.lineTo(w * 0.6, h * 0.65); x.lineTo(0, h * 0.65); x.closePath();
       break;
+    case 'ring': x.lineWidth = r * 0.16; x.strokeStyle = c.color || '#2f8cff'; x.ellipse(cx, cy, w / 2 - x.lineWidth / 2, h / 2 - x.lineWidth / 2, 0, 0, Math.PI * 2); x.stroke(); shapeCache.set(key, cv); return cv;
+    case 'check': x.lineWidth = r * 0.24; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = c.color || '#2fd47a'; x.moveTo(w * 0.15, h * 0.55); x.lineTo(w * 0.42, h * 0.8); x.lineTo(w * 0.86, h * 0.22); x.stroke(); shapeCache.set(key, cv); return cv;
+    case 'cross': x.lineWidth = r * 0.24; x.lineCap = 'round'; x.strokeStyle = c.color || '#ff004d'; x.moveTo(w * 0.2, h * 0.2); x.lineTo(w * 0.8, h * 0.8); x.moveTo(w * 0.8, h * 0.2); x.lineTo(w * 0.2, h * 0.8); x.stroke(); shapeCache.set(key, cv); return cv;
+    case 'burst':
+      for (let i = 0; i < 32; i++) { const a = (i * Math.PI) / 16, rr = i % 2 ? r * 0.78 : r; x[i ? 'lineTo' : 'moveTo'](cx + Math.cos(a) * rr, cy + Math.sin(a) * rr); }
+      x.closePath();
+      break;
+    case 'bubble':
+      x.roundRect(0, 0, w, h * 0.78, Math.min(w, h) * 0.18);
+      x.moveTo(w * 0.22, h * 0.7); x.lineTo(w * 0.14, h); x.lineTo(w * 0.42, h * 0.74);
+      break;
+    case 'curve-arrow': {
+      x.lineWidth = r * 0.14; x.lineCap = 'round'; x.strokeStyle = c.color || '#ffec27';
+      x.moveTo(w * 0.12, h * 0.85); x.quadraticCurveTo(w * 0.15, h * 0.2, w * 0.78, h * 0.25); x.stroke();
+      x.beginPath(); x.fillStyle = c.color || '#ffec27'; x.moveTo(w * 0.95, h * 0.25); x.lineTo(w * 0.7, h * 0.05); x.lineTo(w * 0.72, h * 0.45); x.closePath(); x.fill();
+      shapeCache.set(key, cv); return cv;
+    }
     default: x.rect(0, 0, w, h);
   }
   x.fill();
@@ -226,7 +272,31 @@ const backOut = (t) => { const k = 1.70158; return 1 + (k + 1) * (t - 1) ** 3 + 
 export const ANIMS = {
   none: 'Aucune', fade: 'Fondu', 'slide-left': 'Glisser ←', 'slide-right': 'Glisser →', 'slide-up': 'Glisser ↑', 'slide-down': 'Glisser ↓',
   'zoom-in': 'Zoom avant', 'zoom-out': 'Zoom arrière', pop: 'Rebond', spin: 'Rotation', blur: 'Flou', bounce: 'Chute rebondie',
+  elastique: 'Élastique', glitch: 'Glitch', vague: 'Vague', tombe: 'Tombe du ciel', flip: 'Retournement',
 };
+/** Animations en boucle, pendant toute la durée du clip */
+export const LOOPS = {
+  none: 'Aucune', pulse: 'Pulsation', battement: 'Battement de cœur', flotte: 'Flotter', balance: 'Balancer', rebond: 'Rebondir',
+  tremble: 'Trembler', tourne: 'Tourner', clignote: 'Clignoter', glitch: 'Glitch', vague: 'Vague', zoomlent: 'Zoom lent', respire: 'Respirer',
+};
+function applyLoop(type, t, speed, tf) {
+  const s = speed || 1, x = t * s;
+  switch (type) {
+    case 'pulse': tf.scale *= 1 + 0.07 * Math.sin(x * Math.PI * 2); break;
+    case 'battement': { const p = x % 1, g = (m) => Math.exp(-(((p - m) / 0.06) ** 2)); tf.scale *= 1 + 0.12 * Math.max(g(0.15), 0.7 * g(0.35)); break; }
+    case 'flotte': tf.y += Math.sin(x * Math.PI) * 0.015; break;
+    case 'balance': tf.rotation += Math.sin(x * Math.PI * 1.4) * 8; break;
+    case 'rebond': tf.y -= Math.abs(Math.sin(x * Math.PI * 1.6)) * 0.04; break;
+    case 'tremble': { const f = Math.floor(x * 24); tf.x += (hashA(f) - 0.5) * 0.008; tf.y += (hashA(f + 7) - 0.5) * 0.008; break; }
+    case 'tourne': tf.rotation += x * 90; break;
+    case 'clignote': tf.opacity *= Math.sin(x * Math.PI * 3) > -0.2 ? 1 : 0.15; break;
+    case 'glitch': { const f = Math.floor(x * 12); if (hashA(f) > 0.7) { tf.x += (hashA(f + 3) - 0.5) * 0.04; tf.opacity *= 0.7; } break; }
+    case 'vague': tf.rotation += Math.sin(x * Math.PI * 2) * 4; tf.y += Math.sin(x * Math.PI * 2 + 1) * 0.01; tf.scale *= 1 + Math.sin(x * Math.PI * 2 + 2) * 0.02; break;
+    case 'zoomlent': tf.scale *= 1 + Math.min(1, x / 8) * 0.25; break;
+    case 'respire': tf.scale *= 1 + 0.03 * Math.sin(x * Math.PI); tf.opacity *= 0.85 + 0.15 * Math.sin(x * Math.PI); break;
+  }
+}
+const hashA = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v); };
 function applyAnim(type, a, tf, out) {
   // a : 0 = invisible (début de l'entrée / fin de la sortie), 1 = normal
   if (type === 'none' || a >= 1) return;
@@ -242,6 +312,11 @@ function applyAnim(type, a, tf, out) {
     case 'pop': tf.scale *= Math.max(0, backOut(a)); break;
     case 'spin': tf.rotation += (1 - e) * (out ? 180 : -180); tf.scale *= 0.4 + 0.6 * e; tf.opacity *= e; break;
     case 'blur': tf.blur += (1 - e) * 24; tf.opacity *= e; break;
+    case 'elastique': { const el2 = a >= 1 ? 1 : 2 ** (-10 * a) * Math.sin((a * 10 - 0.75) * ((2 * Math.PI) / 3)) + 1; tf.scale *= Math.max(0, el2); break; }
+    case 'glitch': { const f = Math.floor(a * 20); tf.x += (1 - a) * (hashA(f) - 0.5) * 0.08; tf.opacity *= a < 0.95 && hashA(f + 9) > 0.6 ? 0.2 : 1; break; }
+    case 'vague': tf.rotation += (1 - e) * Math.sin(a * 12) * 15; tf.opacity *= e; tf.y += (1 - e) * 0.05; break;
+    case 'tombe': tf.y -= (1 - e) * 0.8; tf.rotation += (1 - e) * (out ? -25 : 25); break;
+    case 'flip': tf.scale *= Math.max(0.01, Math.abs(Math.cos((1 - e) * Math.PI / 2))); tf.opacity *= Math.min(1, a * 2); break;
     case 'bounce': {
       const b = a < 0.55 ? (a / 0.55) ** 2 : a < 0.8 ? 1 - 0.18 * Math.sin(((a - 0.55) / 0.25) * Math.PI) : 1 - 0.06 * Math.sin(((a - 0.8) / 0.2) * Math.PI);
       tf.y -= (1 - b) * (out ? -0.7 : 0.7);
@@ -259,6 +334,7 @@ function transformAt(c, local) {
   }
   if (c.animIn?.type !== 'none' && c.animIn.duration > 0) applyAnim(c.animIn.type, Math.min(1, local / c.animIn.duration), tf, false);
   if (c.animOut?.type !== 'none' && c.animOut.duration > 0) applyAnim(c.animOut.type, Math.min(1, (c.duration - local) / c.animOut.duration), tf, true);
+  if (c.animLoop?.type && c.animLoop.type !== 'none') applyLoop(c.animLoop.type, local, c.animLoop.speed, tf);
   return tf;
 }
 
@@ -325,10 +401,11 @@ export function drawClip(ctx, c, t, W, H, mod = {}, bounds = null) {
   ctx.imageSmoothingEnabled = !s.pixel;
   ctx.filter = f.css;
   const ov = c.overlay && M.media.get(c.overlay.media)?.img;
-  if (c.chroma?.enabled || f.tint || ov) {
+  const grade = effectiveGrade(c), gr = gradeActive(grade);
+  if (c.chroma?.enabled || f.tint || ov || gr) {
     // passage par une image intermédiaire : incrustation, teinte et/ou filtre perso (image par-dessus)
     let img = c.chroma?.enabled ? chromaKey(s.src, sx, sy, sw, sh, dw, dh, c.chroma) : null;
-    if (f.tint || ov) {
+    if (f.tint || ov || gr) {
       const w = Math.max(1, Math.round(Math.min(dw, 1920))), h = Math.max(1, Math.round(Math.min(dh, 1920)));
       offCv.width = w;
       offCv.height = h;
@@ -358,6 +435,8 @@ export function drawClip(ctx, c, t, W, H, mod = {}, bounds = null) {
         o.globalCompositeOperation = 'source-over';
       }
       img = offCv;
+      // étalonnage avancé (carte graphique)
+      if (gr) img = applyGrade(offCv, w, h, grade, Math.floor(local * (M.project.fps || 30)));
     }
     ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
   } else ctx.drawImage(s.src, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);

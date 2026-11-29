@@ -940,3 +940,21 @@ body.resizing.h { cursor: row-resize !important; }
 .brush-shape:hover { border-color: var(--accent-strong); color: #fff; }
 .brush-shape.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
 .upd-log { margin: 8px 0; padding: 10px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border2); font: 12px/1.5 Consolas, monospace; white-space: pre-wrap; user-select: text; max-height: 220px; overflow: auto; }
+/* étalonnage */
+.gr-chips { display: flex; gap: 5px; margin: 6px 0; }
+.gr-chip { width: 24px; height: 24px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.gr-chip.active { border-color: #fff; box-shadow: 0 0 0 2px var(--accent); }
+.gr-tabs { display: flex; gap: 3px; margin: 6px 0; }
+.gr-tab { flex: 1; padding: 4px; border-radius: 6px; border: 1px solid var(--border2); background: var(--bg); color: var(--c); cursor: pointer; font-size: 11.5px; }
+.gr-tab.active { border-color: var(--c); background: var(--panel3); }
+.gr-curve { width: 100%; aspect-ratio: 1; border-radius: 8px; border: 1px solid var(--border2); cursor: crosshair; touch-action: none; display: block; }
+.gr-wheels { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.gr-wheel { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); }
+.gr-wheel canvas { width: 100%; max-width: 84px; aspect-ratio: 1; cursor: crosshair; touch-action: none; }
+.gr-wheel input { width: 100%; }
+.mt-card:hover .mt-wiggle { animation: wiggle 0.6s ease-in-out infinite; display: inline-block; }
+@keyframes wiggle { 25% { transform: rotate(-12deg) scale(1.1); } 75% { transform: rotate(12deg) scale(1.1); } }
+.mt-sfx-play { position: absolute; top: 4px; right: 4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 10px; background: var(--accent); color: #fff; }
+.mt-sfx-play:hover { filter: brightness(1.2); }
+.mt-voices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; margin: 6px 0; }
+.mt-voices .btn { justify-content: center; }

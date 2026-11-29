@@ -1,9 +1,10 @@
 // Mode Montage : bibliothèque (médias, textes, stickers, formes, effets, transitions, filtres, audio)
 import { M, emitChange, selectedClips, commit, fmtTime, clipEnd } from './model.js';
 import { addMedia, addAnimation, ALL_EXT, EXT, kindOf, parseAnimo } from './media.js';
-import { addMediaClip, addText, addSticker, addShape, addColor, addEffect, applyToSelection, TEXT_PRESETS, cuts, setTransitions } from './edit.js';
+import { addMediaClip, addText, addSticker, addShape, addColor, addEffect, applyToSelection, TEXT_PRESETS, cuts, setTransitions, ANIMATED_STICKERS, addAnimatedSticker } from './edit.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, applyFx, applyTransition } from './fx.js';
 import { renderOnline, stopPreview } from './online.js';
+import { SFX, addSfx, previewSfx } from './audiotools.js';
 import { myFilters, createFilter, deleteFilter, applyFilter } from './myfilters.js';
 import { EFFECTS, TRANSITIONS, FILTERS } from './engine.js';
 import { openFiles } from '../platform.js';
@@ -16,7 +17,7 @@ const TABS = [
   ['effects', '✨', 'Effets'], ['transitions', '⇋', 'Transitions'], ['filters', '🎨', 'Filtres'], ['audio', '🎵', 'Audio'], ['online', '🌐', 'En ligne'],
 ];
 const STICKERS = '😀 😂 🤣 😍 🥰 😎 🤩 🥳 😭 😡 🤯 😱 🤔 🙄 😴 🤡 👻 💀 👽 🤖 👾 🎃 💩 🙈 👍 👎 👏 🙌 💪 🤝 ✌️ 🤞 👀 💯 🔥 ✨ ⭐ 🌟 💥 💫 ⚡ 💧 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💕 🎉 🎊 🎁 🏆 🥇 🎮 🕹️ 🎬 🎵 🎶 🎤 📸 💡 💰 💎 🚀 🌈 ☀️ 🌙 ⛄ 🍕 🍔 🍩 🍿 🐱 🐶 🦊 🐸 🐉 🦄 🐝 🌸 🌵 🍀 ⚽ 🏀 ❓ ❗ ✅ ❌ ⚠️ ➡️ ⬅️ ⬆️ ⬇️'.split(' ');
-const SHAPES = [['rect', '⬛', 'Rectangle'], ['round', '▢', 'Arrondi'], ['circle', '⚫', 'Cercle'], ['triangle', '🔺', 'Triangle'], ['star', '⭐', 'Étoile'], ['heart', '❤️', 'Cœur'], ['arrow', '➡️', 'Flèche']];
+const SHAPES = [['ring', '⭕', 'Anneau'], ['check', '✔️', 'Coche'], ['cross', '✖️', 'Croix'], ['burst', '💥', 'Badge'], ['bubble', '💬', 'Bulle'], ['curve-arrow', '↪️', 'Flèche courbe'], ['rect', '⬛', 'Rectangle'], ['round', '▢', 'Arrondi'], ['circle', '⚫', 'Cercle'], ['triangle', '🔺', 'Triangle'], ['star', '⭐', 'Étoile'], ['heart', '❤️', 'Cœur'], ['arrow', '➡️', 'Flèche']];
 const COLORS = ['#000000', '#ffffff', '#2f8cff', '#ff004d', '#ffec27', '#00e436', '#ff77a8', '#ffa300', '#7e2553', '#1d2b53', '#29adff', '#5fd35f'];
 
 let root, current = 'media', recorder = null;
@@ -152,6 +153,10 @@ function text(body) {
 }
 
 function stickers(body) {
+  heading(body, 'Autocollants animés', 'Flèches, cercles, badges… qui bougent tout seuls. Couleur, taille et animation réglables à droite.');
+  const anim = el('div', 'mt-cards');
+  ANIMATED_STICKERS.forEach(([, ic, label], i) => card(anim, `<span class="mt-big mt-wiggle">${ic}</span>${label}`, label, () => addAnimatedSticker(i)));
+  body.appendChild(anim);
   heading(body, 'Stickers', 'Clique sur un emoji pour l’ajouter. Pour un sticker animé, importe un GIF dans Médias.');
   const grid = el('div', 'mt-emoji');
   for (const e of STICKERS) {
@@ -318,14 +323,20 @@ function transitions(body) {
 
 function filters(body) {
   heading(body, 'Filtres', 'Sélectionne un ou plusieurs clips, puis choisis un filtre. Intensité réglable à droite.');
-  const grid = el('div', 'mt-cards');
-  const sw = { none: 'linear-gradient(135deg,#2f8cff,#ff77a8)' };
-  for (const [k, f] of Object.entries(FILTERS)) {
-    const css = [f.brightness && `brightness(${f.brightness}%)`, f.contrast && `contrast(${f.contrast}%)`, f.saturate && `saturate(${f.saturate}%)`, f.hue && `hue-rotate(${f.hue}deg)`, f.grayscale && `grayscale(${f.grayscale}%)`, f.sepia && `sepia(${f.sepia}%)`].filter(Boolean).join(' ');
-    card(grid, `<span class="mt-filterprev" style="filter:${css || 'none'};background:${sw.none}"></span>${f.label}`, f.label, () =>
-      applyToSelection((c) => { if (!['audio', 'effect'].includes(c.type)) c.filter = { name: k, amount: c.filter?.amount ?? 100 }; }, `Filtre « ${f.label} » appliqué 🎨`));
+  const sw = 'linear-gradient(135deg,#2f8cff,#ff77a8)';
+  const groups = new Map();
+  for (const [k, f] of Object.entries(FILTERS)) (groups.get(f.cat || 'Classiques') || groups.set(f.cat || 'Classiques', []).get(f.cat || 'Classiques')).push([k, f]);
+  for (const [cat, list] of groups) {
+    if (cat !== 'Classiques') body.appendChild(el('h4', 'mt-lib-h', escapeHtml(cat)));
+    const grid = el('div', 'mt-cards');
+    for (const [k, f] of list) {
+      const css = [f.brightness && `brightness(${f.brightness}%)`, f.contrast && `contrast(${f.contrast}%)`, f.saturate && `saturate(${f.saturate}%)`, f.hue && `hue-rotate(${f.hue}deg)`, f.grayscale && `grayscale(${f.grayscale}%)`, f.sepia && `sepia(${f.sepia}%)`,
+        f.grade?.temperature > 0 && `sepia(${Math.min(40, f.grade.temperature)}%)`, f.grade?.temperature < 0 && `hue-rotate(${Math.round(f.grade.temperature / 2)}deg)`].filter(Boolean).join(' ');
+      card(grid, `<span class="mt-filterprev" style="filter:${css || 'none'};background:${sw}"></span>${f.label}`, f.label, () =>
+        applyToSelection((c) => { if (!['audio', 'effect'].includes(c.type)) c.filter = { name: k, amount: c.filter?.amount ?? 100 }; }, `Filtre « ${f.label} » appliqué 🎨`));
+    }
+    body.appendChild(grid);
   }
-  body.appendChild(grid);
   // --- filtres perso : une image par-dessus le clip
   heading(body, 'Mes filtres', 'Une image de ton choix (texture, poussière, lumière, dégradé…) posée sur le clip. Opacité et mélange réglables à droite.');
   const mine = el('div', 'mt-cards');
@@ -352,6 +363,17 @@ function audio(body) {
   top.append(imp, rec);
   body.appendChild(top);
   body.appendChild(el('p', 'mt-tip', 'La voix off s’enregistre pendant que le montage se lit, à partir de la tête de lecture.'));
+  heading(body, 'Bruitages', 'Fabriqués par l’appli, sans Internet. ▶ pour écouter, clic pour ajouter à la tête de lecture. Plus de sons dans l’onglet En ligne.');
+  const sfx = el('div', 'mt-cards');
+  SFX.forEach(([, ic, label], i) => {
+    const b = card(sfx, `<span class="mt-big">${ic}</span>${label}`, label, () => addSfx(i));
+    const pl = el('span', 'mt-sfx-play', '▶');
+    pl.title = 'Écouter';
+    pl.onclick = (e) => { e.stopPropagation(); previewSfx(i); };
+    b.style.position = 'relative';
+    b.appendChild(pl);
+  });
+  body.appendChild(sfx);
   const list = M.project.media.filter((m) => m.kind === 'audio');
   if (!list.length) body.appendChild(el('div', 'mt-empty', 'Aucun son pour l’instant 🔇'));
   const grid = el('div', 'mt-media-grid list');

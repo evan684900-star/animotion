@@ -71,9 +71,21 @@ export function addSticker(emoji) {
   c.animIn = { type: 'pop', duration: 0.4 };
   return place(c, null, M.time);
 }
-export function addShape(kind, color = '#2f8cff') {
-  const c = makeClip('shape', null, { name: 'Forme', duration: 4, color, shape: { kind, w: kind === 'arrow' ? 500 : 400, h: kind === 'arrow' ? 260 : 400 } });
+export function addShape(kind, color = '#2f8cff', extra = {}) {
+  const c = makeClip('shape', null, { name: 'Forme', duration: 4, color, shape: { kind, w: kind === 'arrow' ? 500 : kind === 'bubble' ? 520 : 400, h: kind === 'arrow' ? 260 : 400 }, ...extra });
   return place(c, null, M.time);
+}
+/** Autocollants animés : une forme + une animation d'entrée et une boucle */
+export const ANIMATED_STICKERS = [
+  ['curve-arrow', '↪️', 'Flèche', '#ffec27', 'rebond'], ['ring', '⭕', 'Cercle', '#ff004d', 'pulse'], ['check', '✅', 'Validé', '#2fd47a', 'battement'],
+  ['cross', '❌', 'Refusé', '#ff004d', 'tremble'], ['burst', '💥', 'Badge NEW', '#ffa300', 'tourne'], ['bubble', '💬', 'Bulle', '#ffffff', 'flotte'],
+  ['heart', '❤️', 'Cœur', '#ff4f7b', 'battement'], ['star', '⭐', 'Étoile', '#ffec27', 'balance'], ['arrow', '➡️', 'Flèche droite', '#29adff', 'vague'],
+];
+export function addAnimatedSticker(i) {
+  const [kind, , label, color, loop] = ANIMATED_STICKERS[i];
+  const c = addShape(kind, color, { name: label, animIn: { type: 'pop', duration: 0.4 }, animOut: { type: 'fade', duration: 0.3 }, animLoop: { type: loop, speed: 1 } });
+  c.transform.scale = 0.6;
+  return c;
 }
 export function addColor(color = '#000000') {
   const c = makeClip('color', null, { name: 'Fond de couleur', duration: 5, color });

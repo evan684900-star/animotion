@@ -491,6 +491,70 @@ tr('Stylisés', 'kaleido', 'Kaléidoscope', '🔮', (c, A, B, p, W, H) => {
   if (g > 0.02) { c.save(); c.globalAlpha = g * 0.6; c.translate(W, 0); c.scale(-1, 1); put(c, src, W, H, { r: g * Math.PI * 0.5, s: 1 + g }); c.restore(); }
 }, 0.8);
 
+
+// --- Nouvelles transitions (impact, étirement, page, snap…)
+tr('Zoom et mouvement', 'etirement', 'Étirement', '↔️', (c, A, B, p, W, H) => { const e = ease(p); put(c, A, W, H, { sx: 1 + e * 2.5, sy: 1 - e * 0.15, a: 1 - e, f: `blur(${e * 8 * (W / 1920)}px)` }); put(c, B, W, H, { sx: 3.5 - 2.5 * e, sy: 0.85 + 0.15 * e, a: e, f: `blur(${(1 - e) * 8 * (W / 1920)}px)` }); }, 0.6);
+tr('Zoom et mouvement', 'etirement-v', 'Étirement vertical', '↕️', (c, A, B, p, W, H) => { const e = ease(p); put(c, A, W, H, { sy: 1 + e * 2.5, sx: 1 - e * 0.15, a: 1 - e }); put(c, B, W, H, { sy: 3.5 - 2.5 * e, sx: 0.85 + 0.15 * e, a: e }); }, 0.6);
+tr('Zoom et mouvement', 'impact', 'Impact', '💢', (c, A, B, p, W, H) => {
+  if (p < 0.3) put(c, A, W, H, { s: 1 + p * 0.3 });
+  else { const q = (p - 0.3) / 0.7, f = Math.floor(q * 30), a = (1 - q) * 0.05; put(c, B, W, H, { s: 1 + (1 - eo(q)) * 0.35, x: (hash(f) - 0.5) * a, y: (hash(f + 3) - 0.5) * a }); }
+  overlay(c, W, H, '#fff', cl(1 - Math.abs(p - 0.3) * 6));
+}, 0.6);
+tr('Zoom et mouvement', 'snap', 'Snap (zoom éclair)', '⚡', (c, A, B, p, W, H) => {
+  const s = bell(p) * 0.18;
+  if (p < 0.5) zoomSmear(c, A, W, H, { s: 1 + ei(p * 2) * 0.6 }, s);
+  else zoomSmear(c, B, W, H, { s: 1.6 - eo((p - 0.5) * 2) * 0.6 }, s);
+}, 0.4);
+tr('Zoom et mouvement', 'cadre-mobile', 'Cadre mobile', '🖼️', (c, A, B, p, W, H) => {
+  const e = ease(p);
+  put(c, A, W, H, { s: 1 - 0.25 * e, f: `brightness(${100 - 50 * e}%)` });
+  const q = eo(cl(p * 1.4)), s = 0.55 + 0.45 * ease(cl((p - 0.45) / 0.55));
+  c.save(); c.shadowColor = 'rgba(0,0,0,.6)'; c.shadowBlur = 30 * (W / 1920);
+  put(c, B, W, H, { s, x: (1 - q) * 0.9, r: (1 - q) * 0.12 });
+  c.restore();
+}, 0.9);
+tr('Masques et 3D', 'page', 'Page qui tourne', '📖', (c, A, B, p, W, H) => {
+  const e = ease(p), x = W * (1 - e), fold = Math.min(W - x, x) * 0.5 + W * 0.02 * bell(p);
+  put(c, B, W, H);
+  clipped(c, A, (k) => k.rect(0, 0, x, H));
+  if (e > 0 && e < 1) {
+    // le dos de la page qui se replie, avec une ombre
+    c.save();
+    c.beginPath(); c.rect(x - fold, 0, fold, H); c.clip();
+    c.translate(2 * x, 0); c.scale(-1, 1);
+    c.drawImage(A, 0, 0);
+    c.restore();
+    const g = c.createLinearGradient(x - fold, 0, x, 0);
+    g.addColorStop(0, 'rgba(255,255,255,.55)'); g.addColorStop(0.7, 'rgba(230,230,230,.35)'); g.addColorStop(1, 'rgba(0,0,0,.45)');
+    c.fillStyle = g; c.fillRect(x - fold, 0, fold, H);
+    const sh = c.createLinearGradient(x, 0, x + W * 0.06, 0);
+    sh.addColorStop(0, 'rgba(0,0,0,.45)'); sh.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = sh; c.fillRect(x, 0, W * 0.06, H);
+  }
+}, 1);
+tr('Masques et 3D', 'cube-haut', 'Cube vers le haut', '🧊', (c, A, B, p, W, H) => {
+  const e = ease(p), ys = H * (1 - e), n = 24;
+  for (const [src, y0, y1, w0, w1, br] of [[A, 0, ys, W * (1 - 0.22 * e), W, 100 - 45 * e], [B, ys, H, W, W * (1 - 0.22 * (1 - e)), 55 + 45 * e]]) {
+    const h = y1 - y0; if (h < 1) continue;
+    for (let i = 0; i < n; i++) { const ww = w0 + ((w1 - w0) * (i + 0.5)) / n; c.drawImage(src, 0, (i / n) * H, W, H / n + 0.5, (W - ww) / 2, y0 + (i / n) * h, ww, h / n + 0.6); }
+    if (br < 100) { c.save(); c.globalAlpha *= (100 - br) / 100; c.fillStyle = '#000'; c.fillRect(0, y0, W, h); c.restore(); }
+  }
+}, 0.8);
+tr('Stylisés', 'flash-parasite', 'Flash parasite', '📛', (c, A, B, p, W, H) => {
+  swap(c, A, B, W, H, p, 0.06);
+  const g = bell(p), f = Math.floor(p * 40);
+  c.save(); c.fillStyle = '#fff';
+  for (let i = 0; i < 14; i++) if (hash(f * 9 + i) < g) { c.globalAlpha = 0.5 + 0.5 * hash(i + f); c.fillRect(0, hash(f + i * 7) * H, W, H * 0.004 * (1 + hash(i) * 6)); }
+  c.restore();
+  overlay(c, W, H, '#fff', cl(1 - Math.abs(p - 0.5) * 8) * 0.8);
+}, 0.4);
+tr('Stylisés', 'tremble-rgb', 'Coupure numérique', '📉', (c, A, B, p, W, H) => {
+  const src = p < 0.5 ? A : B, g = bell(p), f = Math.floor(p * 24);
+  const n = 12, h = H / n;
+  for (let i = 0; i < n; i++) c.drawImage(src, 0, i * h, W, h, hash(f + i) < g * 0.8 ? (hash(i * 3 + f) - 0.5) * W * 0.25 * g : 0, i * h, W, h + 0.5);
+  put(c, channel(src, W, H, '#00ffff'), W, H, { x: 0.015 * g, a: g * 0.6, op: 'screen' });
+}, 0.5);
+
 export const TRANSITION_LIST = T;
 export const TRANSITION_BY_ID = Object.fromEntries(T.map((t) => [t.id, t]));
 
@@ -987,6 +1051,298 @@ fx('Particules et météo', 'poussiere', 'Poussière dorée', '✨', (ctx, k, l,
   }
   ctx.restore();
 });
+
+
+// ---------------------------------------------------------- effets supplémentaires (tremblements, rétro, distorsions, lumière, artistique, ambiance)
+/** Carte des bords (Sobel) sur une image réduite : { w, h, d (pixels), mag (0..1) } */
+function edges(ctx, W, maxW = 640) {
+  const s = Math.min(1, maxW / W), w = Math.max(2, Math.round(W * s)), h = Math.max(2, Math.round(ctx.canvas.height * s));
+  const [, x] = scratch(6, w, h, true);
+  x.drawImage(ctx.canvas, 0, 0, w, h);
+  const d = x.getImageData(0, 0, w, h).data, L = new Float32Array(w * h), mag = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) L[i] = lum(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]);
+  for (let y = 1; y < h - 1; y++) for (let x2 = 1; x2 < w - 1; x2++) {
+    const i = y * w + x2;
+    const gx = -L[i - w - 1] - 2 * L[i - 1] - L[i + w - 1] + L[i - w + 1] + 2 * L[i + 1] + L[i + w + 1];
+    const gy = -L[i - w - 1] - 2 * L[i - w] - L[i - w + 1] + L[i + w - 1] + 2 * L[i + w] + L[i + w + 1];
+    mag[i] = Math.min(1, Math.hypot(gx, gy));
+  }
+  return { w, h, d, mag };
+}
+/** Dessine une image de w × h (tableau RGBA) agrandie sur tout le cadre */
+function blit(ctx, W, H, w, h, rgba, a = 1, op = 'source-over', smooth = true) {
+  const [c, x] = scratch(4, w, h);
+  const img = x.createImageData(w, h);
+  img.data.set(rgba);
+  x.putImageData(img, 0, 0);
+  ctx.save();
+  ctx.globalAlpha *= Math.min(1, a);
+  ctx.globalCompositeOperation = op;
+  ctx.imageSmoothingEnabled = smooth;
+  ctx.drawImage(c, 0, 0, w, h, 0, 0, W, H);
+  ctx.restore();
+}
+/** Déformation : chaque point (u,v) de l'image finale va chercher la couleur en map(u,v) */
+function remap(ctx, W, H, k, map, maxW = 640) {
+  const s = Math.min(1, maxW / W), w = Math.max(2, Math.round(W * s)), h = Math.max(2, Math.round(H * s));
+  const [, x] = scratch(6, w, h, true);
+  x.drawImage(ctx.canvas, 0, 0, w, h);
+  const src = x.getImageData(0, 0, w, h).data, out = new Uint8ClampedArray(w * h * 4);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const [u, v] = map(i / w, j / h);
+    const si = Math.max(0, Math.min(w - 1, Math.round(u * w))), sj = Math.max(0, Math.min(h - 1, Math.round(v * h)));
+    const o = (j * w + i) * 4, q = (sj * w + si) * 4;
+    out[o] = src[q]; out[o + 1] = src[q + 1]; out[o + 2] = src[q + 2]; out[o + 3] = 255;
+  }
+  blit(ctx, W, H, w, h, out, Math.min(1, k * 1.4));
+}
+const shake = (ctx, W, H, env, l, ax, ay, rot = 0, smooth = false) => {
+  const f = smooth ? l * 4 : Math.floor(l * env.fps);
+  const nx = smooth ? noise1(f) - 0.5 : hash(f) - 0.5, ny = smooth ? noise1(f + 50) - 0.5 : hash(f + 9) - 0.5;
+  redraw(ctx, W, H, env, { x: nx * ax, y: ny * ay, r: (smooth ? noise1(f + 90) - 0.5 : hash(f + 4) - 0.5) * rot, s: 1 + Math.max(ax, ay) * 0.8 });
+};
+fx('Mouvement de caméra', 'tremblement-h', 'Tremblement horizontal', '↔️', (ctx, k, l, d, W, H, env) => shake(ctx, W, H, env, l, 0.05 * k, 0));
+fx('Mouvement de caméra', 'tremblement-v', 'Tremblement vertical', '↕️', (ctx, k, l, d, W, H, env) => shake(ctx, W, H, env, l, 0, 0.05 * k));
+fx('Mouvement de caméra', 'tremblement-diag', 'Tremblement diagonal', '↗️', (ctx, k, l, d, W, H, env) => { const f = Math.floor(l * env.fps), a = (hash(f) - 0.5) * 0.05 * k; redraw(ctx, W, H, env, { x: a, y: a, s: 1 + 0.05 * k }); });
+fx('Mouvement de caméra', 'tremblement-doux', 'Tremblement doux', '〰️', (ctx, k, l, d, W, H, env) => shake(ctx, W, H, env, l, 0.025 * k, 0.025 * k, 0.02 * k, true));
+fx('Mouvement de caméra', 'zoom-rapide', 'Zoom rapide (punch)', '👊', (ctx, k, l, d, W, H, env) => { const t = l % 1; redraw(ctx, W, H, env, { s: 1 + 0.25 * k * (t < 0.12 ? eo(t / 0.12) : 1 - ease(cl((t - 0.12) / 0.5))) }); });
+fx('Mouvement de caméra', 'focus-zoom', 'Focus zoom', '🎯', (ctx, k, l, d, W, H, env) => {
+  const s = 1 + 0.35 * k * ease(cl(l / Math.min(d, 1.2)));
+  const src = copyOf(ctx);
+  ctx.save(); ctx.fillStyle = env.bg; ctx.fillRect(0, 0, W, H); ctx.restore();
+  put(ctx, src, W, H, { s, f: `blur(${6 * k * sc(W)}px)` });
+  ctx.save(); ctx.beginPath(); ctx.ellipse(W / 2, H / 2, W * 0.3, H * 0.34, 0, 0, Math.PI * 2); ctx.clip(); put(ctx, src, W, H, { s }); ctx.restore();
+});
+fx('Mouvement de caméra', 'rotation-continue', 'Rotation continue', '🔄', (ctx, k, l, d, W, H, env) => redraw(ctx, W, H, env, { r: l * Math.PI * 0.5 * k, s: 1.25 + 0.3 * k }));
+fx('Mouvement de caméra', 'bascule', 'Bascule', '🎢', (ctx, k, l, d, W, H, env) => redraw(ctx, W, H, env, { sx: 1 - 0.25 * k * Math.abs(Math.sin(l * 2.5)), r: Math.sin(l * 2.5) * 0.08 * k, s: 1.05 }));
+fx('Mouvement de caméra', 'pousse', 'Poussée élastique', '🪀', (ctx, k, l, d, W, H, env) => { const t = l % 1.5 / 1.5; redraw(ctx, W, H, env, { s: 1 + 0.2 * k * (1 - elasticOut(t)) }); });
+fx('Mouvement de caméra', 'tirage', 'Tirage (dézoom élastique)', '🧲', (ctx, k, l, d, W, H, env) => { const t = l % 1.5 / 1.5; redraw(ctx, W, H, env, { s: 1 + 0.25 * k - 0.25 * k * (1 - elasticOut(t)) }); });
+fx('Lumière', 'flash-noir', 'Flash noir', '⚫', (ctx, k, l, d, W, H) => overlay(ctx, W, H, '#000', k * Math.max(0, 1 - ((l * 2) % 1) * 3)));
+fx('Déformation', 'flou-vertical', 'Flou de mouvement vertical', '⇅', (ctx, k, l, d, W, H) => { const s = copyOf(ctx); for (let i = 1; i <= 4; i++) put(ctx, s, W, H, { y: (i - 2.5) * 0.014 * k, a: 0.3 }); });
+fx('Déformation', 'flou-circulaire', 'Flou circulaire', '🌀', (ctx, k, l, d, W, H) => { const s = copyOf(ctx); for (let i = 1; i <= 5; i++) put(ctx, s, W, H, { r: (i - 3) * 0.012 * k, a: 0.26 }); });
+
+// rétro
+const dateTxt = () => { const n = new Date(); return `'${String(n.getFullYear() % 100).padStart(2, '0')} ${n.getMonth() + 1} ${n.getDate()}`; };
+fx('Rétro et glitch', 'dateur', 'Dateur rétro', '📅', (ctx, k, l, d, W, H) => {
+  const u = sc(W);
+  ctx.save(); ctx.font = `bold ${54 * u}px Consolas, "Courier New", monospace`; ctx.textAlign = 'right'; ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#ff8a1f'; ctx.shadowColor = '#ff5a00'; ctx.shadowBlur = 10 * u; ctx.globalAlpha = 0.6 + 0.4 * k;
+  ctx.fillText(dateTxt(), W - 70 * u, H - 60 * u); ctx.restore();
+});
+fx('Rétro et glitch', 'vhs-camescope', 'Vieux caméscope', '📼', (ctx, k, l, d, W, H, env) => {
+  E.find((e) => e.id === 'vhs').apply(ctx, k, l, d, W, H, env);
+  E.find((e) => e.id === 'dateur').apply(ctx, k, l, d, W, H, env);
+  const u = sc(W); ctx.save(); ctx.fillStyle = '#fff'; ctx.font = `bold ${40 * u}px Consolas, monospace`; ctx.fillText('PLAY ▶', 60 * u, 80 * u); ctx.restore();
+});
+fx('Rétro et glitch', 'bande-magnetique', 'Bande magnétique', '🎞️', (ctx, k, l, d, W, H, env) => {
+  const s = copyOf(ctx), hh = Math.max(2, Math.round(H / 120));
+  ctx.save(); ctx.fillStyle = env.bg; ctx.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += hh) ctx.drawImage(s, 0, y, W, hh, Math.sin(y / H * 18 + l * 6) * W * 0.006 * k + (noise1(y / 40 + l * 3) - 0.5) * W * 0.01 * k, y, W, hh + 0.5);
+  ctx.restore();
+  put(ctx, channel(s, W, H, '#ff0000'), W, H, { x: 0.006 * k, a: 0.4 * k, op: 'screen', f: 'blur(2px)' });
+  scanlines(ctx, W, H, 0.35 * k);
+});
+fx('Rétro et glitch', 'defaut-lecture', 'Défaut de lecture', '⏯️', (ctx, k, l, d, W, H, env) => {
+  const f = Math.floor(l * env.fps), s = copyOf(ctx), bad = hash(Math.floor(l * 3)) < 0.5 * k;
+  if (bad) {
+    const y = hash(f) * H, h = H * (0.08 + 0.15 * hash(f + 1));
+    ctx.drawImage(s, 0, y, W, h, (hash(f + 2) - 0.5) * W * 0.3, y + (hash(f + 5) - 0.5) * 20, W, h);
+    noiseFill(ctx, W, h * 0.4, 0.8, f, 'source-over', 0.5, y + h * 0.8);
+  }
+  scanlines(ctx, W, H, 0.3 * k);
+});
+const filmLook = (grain, jit, warm) => (ctx, k, l, d, W, H, env) => {
+  const f = Math.floor(l * env.fps);
+  redraw(ctx, W, H, env, { x: (hash(f) - 0.5) * jit * k, y: (hash(f + 3) - 0.5) * jit * 1.5 * k, s: 1 + jit * 2 }, `sepia(${warm * k}%) contrast(${100 + 10 * k}%) brightness(${100 + (hash(f + 7) - 0.5) * 14 * k}%)`);
+  noiseFill(ctx, W, H, grain * k, f, 'overlay', grain > 0.3 ? 2 : 1);
+  if (hash(f * 3) < 0.25 * k) { ctx.save(); ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = Math.max(1, 2 * sc(W)); const x = hash(f + 11) * W; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke(); ctx.restore(); }
+  vignette(ctx, W, H, (0.4 + grain) * k, 0.3);
+};
+fx('Rétro et glitch', 'film-8mm', 'Pellicule 8 mm', '📽️', filmLook(0.55, 0.012, 45));
+fx('Rétro et glitch', 'film-16mm', 'Pellicule 16 mm', '🎥', filmLook(0.35, 0.006, 25));
+fx('Rétro et glitch', 'film-35mm', 'Pellicule 35 mm', '🎬', filmLook(0.18, 0.002, 10));
+fx('Rétro et glitch', 'projection', 'Projection cinéma', '📽️', (ctx, k, l, d, W, H, env) => {
+  const f = Math.floor(l * env.fps);
+  overlay(ctx, W, H, '#000', 0.1 * k + (hash(f) * 0.08) * k);
+  const g = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.2, W / 2, H / 2, Math.hypot(W, H) * 0.55);
+  g.addColorStop(0, 'rgba(255,240,210,0)'); g.addColorStop(1, `rgba(0,0,0,${0.85 * k})`);
+  ctx.save(); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); ctx.restore();
+  noiseFill(ctx, W, H, 0.15 * k, f, 'overlay');
+  ctx.save(); ctx.fillStyle = 'rgba(255,255,255,.6)';
+  for (let i = 0; i < 5; i++) if (hash(f * 5 + i) < 0.4 * k) { ctx.beginPath(); ctx.arc(hash(f + i * 13) * W, hash(f * 2 + i) * H, (1 + hash(i) * 3) * sc(W) * 2, 0, Math.PI * 2); ctx.fill(); }
+  ctx.restore();
+});
+fx('Rétro et glitch', 'perte-signal', 'Perte de signal', '📵', (ctx, k, l, d, W, H, env) => {
+  const t = l % 2.2;
+  if (t > 1.6 && t < 1.6 + 0.35 * k) {
+    overlay(ctx, W, H, '#1d3bd1', 1);
+    const u = sc(W); ctx.save(); ctx.fillStyle = '#fff'; ctx.font = `bold ${64 * u}px Consolas, monospace`; ctx.textAlign = 'center'; ctx.fillText('PAS DE SIGNAL', W / 2, H / 2); ctx.restore();
+  } else if (t > 1.4 && t < 1.6) noiseFill(ctx, W, H, 0.9 * k, Math.floor(l * env.fps), 'source-over', 0.6);
+  scanlines(ctx, W, H, 0.3 * k);
+});
+// glitch et distorsion
+fx('Rétro et glitch', 'decalage', 'Décalage numérique', '🔀', (ctx, k, l, d, W, H, env) => {
+  const s = copyOf(ctx), f = Math.floor(l * env.fps / 3), n = 18, h = H / n;
+  for (let i = 0; i < n; i++) if (hash(f * 7 + i) < 0.35 * k) ctx.drawImage(s, 0, i * h, W, h, (hash(f + i * 3) - 0.5) * W * 0.2 * k, i * h, W, h + 0.5);
+});
+fx('Déformation', 'censure', 'Censure (mosaïque)', '🔲', (ctx, k, l, d, W, H) => {
+  const rw = W * (0.2 + 0.25 * k), rh = H * (0.25 + 0.25 * k), x = (W - rw) / 2, y = (H - rh) / 2, b = Math.max(4, Math.round(28 * sc(W) * 1.5));
+  const w = Math.max(1, Math.round(rw / b)), h = Math.max(1, Math.round(rh / b));
+  const [c2, x2] = scratch(3, w, h);
+  x2.drawImage(ctx.canvas, x, y, rw, rh, 0, 0, w, h);
+  ctx.save(); ctx.imageSmoothingEnabled = false; ctx.drawImage(c2, 0, 0, w, h, x, y, rw, rh); ctx.restore();
+});
+fx('Déformation', 'liquide', 'Distorsion liquide', '💧', (ctx, k, l, d, W, H) => remap(ctx, W, H, 1, (u, v) => [u + Math.sin(v * 12 + l * 3) * 0.012 * k + Math.sin(v * 31 + l * 5) * 0.004 * k, v + Math.cos(u * 10 + l * 2.5) * 0.012 * k]));
+fx('Déformation', 'fisheye', 'Œil de poisson', '🐟', (ctx, k, l, d, W, H) => {
+  const asp = W / H;
+  remap(ctx, W, H, 1, (u, v) => { const x = (u - 0.5) * asp, y = v - 0.5, r = Math.hypot(x, y), m = 1 / (1 + 0.9 * k * r * r * 2.2); return [0.5 + (x * m * (1 + 0.25 * k)) / asp, 0.5 + y * m * (1 + 0.25 * k)]; });
+});
+fx('Déformation', 'bombe', 'Bombé (loupe ronde)', '🔴', (ctx, k, l, d, W, H) => {
+  const asp = W / H, R = 0.42;
+  remap(ctx, W, H, 1, (u, v) => { const x = (u - 0.5) * asp, y = v - 0.5, r = Math.hypot(x, y); if (r >= R) return [u, v]; const f = Math.pow(r / R, 0.5 + 0.5 * (1 - k)); return [0.5 + (x * f) / asp, 0.5 + y * f]; });
+});
+fx('Déformation', 'creux', 'Creux (pincé)', '🕳️', (ctx, k, l, d, W, H) => {
+  const asp = W / H, R = 0.45;
+  remap(ctx, W, H, 1, (u, v) => { const x = (u - 0.5) * asp, y = v - 0.5, r = Math.hypot(x, y); if (r >= R || r < 1e-4) return [u, v]; const f = Math.pow(r / R, 1 / (1 + k)); return [0.5 + (x * (f * R) / r) / asp, 0.5 + (y * (f * R)) / r]; });
+});
+// lumière et néon
+fx('Lumière', 'eclat-dore', 'Éclat doré', '🌟', (ctx, k, l, d, W, H) => { put(ctx, copyOf(ctx), W, H, { a: 0.7 * k, op: 'screen', f: `blur(${16 * sc(W)}px) sepia(100%) saturate(300%) brightness(115%)` }); overlay(ctx, W, H, '#ffcf6a', 0.12 * k, 'soft-light'); });
+fx('Lumière', 'contours-neon', 'Contours néon', '💠', (ctx, k, l, d, W, H) => {
+  const { w, h, mag } = edges(ctx, W), out = new Uint8ClampedArray(w * h * 4), hue = (l * 60) % 360;
+  const [r1, g1, b1] = [Math.cos((hue * Math.PI) / 180) * 0.5 + 0.5, Math.cos(((hue - 120) * Math.PI) / 180) * 0.5 + 0.5, Math.cos(((hue + 120) * Math.PI) / 180) * 0.5 + 0.5];
+  for (let i = 0; i < w * h; i++) { const m = cl(mag[i] * 3); out[i * 4] = r1 * 255 * m + 40 * m; out[i * 4 + 1] = g1 * 255 * m + 40 * m; out[i * 4 + 2] = b1 * 255 * m + 40 * m; out[i * 4 + 3] = 255 * m; }
+  overlay(ctx, W, H, '#000', 0.55 * k);
+  blit(ctx, W, H, w, h, out, 1, 'lighter');
+  const c2 = pool[4]; // l'image des contours, encore dans la toile de travail
+  ctx.save(); ctx.filter = `blur(${6 * sc(W)}px)`; ctx.globalAlpha = 0.8 * k; ctx.globalCompositeOperation = 'lighter'; ctx.drawImage(c2, 0, 0, w, h, 0, 0, W, H); ctx.restore();
+});
+fx('Lumière', 'contour-lumineux', 'Contour lumineux', '✴️', (ctx, k, l, d, W, H) => {
+  const { w, h, mag } = edges(ctx, W), out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const m = cl(mag[i] * 3); out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = 255; out[i * 4 + 3] = 255 * m; }
+  blit(ctx, W, H, w, h, out, k, 'screen');
+});
+fx('Couleurs', 'bords', 'Détection des bords', '🔳', (ctx, k, l, d, W, H) => {
+  const { w, h, mag } = edges(ctx, W), out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const m = cl(mag[i] * 3) * 255; out[i * 4] = out[i * 4 + 1] = out[i * 4 + 2] = m; out[i * 4 + 3] = 255; }
+  blit(ctx, W, H, w, h, out, k * 1.3);
+});
+fx('Lumière', 'cyber', 'Cyber-lueur', '🌐', (ctx, k, l, d, W, H) => {
+  const s = copyOf(ctx);
+  put(ctx, channel(s, W, H, '#00ffff'), W, H, { x: -0.006 * k, a: 0.6 * k, op: 'screen' });
+  put(ctx, channel(s, W, H, '#ff00ff'), W, H, { x: 0.006 * k, a: 0.6 * k, op: 'screen' });
+  put(ctx, s, W, H, { a: 0.4 * k, op: 'screen', f: `blur(${12 * sc(W)}px) saturate(250%) hue-rotate(${Math.round(l * 50)}deg)` });
+  scanlines(ctx, W, H, 0.25 * k);
+});
+fx('Lumière', 'lignes-lumineuses', 'Lignes lumineuses', '〽️', (ctx, k, l, d, W, H) => {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineCap = 'round';
+  for (let i = 0; i < 6; i++) {
+    const y = H * (0.15 + 0.7 * hash(i)), x = (((l * (0.25 + hash(i + 3) * 0.4) + hash(i + 6)) % 1.4) - 0.2) * W, len = W * (0.15 + 0.2 * hash(i + 9));
+    const g = ctx.createLinearGradient(x - len, 0, x, 0);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `hsla(${190 + i * 25},100%,65%,${0.9 * k})`);
+    ctx.strokeStyle = g; ctx.lineWidth = (4 + hash(i) * 8) * sc(W); ctx.shadowColor = `hsl(${190 + i * 25},100%,60%)`; ctx.shadowBlur = 20 * sc(W);
+    ctx.beginPath(); ctx.moveTo(x - len, y); ctx.lineTo(x, y); ctx.stroke();
+  }
+  ctx.restore();
+});
+fx('Lumière', 'bokeh', 'Bokeh', '🔵', (ctx, k, l, d, W, H) => {
+  const u = sc(W);
+  ctx.save(); ctx.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 18 + 30 * k; i++) {
+    const x = (hash(i) + Math.sin(l * 0.2 + i) * 0.02) * W, y = (hash(i + 40) + Math.cos(l * 0.15 + i) * 0.02) * H, r = (30 + hash(i + 80) * 70) * u, a = (0.12 + 0.2 * Math.abs(Math.sin(l * 0.6 + i))) * k;
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `hsla(${30 + hash(i + 5) * 40},100%,75%,${a})`); g.addColorStop(0.85, `hsla(${30 + hash(i + 5) * 40},100%,70%,${a * 0.8})`); g.addColorStop(1, 'hsla(40,100%,70%,0)');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+});
+fx('Lumière', 'etincelles-scintillantes', 'Étoiles scintillantes', '✨', (ctx, k, l, d, W, H) => {
+  const u = sc(W);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.strokeStyle = '#fff'; ctx.shadowColor = '#bfe2ff'; ctx.shadowBlur = 10 * u;
+  for (let i = 0; i < 12 + 40 * k; i++) {
+    const tw = Math.max(0, Math.sin(l * (1.5 + hash(i) * 3) + i * 3)), r = (10 + hash(i + 5) * 30) * u * tw, x = hash(i + 1) * W, y = hash(i + 31) * H;
+    if (r < 1) continue;
+    ctx.globalAlpha = tw; ctx.lineWidth = 2 * u;
+    ctx.beginPath(); ctx.moveTo(x - r, y); ctx.lineTo(x + r, y); ctx.moveTo(x, y - r); ctx.lineTo(x, y + r); ctx.moveTo(x - r * 0.4, y - r * 0.4); ctx.lineTo(x + r * 0.4, y + r * 0.4); ctx.moveTo(x + r * 0.4, y - r * 0.4); ctx.lineTo(x - r * 0.4, y + r * 0.4); ctx.stroke();
+  }
+  ctx.restore();
+});
+// artistique (sans IA : par calcul)
+fx('Artistique', 'bd', 'Bande dessinée', '💥', (ctx, k, l, d, W, H) => {
+  const { w, h, d: px, mag } = edges(ctx, W), out = new Uint8ClampedArray(w * h * 4), q = (v) => Math.round(v / 64) * 64;
+  for (let i = 0; i < w * h; i++) { const ink = mag[i] > 0.28 ? 0 : 1; out[i * 4] = q(px[i * 4] * 1.1) * ink; out[i * 4 + 1] = q(px[i * 4 + 1] * 1.1) * ink; out[i * 4 + 2] = q(px[i * 4 + 2] * 1.1) * ink; out[i * 4 + 3] = 255; }
+  blit(ctx, W, H, w, h, out, k * 1.3);
+});
+fx('Artistique', 'crayonne', 'Crayonné', '✏️', (ctx, k, l, d, W, H) => {
+  const { w, h, mag } = edges(ctx, W), out = new Uint8ClampedArray(w * h * 4);
+  for (let i = 0; i < w * h; i++) { const v = 255 - cl(mag[i] * 2.5) * 230 - hash(i) * 12; out[i * 4] = v; out[i * 4 + 1] = v; out[i * 4 + 2] = v * 0.97; out[i * 4 + 3] = 255; }
+  blit(ctx, W, H, w, h, out, k * 1.3);
+});
+fx('Artistique', 'peinture', 'Peinture à l’huile', '🖌️', (ctx, k, l, d, W, H) => {
+  const s = Math.min(1, 420 / W), w = Math.max(2, Math.round(W * s)), h = Math.max(2, Math.round(H * s));
+  const [c2, x2] = scratch(3, w, h);
+  x2.filter = 'saturate(140%) contrast(110%)';
+  x2.drawImage(ctx.canvas, 0, 0, w, h);
+  ctx.save(); ctx.globalAlpha *= Math.min(1, k * 1.3); ctx.filter = `blur(${2 * sc(W) * 2}px)`; ctx.drawImage(c2, 0, 0, w, h, 0, 0, W, H); ctx.restore();
+  noiseFill(ctx, W, H, 0.12 * k, 7, 'overlay', 3);
+});
+fx('Artistique', 'clone', 'Clonage', '👯', (ctx, k, l, d, W, H) => { const s = copyOf(ctx); put(ctx, s, W, H, { x: -0.22, a: 0.55 * k, op: 'screen' }); put(ctx, s, W, H, { x: 0.22, a: 0.55 * k, op: 'screen' }); });
+fx('Artistique', 'echo', 'Écho spectral', '👻', (ctx, k, l, d, W, H) => { const s = copyOf(ctx); for (let i = 1; i <= 3; i++) put(ctx, s, W, H, { s: 1 + i * 0.05 * k, a: (0.35 - i * 0.08) * k, op: 'screen', f: `hue-rotate(${i * 60 + l * 40}deg)` }); });
+// particules et météo
+fx('Particules et météo', 'fumee', 'Fumée', '💨', (ctx, k, l, d, W, H) => {
+  ctx.save(); ctx.filter = `blur(${30 * sc(W)}px)`;
+  for (let i = 0; i < 14; i++) {
+    const t = ((l * (0.08 + hash(i) * 0.06) + hash(i + 4)) % 1), x = (0.1 + 0.8 * hash(i + 2) + Math.sin(l + i) * 0.05) * W, y = H * (1.1 - t * 1.2), r = (0.08 + t * 0.2) * W;
+    ctx.fillStyle = `rgba(190,190,200,${0.3 * k * (1 - t)})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+});
+fx('Particules et météo', 'feu', 'Feu', '🔥', (ctx, k, l, d, W, H) => {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.filter = `blur(${10 * sc(W)}px)`;
+  for (let i = 0; i < 40 + 60 * k; i++) {
+    const t = ((l * (0.6 + hash(i) * 0.8) + hash(i + 5)) % 1), x = (hash(i + 9) + Math.sin(l * 3 + i) * 0.02) * W, y = H * (1.02 - t * (0.35 + 0.25 * k)), r = (0.04 * (1 - t) + 0.01) * W;
+    ctx.fillStyle = `hsla(${50 - t * 45},100%,${55 - t * 20}%,${0.5 * (1 - t)})`; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.restore();
+});
+fx('Particules et météo', 'etincelles', 'Étincelles', '🎇', (ctx, k, l, d, W, H) => {
+  const u = sc(W);
+  ctx.save(); ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < 40 + 120 * k; i++) {
+    const per = 0.8 + hash(i) * 0.8, t = (l + hash(i + 3) * per) % per, cx = W * (0.3 + 0.4 * hash(Math.floor((l + hash(i + 3) * per) / per) + i % 4)), vx = (hash(i + 7) - 0.5) * 900 * u, vy = -(300 + hash(i + 11) * 500) * u;
+    const x = cx + vx * t, y = H * 0.85 + vy * t + 900 * u * t * t;
+    ctx.fillStyle = `rgba(255,${180 + hash(i) * 60},80,${1 - t / per})`; ctx.fillRect(x, y, 3 * u, 3 * u);
+  }
+  ctx.restore();
+});
+// ambiance
+fx('Ambiance', 'club', 'Ambiance club', '🪩', (ctx, k, l, d, W, H) => {
+  const beat = Math.floor(l * 2), hue = (beat * 67) % 360;
+  overlay(ctx, W, H, `hsl(${hue},100%,50%)`, 0.3 * k, 'overlay');
+  if ((l * 2) % 1 < 0.08) overlay(ctx, W, H, '#fff', 0.4 * k);
+  E.find((e) => e.id === 'disco').apply(ctx, k, l, d, W, H);
+});
+fx('Ambiance', 'lasers', 'Lasers', '🔦', (ctx, k, l, d, W, H) => {
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineWidth = 3 * sc(W); ctx.shadowBlur = 18 * sc(W);
+  for (let i = 0; i < 8; i++) {
+    const ox = W * (i % 2 ? 0.05 : 0.95), a = Math.PI / 2 + Math.sin(l * (0.8 + i * 0.15) + i) * 0.9, col = ['#ff1f5a', '#1fff8a', '#3fa0ff', '#ffde1f'][i % 4];
+    ctx.strokeStyle = col; ctx.shadowColor = col; ctx.globalAlpha = 0.75 * k;
+    ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ox + Math.cos(a) * W * 1.5, Math.sin(a) * W * 1.5); ctx.stroke();
+  }
+  ctx.restore();
+});
+fx('Ambiance', 'sous-leau', 'Sous l’eau', '🐠', (ctx, k, l, d, W, H, env) => {
+  const s = copyOf(ctx), hh = Math.max(2, Math.round(H / 120));
+  ctx.save(); ctx.fillStyle = env.bg; ctx.fillRect(0, 0, W, H);
+  for (let y = 0; y < H; y += hh) ctx.drawImage(s, 0, y, W, hh, Math.sin(y / H * 10 + l * 2) * W * 0.008 * k, y, W, hh + 0.5);
+  ctx.restore();
+  overlay(ctx, W, H, '#0a6fa8', 0.45 * k, 'soft-light');
+  overlay(ctx, W, H, '#063c66', 0.25 * k, 'multiply');
+  ctx.save(); ctx.globalCompositeOperation = 'screen'; ctx.filter = `blur(${6 * sc(W)}px)`;
+  for (let i = 0; i < 10; i++) { const x = (hash(i) + Math.sin(l * 0.5 + i) * 0.05) * W; const g = ctx.createLinearGradient(x, 0, x + W * 0.1, H); g.addColorStop(0, `rgba(160,230,255,${0.25 * k})`); g.addColorStop(1, 'rgba(160,230,255,0)'); ctx.fillStyle = g; ctx.fillRect(x, 0, W * 0.03, H); }
+  ctx.restore();
+});
+fx('Ambiance', 'reve', 'Rêve', '☁️', (ctx, k, l, d, W, H) => { put(ctx, copyOf(ctx), W, H, { a: 0.55 * k, op: 'screen', f: `blur(${18 * sc(W)}px) brightness(115%) saturate(120%)` }); overlay(ctx, W, H, '#ffd6f0', 0.18 * k, 'soft-light'); vignette(ctx, W, H, 0.35 * k, 0.4, '255,255,255'); });
+fx('Ambiance', 'mirage', 'Chaleur / mirage', '🏜️', (ctx, k, l, d, W, H) => remap(ctx, W, H, 1, (u, v) => [u + Math.sin(v * 60 + l * 8) * 0.004 * k * v, v + Math.sin(u * 40 + l * 6) * 0.003 * k * v]));
 
 // --- Fondus (sur la durée de l'effet)
 fx('Fondus', 'fondunoir', 'Fondu vers le noir', '🌑', (ctx, k, l, d, W, H) => overlay(ctx, W, H, '#000', k * cl(l / Math.max(0.1, d)) * 1.2));

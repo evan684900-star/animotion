@@ -1,10 +1,12 @@
 // Mode Montage : panneau de droite (réglages du clip sélectionné, ou du projet)
 import { M, selectedClips, mediaById, commit, emitChange, FORMATS, TRANSFORM, ADJUST, clipEnd, mediaLength } from './model.js';
-import { FILTERS, ANIMS, TRANSITIONS, EFFECTS } from './engine.js';
+import { FILTERS, ANIMS, TRANSITIONS, EFFECTS, LOOPS } from './engine.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, TRANSITION_BY_ID } from './fx.js';
 import { setSpeed, extractAudio, freezeFrame } from './edit.js';
 import { el, escapeHtml } from '../util.js';
 import { hooks } from '../state.js';
+import { gradeUI } from './gradeui.js';
+import { VOICES, changeVoice, normalize, denoise, detectBeats, splitVocals } from './audiotools.js';
 
 let root;
 const redraw = () => emitChange('props'); // aperçu seulement
@@ -180,7 +182,7 @@ function clipPanel(c, count) {
     const f = section(c.type === 'shape' ? 'Forme' : 'Couleur');
     color(f, 'Couleur', () => c.color, (v) => (c.color = v));
     if (c.type === 'shape') {
-      select(f, 'Forme', [['rect', 'Rectangle'], ['round', 'Rectangle arrondi'], ['circle', 'Cercle / ellipse'], ['triangle', 'Triangle'], ['star', 'Étoile'], ['heart', 'Cœur'], ['arrow', 'Flèche']], () => c.shape.kind, (v) => (c.shape.kind = v));
+      select(f, 'Forme', [['rect', 'Rectangle'], ['round', 'Rectangle arrondi'], ['circle', 'Cercle / ellipse'], ['ring', 'Anneau'], ['triangle', 'Triangle'], ['star', 'Étoile'], ['heart', 'Cœur'], ['arrow', 'Flèche'], ['curve-arrow', 'Flèche courbe'], ['check', 'Coche'], ['cross', 'Croix'], ['burst', 'Badge (éclat)'], ['bubble', 'Bulle de dialogue']], () => c.shape.kind, (v) => (c.shape.kind = v));
       slider(f, 'Largeur', () => c.shape.w, (v) => (c.shape.w = v), 4, 4000, 1, 'px');
       slider(f, 'Hauteur', () => c.shape.h, (v) => (c.shape.h = v), 4, 4000, 1, 'px');
     }
@@ -225,6 +227,8 @@ function clipPanel(c, count) {
     slider(a, 'Durée entrée', () => c.animIn.duration, (v) => (c.animIn.duration = v), 0.05, 5, 0.05, 's');
     select(a, 'Sortie', animOpts, () => c.animOut.type, (v) => (c.animOut.type = v));
     slider(a, 'Durée sortie', () => c.animOut.duration, (v) => (c.animOut.duration = v), 0.05, 5, 0.05, 's');
+    select(a, 'En boucle', Object.entries(LOOPS), () => c.animLoop?.type || 'none', (v) => (c.animLoop = { type: v, speed: c.animLoop?.speed || 1 }), true);
+    if (c.animLoop?.type && c.animLoop.type !== 'none') slider(a, 'Vitesse boucle', () => c.animLoop.speed || 1, (v) => (c.animLoop.speed = v), 0.25, 4, 0.05, '×');
     const mo = section('Mouvement de caméra (début → fin)', false);
     check(mo, 'Activer (ex. zoom lent « Ken Burns »)', () => c.motion.enabled, (v) => { c.motion.enabled = v; if (v) c.motion.to = { ...c.transform, scale: c.transform.scale * 1.25 }; });
     if (c.motion.enabled) {
@@ -245,7 +249,7 @@ function clipPanel(c, count) {
     tr.appendChild(el('p', 'mt-tip', 'La transition fait le lien avec le clip collé juste avant sur la même piste.'));
     // --- Couleur
     const co = section('Filtre et couleurs', false);
-    select(co, 'Filtre', Object.entries(FILTERS).map(([k, f]) => [k, f.label]), () => c.filter.name, (v) => (c.filter.name = v));
+    select(co, 'Filtre', [...Object.entries(FILTERS).filter(([, f]) => !f.cat).map(([k, f]) => [k, f.label]), ...['Portrait', 'Cinéma', 'Noir et blanc', 'Thèmes'].map((g) => ({ group: g, options: Object.entries(FILTERS).filter(([, f]) => f.cat === g).map(([k, f]) => [k, f.label]) }))], () => c.filter.name, (v) => (c.filter.name = v));
     slider(co, 'Intensité du filtre', () => c.filter.amount, (v) => (c.filter.amount = v), 0, 100, 1, '%');
     if (c.overlay) {
       co.appendChild(el('p', 'mt-insp-sub', `🎨 Mon filtre : <b>${escapeHtml(c.overlay.name || 'image')}</b>`));
@@ -263,6 +267,8 @@ function clipPanel(c, count) {
     slider(co, 'Sépia', () => ad.sepia, (v) => (ad.sepia = v), 0, 100, 1, '%');
     slider(co, 'Inversion', () => ad.invert, (v) => (ad.invert = v), 0, 100, 1, '%');
     button(co, 'Réinitialiser les couleurs', () => { c.adjust = ADJUST(); c.filter = { name: 'none', amount: 100 }; done(); render(); });
+    // --- Étalonnage avancé (exposition, HSL, courbes, roues, LUT)
+    gradeUI(c, { section, slider, select, button, redraw, done, render });
     // --- Incrustation
     const inc = section('Incrustation et fusion', false);
     select(inc, 'Mode de fusion', BLENDS, () => c.blend, (v) => (c.blend = v));
@@ -296,5 +302,22 @@ function clipPanel(c, count) {
       button(r, '❄️ Figer l’image', () => freezeFrame());
       au.appendChild(r);
     }
+    // --- outils audio (calculés dans l'appli)
+    const tools = section('Outils audio', false);
+    const t1 = el('div', 'mt-btnrow');
+    button(t1, '🔊 Normaliser le volume', () => normalize(c));
+    button(t1, '🧹 Réduire le bruit', () => denoise(c));
+    button(t1, '🥁 Détecter le rythme', () => detectBeats(c));
+    tools.appendChild(t1);
+    tools.appendChild(el('p', 'mt-tip', 'Le rythme détecté devient des marqueurs : les clips s’y aimantent pour un montage calé sur la musique.'));
+    const vs = el('div', 'mt-voices');
+    for (const [k, [label]] of Object.entries(VOICES)) button(vs, label, () => changeVoice(c, k));
+    tools.appendChild(el('p', 'mt-insp-sub', '<b>Changeur de voix</b>'));
+    tools.appendChild(vs);
+    const t2 = el('div', 'mt-btnrow');
+    button(t2, '🎤 Voix seule', () => splitVocals(c, 'voix'));
+    button(t2, '🎶 Karaoké (sans voix)', () => splitVocals(c, 'karaoke'));
+    tools.appendChild(el('p', 'mt-insp-sub', '<b>Séparer la voix et la musique</b> (son stéréo)'));
+    tools.appendChild(t2);
   }
 }

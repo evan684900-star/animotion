@@ -137,7 +137,7 @@ async function decodeAudio(id) {
 }
 
 /** Change la vitesse d'un son sans changer sa hauteur (WSOLA : on recolle des petits morceaux qui se ressemblent) */
-function wsola(chans, rate, outLen) {
+export function wsola(chans, rate, outLen) {
   const N = 2048, Hs = N / 2, tol = 512;
   const inLen = chans[0].length;
   const win = new Float32Array(N);
