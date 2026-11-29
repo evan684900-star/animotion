@@ -123,7 +123,8 @@ export function confirmDialog(title, message, okLabel = 'Continuer', danger = fa
 
 export function toast(msg, kind = 'info', ms = 2600) {
   const root = document.getElementById('toasts');
-  const t = el('div', 'toast ' + kind, escapeHtml(msg));
+  const ic = { ok: 'check', error: 'warning', warn: 'warning' }[kind] || 'info';
+  const t = el('div', 'toast ' + kind, `<span class="toast-ic">${icon(ic, 16, 2)}</span><span>${escapeHtml(msg)}</span>`);
   root.appendChild(t);
   requestAnimationFrame(() => t.classList.add('show'));
   setTimeout(() => {

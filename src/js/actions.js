@@ -36,7 +36,7 @@ export function loadPalette(name) {
   app.paletteName = name;
   app.color = p.colors[Math.min(p.colors.length - 1, 2)];
   refreshUI();
-  toast(`Palette « ${name} » chargée 🎨`);
+  toast(`Palette « ${name} » chargée`);
 }
 export function addToPalette(hex = app.color) {
   if (app.palette.includes(hex)) return toast('Cette couleur est déjà dans la palette');
@@ -229,7 +229,7 @@ export function togglePlay() {
   else startPlay();
 }
 export function startPlay() {
-  if (app.doc.frames.length < 2) return toast('Ajoute au moins 2 frames pour lancer l’animation 🎬');
+  if (app.doc.frames.length < 2) return toast('Ajoute au moins 2 frames pour lancer l’animation');
   commitFloating();
   app.playing = true;
   last = performance.now();
@@ -303,7 +303,7 @@ export function setDoc(doc, meta = {}) {
 
 export function createProject(mode, w, h, fps) {
   setDoc(Doc.create(mode, w, h, fps));
-  toast(mode === 'pixel' ? `Nouvelle grille ${w} × ${h} prête, à tes pixels ! 👾` : `Nouveau dessin ${w} × ${h}, à tes crayons ! ✏️`);
+  toast(mode === 'pixel' ? `Nouvelle grille ${w} × ${h} prête, à tes pixels !` : `Nouveau dessin ${w} × ${h}, à tes crayons !`);
 }
 
 export async function confirmLoseChanges() {
@@ -347,7 +347,7 @@ export async function saveProject(as = false, explicitPath = null) {
     await clearRecovery();
     updateTitle();
     refreshUI();
-    toast('Projet enregistré 💾', 'ok');
+    toast('Projet enregistré', 'ok');
     return true;
   } catch (err) {
     toast('Échec de l’enregistrement : ' + (err.message || err), 'error', 5000);
@@ -367,7 +367,7 @@ export async function openProjectText(text, name = 'Animation de Claude') {
   setDoc(doc, { name });
   app.dirty = true;
   refreshUI();
-  toast('Animation chargée ! Pense à l’enregistrer (Ctrl+S) 💾', 'ok', 5000);
+  toast('Animation chargée ! Pense à l’enregistrer (Ctrl+S)', 'ok', 5000);
   return null;
 }
 
@@ -391,7 +391,7 @@ export async function openProject(path = null, given = null) {
     const doc = await Doc.load(obj);
     setDoc(doc, { path: f.path, name });
     if (f.path) addRecent(f.path);
-    toast('Projet ouvert 📂', 'ok');
+    toast('Projet ouvert', 'ok');
   } catch (err) {
     if (path) removeRecent(path);
     toast('Impossible d’ouvrir : ' + (err.message || err), 'error', 5000);
@@ -424,7 +424,7 @@ function imageShape(url, iw, ih, x, y, w, h) {
 
 export async function importImage(file = null) {
   commitFloating();
-  if (curLayer().locked) return toast('Ce calque est verrouillé 🔒', 'warn');
+  if (curLayer().locked) return toast('Ce calque est verrouillé', 'warn');
   let res;
   try {
     res = await pickImage(file);
@@ -465,12 +465,12 @@ export async function importImage(file = null) {
     } else cel.shapes.push(imageShape(url, img.width, img.height, x, y, w, h));
   });
   if (mode === 'grow') fitView();
-  toast('Image importée 🖼️', 'ok');
+  toast('Image importée', 'ok');
 }
 
 export async function importSpritesheet() {
   commitFloating();
-  if (curLayer().locked) return toast('Ce calque est verrouillé 🔒', 'warn');
+  if (curLayer().locked) return toast('Ce calque est verrouillé', 'warn');
   let res;
   try {
     res = await pickImage();
@@ -513,7 +513,7 @@ export async function importSpritesheet() {
     }
   });
   if (r.resize) fitView();
-  toast(`${total} frames importées 🎞️`, 'ok');
+  toast(`${total} frames importées`, 'ok');
 }
 
 // ------------------------------------------------------------ Canevas / presets
@@ -541,7 +541,7 @@ export async function saveBrush() {
   const b = { name: r.name.trim().slice(0, 24), mode: app.mode, tool: ['select', 'pointer', 'hand'].includes(app.tool) ? (app.mode === 'pixel' ? 'pencil' : 'brush') : app.tool, size: app.mode === 'pixel' ? app.pixelSize : app.vectorSize, color: app.color, fill: app.fillShapes };
   store('brushes', [...getBrushes(), b]);
   refreshUI();
-  toast('Pinceau enregistré ⭐', 'ok');
+  toast('Pinceau enregistré', 'ok');
 }
 export function applyBrush(b) {
   if (b.mode !== app.mode) return toast('Ce pinceau est pour l’autre mode');

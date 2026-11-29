@@ -2,8 +2,8 @@ import { app, on, curLayer, curFrame, refreshUI } from './state.js';
 import { el, escapeHtml, normalizeHex } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
-import { TOOL_DEFS, toolsFor, setTool, selectedShapes, PIXEL_BRUSHES } from './tools.js';
-import { VECTOR_BRUSHES } from './render.js';
+import { TOOL_DEFS, toolsFor, setTool, selectedShapes, PIXEL_BRUSHES, inBrush } from './tools.js';
+import { VECTOR_BRUSHES, strokeBrush } from './render.js';
 import { sizeControl, colorPair } from './ribbon.js';
 import { canUndo } from './history.js';
 
@@ -94,8 +94,9 @@ function renderPanel() {
   if (pixelShape || vecShape) {
     const list = pixelShape ? PIXEL_BRUSHES : VECTOR_BRUSHES, key = pixelShape ? 'pixelBrush' : 'vectorBrush';
     const row = el('div', 'brush-shapes');
-    for (const [id, ic, label] of list) {
-      const b = el('button', 'brush-shape' + ((app[key] || list[0][0]) === id ? ' active' : ''), ic);
+    for (const [id, , label] of list) {
+      const b = el('button', 'brush-shape' + ((app[key] || list[0][0]) === id ? ' active' : ''));
+      b.appendChild(brushPreview(id, pixelShape));
       b.title = label;
       b.onclick = () => { app[key] = id; try { localStorage.setItem('animotion.' + key, id); } catch {} refreshUI(); };
       row.appendChild(b);
@@ -183,4 +184,28 @@ export function initPanels() {
   });
   on('status', renderStatus);
   on('frame', renderStatus);
+}
+
+/** Petit aperçu dessiné d'une forme de crayon (pixel) ou d'un style de pinceau (dessin). */
+function brushPreview(id, pixel) {
+  const S = 22, c = document.createElement('canvas');
+  c.width = c.height = S * 2;
+  c.style.width = c.style.height = S + 'px';
+  const ctx = c.getContext('2d');
+  const col = getComputedStyle(document.body).color || '#ddd';
+  if (pixel) {
+    const n = 9, z = Math.floor((S * 2) / n), o = Math.floor((S * 2 - n * z) / 2);
+    ctx.fillStyle = col;
+    let seed = 7;
+    const rnd = Math.random;
+    if (id === 'spray') Math.random = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    try {
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (inBrush(id, n, i, j, i, j)) ctx.fillRect(o + i * z, o + j * z, z, z);
+    } finally { Math.random = rnd; }
+  } else {
+    const p = new Path2D();
+    p.moveTo(6, 30); p.bezierCurveTo(14, 4, 26, 4, 30, 22); p.bezierCurveTo(33, 34, 38, 34, 40, 14);
+    strokeBrush(ctx, { brush: id, stroke: col, width: 5 }, p);
+  }
+  return c;
 }

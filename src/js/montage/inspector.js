@@ -6,6 +6,7 @@ import { setSpeed, extractAudio, freezeFrame } from './edit.js';
 import { el, escapeHtml } from '../util.js';
 import { hooks } from '../state.js';
 import { gradeUI } from './gradeui.js';
+import { icon } from '../icons.js';
 import { VOICES, changeVoice, normalize, denoise, detectBeats, splitVocals } from './audiotools.js';
 
 let root;
@@ -105,7 +106,7 @@ export function render() {
 
 function projectPanel() {
   const p = M.project;
-  root.appendChild(el('h3', 'mt-insp-title', '⚙️ Projet'));
+  root.appendChild(el('h3', 'mt-insp-title', `${icon('gear', 17)} Projet`));
   const s = section('Format');
   const grid = el('div', 'mt-formats');
   for (const [name, w, h, desc] of FORMATS) {
@@ -190,7 +191,7 @@ function clipPanel(c, count) {
   // --- Effet
   if (c.type === 'effect') {
     const f = section('Effet');
-    select(f, 'Type', groupsOf(EFFECT_LIST).map(([g, list]) => ({ group: g, options: list.map((e) => [e.id, `${e.icon} ${e.label}`]) })), () => c.effect.type, (v) => { c.effect.type = v; c.name = v; });
+    select(f, 'Type', groupsOf(EFFECT_LIST).map(([g, list]) => ({ group: g, options: list.map((e) => [e.id, e.label]) })), () => c.effect.type, (v) => { c.effect.type = v; c.name = v; });
     slider(f, 'Intensité', () => c.effect.intensity * 100, (v) => (c.effect.intensity = v / 100), 0, 100, 1, '%');
     f.appendChild(el('p', 'mt-tip', 'Un effet s’applique à tout ce qui se trouve sur les pistes en dessous de lui, pendant sa durée.'));
   }
@@ -243,7 +244,7 @@ function clipPanel(c, count) {
     }
     // --- Transition
     const tr = section('Transition d’entrée', false);
-    select(tr, 'Type', [['none', 'Aucune'], ...groupsOf(TRANSITION_LIST).map(([g, list]) => ({ group: g, options: list.map((t) => [t.id, `${t.icon} ${t.label}`]) }))], () => c.transition.type,
+    select(tr, 'Type', [['none', 'Aucune'], ...groupsOf(TRANSITION_LIST).map(([g, list]) => ({ group: g, options: list.map((t) => [t.id, t.label]) }))], () => c.transition.type,
       (v) => { if (c.transition.type === 'none' && TRANSITION_BY_ID[v]) c.transition.duration = TRANSITION_BY_ID[v].dur; c.transition.type = v; });
     slider(tr, 'Durée', () => c.transition.duration, (v) => (c.transition.duration = v), 0.1, 3, 0.05, 's');
     tr.appendChild(el('p', 'mt-tip', 'La transition fait le lien avec le clip collé juste avant sur la même piste.'));
@@ -252,10 +253,10 @@ function clipPanel(c, count) {
     select(co, 'Filtre', [...Object.entries(FILTERS).filter(([, f]) => !f.cat).map(([k, f]) => [k, f.label]), ...['Portrait', 'Cinéma', 'Noir et blanc', 'Thèmes'].map((g) => ({ group: g, options: Object.entries(FILTERS).filter(([, f]) => f.cat === g).map(([k, f]) => [k, f.label]) }))], () => c.filter.name, (v) => (c.filter.name = v));
     slider(co, 'Intensité du filtre', () => c.filter.amount, (v) => (c.filter.amount = v), 0, 100, 1, '%');
     if (c.overlay) {
-      co.appendChild(el('p', 'mt-insp-sub', `🎨 Mon filtre : <b>${escapeHtml(c.overlay.name || 'image')}</b>`));
+      co.appendChild(el('p', 'mt-insp-sub', `${icon('palette', 13)} Mon filtre : <b>${escapeHtml(c.overlay.name || 'image')}</b>`));
       slider(co, 'Opacité du filtre', () => Math.round((c.overlay.opacity ?? 0.5) * 100), (v) => (c.overlay.opacity = v / 100), 0, 100, 1, '%');
       select(co, 'Mélange', [['source-atop', 'Normal (image par-dessus)'], ['overlay', 'Incrustation'], ['soft-light', 'Lumière douce'], ['screen', 'Éclaircir (superposition)'], ['multiply', 'Produit (assombrir)'], ['color', 'Couleur'], ['hard-light', 'Lumière crue'], ['difference', 'Différence']], () => c.overlay.blend || 'source-atop', (v) => (c.overlay.blend = v));
-      button(co, '✕ Retirer mon filtre', () => { delete c.overlay; done(); render(); });
+      button(co, `${icon('close', 14)} Retirer mon filtre`, () => { delete c.overlay; done(); render(); });
     }
     const ad = c.adjust;
     slider(co, 'Luminosité', () => ad.brightness, (v) => (ad.brightness = v), 0, 200, 1, '%');
@@ -276,7 +277,7 @@ function clipPanel(c, count) {
     if (c.chroma.enabled) {
       color(inc, 'Couleur à retirer', () => c.chroma.color, (v) => (c.chroma.color = v));
       const pr = el('div', 'mt-btnrow');
-      button(pr, '🎯 Pipette : clique sur le fond', async () => {
+      button(pr, `${icon('picker', 14)} Pipette : clique sur le fond`, async () => {
         const hex = await hooks.montage?.pickColor(c);
         if (!hex) return;
         c.chroma.color = hex;
@@ -298,25 +299,25 @@ function clipPanel(c, count) {
     slider(au, 'Fondu de sortie', () => c.fadeOut, (v) => (c.fadeOut = Math.min(v, c.duration / 2)), 0, 10, 0.05, 's');
     if (c.type === 'video') {
       const r = el('div', 'mt-btnrow');
-      button(r, '🎵 Extraire le son', extractAudio);
-      button(r, '❄️ Figer l’image', () => freezeFrame());
+      button(r, `${icon('music', 14)} Extraire le son`, extractAudio);
+      button(r, `${icon('freeze', 14)} Figer l’image`, () => freezeFrame());
       au.appendChild(r);
     }
     // --- outils audio (calculés dans l'appli)
     const tools = section('Outils audio', false);
     const t1 = el('div', 'mt-btnrow');
-    button(t1, '🔊 Normaliser le volume', () => normalize(c));
-    button(t1, '🧹 Réduire le bruit', () => denoise(c));
-    button(t1, '🥁 Détecter le rythme', () => detectBeats(c));
+    button(t1, `${icon('speaker', 14)} Normaliser le volume`, () => normalize(c));
+    button(t1, `${icon('clean', 14)} Réduire le bruit`, () => denoise(c));
+    button(t1, `${icon('beat', 14)} Détecter le rythme`, () => detectBeats(c));
     tools.appendChild(t1);
     tools.appendChild(el('p', 'mt-tip', 'Le rythme détecté devient des marqueurs : les clips s’y aimantent pour un montage calé sur la musique.'));
     const vs = el('div', 'mt-voices');
-    for (const [k, [label]] of Object.entries(VOICES)) button(vs, label, () => changeVoice(c, k));
+    for (const [k, [label]] of Object.entries(VOICES)) button(vs, `${icon('voice', 14)} ${label.trim()}`, () => changeVoice(c, k));
     tools.appendChild(el('p', 'mt-insp-sub', '<b>Changeur de voix</b>'));
     tools.appendChild(vs);
     const t2 = el('div', 'mt-btnrow');
-    button(t2, '🎤 Voix seule', () => splitVocals(c, 'voix'));
-    button(t2, '🎶 Karaoké (sans voix)', () => splitVocals(c, 'karaoke'));
+    button(t2, `${icon('mic', 14)} Voix seule`, () => splitVocals(c, 'voix'));
+    button(t2, `${icon('music', 14)} Karaoké (sans voix)`, () => splitVocals(c, 'karaoke'));
     tools.appendChild(el('p', 'mt-insp-sub', '<b>Séparer la voix et la musique</b> (son stéréo)'));
     tools.appendChild(t2);
   }

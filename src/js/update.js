@@ -44,7 +44,7 @@ export async function checkForUpdate(silent = false) {
   const latest = rel.tag_name;
   const asset = (rel.assets || []).find((a) => a.name === 'Animotion.exe');
   if (!asset || !newer(latest, cur)) {
-    if (!silent) toast(`Tu as déjà la dernière version (${cur}) ✨`, 'ok');
+    if (!silent) toast(`Tu as déjà la dernière version (${cur})`, 'ok');
     return;
   }
   // vérification discrète : un point bleu sur « Aide » au lieu d'une fenêtre qui interrompt
@@ -53,7 +53,7 @@ export async function checkForUpdate(silent = false) {
     return;
   }
   const choice = await modal({
-    title: 'Mise à jour disponible 🎉',
+    title: 'Mise à jour disponible',
     content: `<p>La version <b>${escapeHtml(latest.replace(/^v/, ''))}</b> est disponible (tu as la ${escapeHtml(cur)}).</p>
       <p class="muted">Animotion va télécharger la nouvelle version (${(asset.size / 1e6).toFixed(1)} Mo), se fermer puis se relancer tout seul.${app.dirty ? ' Ton projet en cours sera d’abord enregistré.' : ''}</p>`,
     buttons: [
@@ -89,7 +89,7 @@ export async function checkUpdateResult() {
   if (!newer(r.target, cur)) return; // tout s'est bien passé : les nouveautés s'affichent à part
   const log = String(r.log || '').trim() || '(aucun détail enregistré)';
   await modal({
-    title: 'La mise à jour n’a pas été installée 😕',
+    title: 'La mise à jour n’a pas été installée',
     wide: true,
     content: `<p>Animotion devait passer en version <b>${escapeHtml(r.target)}</b>, mais tu es toujours en <b>${escapeHtml(cur)}</b>.</p>
       <p>Voici ce qui s’est passé (<b>envoie-moi ce texte</b>) :</p>
@@ -122,7 +122,7 @@ export function showUpdateDot(version = pendingUpdate) {
     dot.className = 'upd-dot';
     const bubble = document.createElement('span');
     bubble.className = 'upd-bubble';
-    bubble.innerHTML = `<span>🎉 Mise à jour disponible <b>v${escapeHtml(version)}</b></span><em>Clique pour l’installer</em>`;
+    bubble.innerHTML = `<span>Mise à jour disponible <b>v${escapeHtml(version)}</b></span><em>Clique pour l’installer</em>`;
     bubble.onclick = (e) => {
       e.stopPropagation();
       checkForUpdate(false);
@@ -176,7 +176,7 @@ export async function showWhatsNew() {
     ? missed.map((r) => `<div class="wn-version"><span class="wn-tag">${escapeHtml(r.tag_name.replace(/^v/, ''))}</span>${notesToHtml(r.body)}</div>`).join('')
     : '<p>Petites améliorations et corrections.</p>';
   await modal({
-    title: `Animotion a été mis à jour en ${cur} 🎉`,
+    title: `Animotion a été mis à jour en ${cur}`,
     content: `<div class="whatsnew">${body}</div>`,
     buttons: [{ label: 'Super, merci !', value: true, primary: true }],
   });

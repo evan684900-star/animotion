@@ -7,7 +7,8 @@ import { EFFECTS } from './engine.js';
 
 const ROW_H = { line: 56 };
 const rowH = (tr) => ROW_H[tr.kind] || 56;
-const TYPE_ICON = { video: '🎬', image: '🖼️', gif: '🎞️', anim: '✏️', color: '🎨', shape: '🔷', text: '🔤', effect: '✨', audio: '🎵' };
+const TYPE_ICON = { video: 'film', image: 'image', gif: 'gif', anim: 'brush', color: 'palette', shape: 'shapes', text: 'text', effect: 'sparkle', audio: 'music' };
+const ic = (n) => icon(n, 12, 2);
 let root, heads, scroll, content, ruler, playhead, drag = null;
 
 export function initTimeline(container, toolbar) {
@@ -144,13 +145,13 @@ function clipEl(c, h) {
   const w = Math.max(4, c.duration * M.zoom);
   d.style.width = w + 'px';
   const label = c.type === 'text' ? (c.text?.content || '').split('\n')[0] : c.type === 'effect' ? EFFECTS[c.effect?.type]?.[0] || 'Effet' : c.name || m?.name || c.type;
-  const badges = [c.speed !== 1 ? `×${+c.speed.toFixed(2)}` : '', c.muted ? '🔇' : '', c.filter?.name !== 'none' ? '🎨' : '', c.chroma?.enabled ? '🟩' : '', c.motion?.enabled ? '🎥' : ''].filter(Boolean).join(' ');
+  const badges = [c.speed !== 1 ? `×${+c.speed.toFixed(2)}` : '', c.muted ? ic('speakerOff') : '', c.filter?.name !== 'none' || c.overlay || c.grade ? ic('palette') : '', c.chroma?.enabled ? ic('chroma') : '', c.motion?.enabled || (c.animLoop?.type && c.animLoop.type !== 'none') ? ic('motion') : ''].filter(Boolean).join(' ');
   if (['video', 'image', 'gif', 'anim'].includes(c.type) && w > 6) d.appendChild(thumbStrip(c, w, h - 6));
   if ((c.type === 'audio' || (c.type === 'video' && m?.hasAudio)) && w > 6) d.appendChild(waveStrip(c, w, c.type === 'audio' ? h - 22 : 14));
   if (c.type === 'color' || c.type === 'shape') d.style.setProperty('--clip-color', c.color);
-  d.appendChild(el('div', 'mt-clip-label', `${TYPE_ICON[c.type] || ''} ${escapeHtml(missing ? '⚠ Média introuvable' : label)}${badges ? ` <b>${badges}</b>` : ''}`));
+  d.appendChild(el('div', 'mt-clip-label', `${missing ? ic('warning') : ic(TYPE_ICON[c.type] || 'film')} ${escapeHtml(missing ? 'Média introuvable' : label)}${badges ? ` <b>${badges}</b>` : ''}`));
   if (c.transition?.type && c.transition.type !== 'none') {
-    const tr = el('div', 'mt-tr', '⇋');
+    const tr = el('div', 'mt-tr', ic('transition'));
     tr.style.width = Math.max(10, c.transition.duration * M.zoom) + 'px';
     tr.title = 'Transition d’entrée';
     d.appendChild(tr);

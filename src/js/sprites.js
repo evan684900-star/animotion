@@ -286,7 +286,7 @@ export async function importSpriteScript(file = null) {
   drawPreviews();
 
   const ok = await modal({
-    title: 'Importer des sprites depuis un script 👾',
+    title: 'Importer des sprites depuis un script',
     content: box,
     wide: true,
     buttons: [{ label: 'Annuler', value: false }, { label: 'Importer', value: true, primary: true }],
@@ -317,10 +317,10 @@ function applyImport(chosen, map, scale, place) {
     fitView();
     requestRender();
     refreshUI();
-    return toast(`${grids.length} frame${grids.length > 1 ? 's' : ''} importée${grids.length > 1 ? 's' : ''} 👾`, 'ok');
+    return toast(`${grids.length} frame${grids.length > 1 ? 's' : ''} importée${grids.length > 1 ? 's' : ''}`, 'ok');
   }
 
-  if (curLayer().locked) return toast('Ce calque est verrouillé 🔒', 'warn');
+  if (curLayer().locked) return toast('Ce calque est verrouillé', 'warn');
   let grew = false;
   structural(() => {
     const d = app.doc;
@@ -351,5 +351,5 @@ function applyImport(chosen, map, scale, place) {
     if (place === 'insert') app.frameIndex++;
   });
   if (grew) fitView();
-  toast(`${grids.length} frame${grids.length > 1 ? 's' : ''} importée${grids.length > 1 ? 's' : ''} 👾${grew ? ' (canevas agrandi)' : ''}`, 'ok');
+  toast(`${grids.length} frame${grids.length > 1 ? 's' : ''} importée${grids.length > 1 ? 's' : ''}${grew ? ' (canevas agrandi)' : ''}`, 'ok');
 }

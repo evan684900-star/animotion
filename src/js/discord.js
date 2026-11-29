@@ -30,7 +30,7 @@ function presence() {
   }
   const d = app.doc;
   const onStart = !document.getElementById('startScreen').classList.contains('hidden');
-  if (!d || onStart) return { details: 'Sur l’écran d’accueil', state: 'Choisit quoi animer ✨' };
+  if (!d || onStart) return { details: 'Sur l’écran d’accueil', state: 'Choisit quoi animer' };
   const name = app.fileName && app.fileName !== 'Sans titre' ? app.fileName : 'un nouveau projet';
   const details = (discordSettings.showName ? `Anime « ${name} »` : 'Anime un projet').slice(0, 120);
   const frames = d.frames.length;

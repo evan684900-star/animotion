@@ -2,6 +2,7 @@
 import { M } from './model.js';
 import { GRADE, HSL_COLORS, curveTable, parseCube, addLut, gradeSupported } from './grade.js';
 import { el, escapeHtml } from '../util.js';
+import { icon } from '../icons.js';
 import { openFile } from '../platform.js';
 import { toast } from '../dialogs.js';
 
@@ -78,7 +79,7 @@ export function gradeUI(c, h) {
   const luts = M.project.luts || {};
   select(lu, 'LUT', [['', 'Aucune'], ...Object.entries(luts).map(([id, x]) => [id, x.name])], () => c.grade?.lut || '', (v) => { G().lut = v || null; }, true);
   if (c.grade?.lut) slider(lu, 'Intensité', () => c.grade.lutAmount ?? 100, (v) => (G().lutAmount = v), 0, 100, 1, '%');
-  button(lu, '📂 Importer un fichier .cube', async () => {
+  button(lu, `${icon('open', 14)} Importer un fichier .cube`, async () => {
     const f = await openFile([{ name: 'LUT 3D', extensions: ['cube'] }]);
     if (!f) return;
     try {
@@ -87,7 +88,7 @@ export function gradeUI(c, h) {
       G().lut = id;
       done();
       render();
-      toast(`LUT « ${f.name} » appliquée (${parsed.size}³) 🎞️`, 'ok');
+      toast(`LUT « ${f.name} » appliquée (${parsed.size}³)`, 'ok');
     } catch (e) {
       toast('LUT illisible : ' + (e.message || e), 'error', 6000);
     }

@@ -88,7 +88,7 @@ function ensure() {
     M.sel.clear();
     emitChange('selection');
     renderTimeline();
-    toast('Choisis le format dans le panneau de droite ➡️');
+    toast('Choisis le format dans le panneau de droite');
   };
   nameInput.onchange = () => {
     M.name = nameInput.value.trim().replace(/[\\/:*?"<>|]/g, '') || 'Mon montage';
@@ -177,7 +177,7 @@ function timelineToolbar() {
   const snapB = btn('magnet', '', 'Aimantation des clips (bords, tête de lecture, marqueurs)', () => {
     M.snap = !M.snap;
     snapB.classList.toggle('on', M.snap);
-    toast(M.snap ? 'Aimantation activée 🧲' : 'Aimantation désactivée');
+    toast(M.snap ? 'Aimantation activée' : 'Aimantation désactivée');
   });
   snapB.classList.toggle('on', M.snap);
   btn('flag', '', 'Ajouter / retirer un marqueur à la tête de lecture (M)', () => E.toggleMarker());
@@ -425,7 +425,7 @@ function setupOverlay() {
     else if (!M.sel.has(c.id)) M.sel = new Set([c.id]);
     emitChange('selection');
     renderTimeline();
-    if (trackById(c.track)?.locked) return toast('Cette piste est verrouillée 🔒');
+    if (trackById(c.track)?.locked) return toast('Cette piste est verrouillée');
     const tf = editTarget(c);
     drag = { c, tf, mode: hit.mode, p0: p, b: hit.b, start: { x: tf.x, y: tf.y, scale: tf.scale, rotation: tf.rotation }, moved: false };
     ov.setPointerCapture(e.pointerId);
@@ -634,7 +634,7 @@ export async function openMontage(obj = null, meta = {}) {
     await loadProjectMedia(project, (q, name) => pr.set(q, `Chargement de ${name}…`), meta.path || null);
     pr.close();
     const missing = project.media.filter((m) => M.media.get(m.id)?.missing);
-    if (missing.length) toast(`⚠ ${missing.length} média${missing.length > 1 ? 's' : ''} introuvable${missing.length > 1 ? 's' : ''} (fichier déplacé ou supprimé) : ${missing.slice(0, 3).map((m) => m.name).join(', ')}`, 'error', 8000);
+    if (missing.length) toast(`${missing.length} média${missing.length > 1 ? 's' : ''} introuvable${missing.length > 1 ? 's' : ''} (fichier déplacé ou supprimé) : ${missing.slice(0, 3).map((m) => m.name).join(', ')}`, 'error', 8000);
     emitChange('all');
   }
   requestAnimationFrame(() => {
@@ -709,7 +709,7 @@ export async function saveMontage(as = false) {
     M.name = baseName(path).replace(/\.animo$/i, '');
     await clearRecovery();
     setDirty(false);
-    toast('Montage enregistré 💾', 'ok');
+    toast('Montage enregistré', 'ok');
     return true;
   } catch (err) {
     toast('Échec de l’enregistrement : ' + (err.message || err), 'error', 5000);
@@ -719,7 +719,7 @@ export async function saveMontage(as = false) {
 
 /** Ajoute l'animation ouverte dans le mode dessin / pixel à un montage (nouveau, ou celui déjà ouvert) */
 export async function sendToMontage() {
-  if (!app.doc) return toast('Ouvre d’abord une animation ✏️');
+  if (!app.doc) return toast('Ouvre d’abord une animation');
   const obj = app.doc.serialize();
   const name = app.fileName && app.fileName !== 'Sans titre' ? app.fileName : 'Animation';
   const ratio = app.doc.width / app.doc.height;
@@ -729,7 +729,7 @@ export async function sendToMontage() {
     const m = await addAnimation(obj, name);
     E.addMediaClip(m);
     setDirty(true);
-    toast(`« ${name} » est dans ton montage ! Ajoute de la musique, des textes, des transitions… 🎬`, 'ok', 5000);
+    toast(`« ${name} » est dans ton montage ! Ajoute de la musique, des textes, des transitions…`, 'ok', 5000);
   } catch (e) {
     toast('Impossible d’ajouter l’animation : ' + (e.message || e), 'error');
   }
@@ -779,7 +779,7 @@ window.addEventListener('keydown', (e) => {
       case 'Home': seek(0); break;
       case 'End': seek(projectDuration()); break;
       case 'm': case 'M': E.toggleMarker(); break;
-      case 'l': case 'L': M.loop = !M.loop; renderControls(); toast(M.loop ? 'Lecture en boucle 🔁' : 'Boucle désactivée'); break;
+      case 'l': case 'L': M.loop = !M.loop; renderControls(); toast(M.loop ? 'Lecture en boucle' : 'Boucle désactivée'); break;
       case 't': case 'T': E.addText('titre'); break;
       case '+': case '=': setZoom(M.zoom * 1.3); break;
       case '-': setZoom(M.zoom / 1.3); break;
@@ -810,7 +810,7 @@ function showMontageHelp() {
     ['Ctrl + molette', 'Sur l’aperçu : taille du clip sélectionné'], ['Timeline', 'Glisse les bords d’un clip pour le raccourcir, Maj+clic pour en sélectionner plusieurs'],
   ];
   modal({
-    title: 'Raccourcis du montage ⌨️',
+    title: 'Raccourcis du montage',
     wide: true,
     content: `<div class="mt-keys-list">${rows.map(([a, b]) => `<div class="sc-row"><kbd>${escapeHtml(a)}</kbd><span>${escapeHtml(b)}</span></div>`).join('')}</div>`,
   });
@@ -825,7 +825,7 @@ function pickColor(c) {
   c.chroma.enabled = false;
   draw();
   ov.classList.add('picking');
-  toast('🎯 Clique sur la couleur du fond à retirer dans l’aperçu (Échap pour annuler)', 'info', 4000);
+  toast('Clique sur la couleur du fond à retirer dans l’aperçu (Échap pour annuler)', 'info', 4000);
   return new Promise((resolve) => {
     const finish = (hex) => {
       ov.classList.remove('picking');

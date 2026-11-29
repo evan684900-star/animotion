@@ -41,7 +41,7 @@ document.addEventListener('drop', async (e) => {
   if (/\.(js|mjs|json|txt)$/.test(name)) importSpriteScript(file);
   else if (name.endsWith('.animo')) A.openProjectBytes(file);
   else if (/\.(png|jpe?g|gif|webp|bmp)$/.test(name)) {
-    if (!app.doc || !document.getElementById('startScreen').classList.contains('hidden')) return toast('Crée ou ouvre d’abord un projet, puis glisse ton image dessus 🖼️');
+    if (!app.doc || !document.getElementById('startScreen').classList.contains('hidden')) return toast('Crée ou ouvre d’abord un projet, puis glisse ton image dessus');
     A.importImage(file);
   } else if (/\.(mp4|webm|mov|m4v|mkv|ogv|avi|mp3|wav|ogg|oga|m4a|aac|flac|opus|weba)$/.test(name)) {
     // une vidéo ou un son : on démarre un montage avec
@@ -235,7 +235,7 @@ emit('ui');
 // Au démarrage : d'abord récupérer un éventuel dessin perdu, puis tutoriel ou nouveautés / mise à jour
 setTimeout(async () => {
   const p = await portableReady;
-  if (p?.created) toast(`🔌 Mode portable activé : tes projets, exports, médias et copies de secours sont rangés dans ${p.root}`, 'ok', 8000);
+  if (p?.created) toast(`Mode portable activé : tes projets, exports, médias et copies de secours sont rangés dans ${p.root}`, 'ok', 8000);
   await checkUpdateResult();
   const recovered = await checkRecovery();
   if (!store('tutoDone')) {

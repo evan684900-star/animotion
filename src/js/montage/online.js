@@ -5,14 +5,15 @@ import { addMedia } from './media.js';
 import { addMediaClip, trackFor } from './edit.js';
 import { isTauri } from '../platform.js';
 import { el, escapeHtml } from '../util.js';
+import { icon } from '../icons.js';
 import { toast, modal } from '../dialogs.js';
 
 const API = 'https://api.openverse.org/v1/';
 const KINDS = {
-  image: { label: '🖼️ Images', path: 'images', params: { extension: 'jpg,png,webp' }, ideas: ['nature', 'city', 'space', 'sunset', 'cat', 'forest', 'ocean', 'texture'] },
-  gif: { label: '🎞️ GIF', path: 'images', params: { extension: 'gif' }, ideas: ['explosion', 'fire', 'dance', 'cat', 'loading', 'rain', 'pixel', 'smoke'] },
-  music: { label: '🎵 Musiques', path: 'audio', params: { category: 'music' }, ideas: ['calm', 'epic', 'piano', 'chill', 'happy', 'electronic', 'guitar', 'cinematic'] },
-  sfx: { label: '🔊 Bruitages', path: 'audio', params: { category: 'sound_effect' }, ideas: ['whoosh', 'explosion', 'applause', 'rain', 'click', 'laugh', 'door', 'birds'] },
+  image: { icon: 'image', label: 'Images', path: 'images', params: { extension: 'jpg,png,webp' }, ideas: ['nature', 'city', 'space', 'sunset', 'cat', 'forest', 'ocean', 'texture'] },
+  gif: { icon: 'gif', label: 'GIF', path: 'images', params: { extension: 'gif' }, ideas: ['explosion', 'fire', 'dance', 'cat', 'loading', 'rain', 'pixel', 'smoke'] },
+  music: { icon: 'music', label: 'Musiques', path: 'audio', params: { category: 'music' }, ideas: ['calm', 'epic', 'piano', 'chill', 'happy', 'electronic', 'guitar', 'cinematic'] },
+  sfx: { icon: 'wave', label: 'Bruitages', path: 'audio', params: { category: 'sound_effect' }, ideas: ['whoosh', 'explosion', 'applause', 'rain', 'click', 'laugh', 'door', 'birds'] },
 };
 const LICENSES = [
   ['modification', 'Modifiables (pour le montage)'],
@@ -68,7 +69,7 @@ async function apiError(r) {
 // ---------------------------------------------------------- recherche
 async function search(more = false) {
   const q = S.q.trim();
-  if (!q) return toast('Tape ce que tu cherches 🔎');
+  if (!q) return toast('Tape ce que tu cherches');
   stopPreview();
   S.loading = true;
   S.error = '';
@@ -85,7 +86,7 @@ async function search(more = false) {
     try {
       r = await fetch(`${API}${k.path}/?${p}`, { headers: { Accept: 'application/json' } });
     } catch (e) {
-      throw { title: 'Impossible de joindre Openverse 📡', lines: ['Vérifie ta connexion Internet (ou un pare-feu qui bloquerait api.openverse.org).', `Erreur technique : « ${e.message || e} »`] };
+      throw { title: 'Impossible de joindre Openverse', lines: ['Vérifie ta connexion Internet (ou un pare-feu qui bloquerait api.openverse.org).', `Erreur technique : « ${e.message || e} »`] };
     }
     if (!r.ok) throw await apiError(r);
     let d;
@@ -162,7 +163,7 @@ async function addResult(r) {
     const m = await addMedia({ name: `${cleanName(r.title)}.${ext}`, bytes }, { entry: { credit } });
     addMediaClip(m, { start: M.time });
     S.done.add(r.id);
-    toast(needsCredit(credit) ? `Ajouté à la tête de lecture ✔ — pense à créditer ${credit.creator || 'l’auteur'} (bouton Crédits)` : 'Ajouté à la tête de lecture ✔ (domaine public, aucun crédit demandé)', 'ok', 4500);
+    toast(needsCredit(credit) ? `Ajouté à la tête de lecture — pense à créditer ${credit.creator || 'l’auteur'} (bouton Crédits)` : 'Ajouté à la tête de lecture (domaine public, aucun crédit demandé)', 'ok', 4500);
   } catch (e) {
     toast('Téléchargement impossible : ' + (e.message || e), 'error', 6000);
   }
@@ -201,22 +202,22 @@ export async function showCredits() {
   const lines = list.map((c) => `• « ${c.title} »${c.creator ? ` par ${c.creator}` : ''}${c.source ? ` (${c.source})` : ''} — ${c.licenseName}${c.url ? ` — ${c.url}` : ''}`);
   const text = `Crédits :\n${lines.join('\n')}`;
   const box = el('div', 'mt-credits');
-  box.innerHTML = `<p>Les licences <b>CC BY</b> demandent de citer l’auteur : colle ce texte dans la description de ta vidéo, ou ajoute un générique à la fin.${list.some((c) => /nc/.test(c.license)) ? ' ⚠ Certains médias sont <b>NC</b> : pas d’utilisation commerciale (vidéo monétisée).' : ''}</p>`;
+  box.innerHTML = `<p>Les licences <b>CC BY</b> demandent de citer l’auteur : colle ce texte dans la description de ta vidéo, ou ajoute un générique à la fin.${list.some((c) => /nc/.test(c.license)) ? ' Certains médias sont <b>NC</b> : pas d’utilisation commerciale (vidéo monétisée).' : ''}</p>`;
   const ta = el('textarea', 'mt-textarea');
   ta.readOnly = true;
   ta.value = text;
   ta.rows = Math.min(12, lines.length + 2);
   box.appendChild(ta);
   const choice = await modal({
-    title: 'Crédits du montage 📋',
+    title: 'Crédits du montage',
     content: box,
     wide: true,
-    buttons: [{ label: 'Fermer', value: null }, { label: '🎬 Ajouter un générique de fin', value: 'end' }, { label: '📋 Copier', value: 'copy', primary: true }],
+    buttons: [{ label: 'Fermer', value: null }, { label: 'Ajouter un générique de fin', value: 'end' }, { label: 'Copier', value: 'copy', primary: true }],
   });
   if (choice === 'copy') {
     try {
       await navigator.clipboard.writeText(text);
-      toast('Crédits copiés 📋 colle-les dans la description de ta vidéo', 'ok');
+      toast('Crédits copiés : colle-les dans la description de ta vidéo', 'ok');
     } catch {
       toast('Copie impossible : sélectionne le texte et fais Ctrl+C', 'error');
     }
@@ -231,7 +232,7 @@ export async function showCredits() {
     M.project.clips.push(c);
     M.sel = new Set([c.id]);
     commit();
-    toast('Générique ajouté à la fin du montage 🎬', 'ok');
+    toast('Générique ajouté à la fin du montage', 'ok');
   }
 }
 
@@ -242,7 +243,7 @@ export function renderOnline(body, again) {
   body.appendChild(el('h4', 'mt-lib-h', 'Médias libres de droits'));
   const seg = el('div', 'mt-ol-kinds');
   for (const [id, v] of Object.entries(KINDS)) {
-    const b = el('button', 'mt-ol-kind' + (id === S.kind ? ' active' : ''), v.label);
+    const b = el('button', 'mt-ol-kind' + (id === S.kind ? ' active' : ''), `${icon(v.icon, 14)} ${v.label}`);
     b.onclick = () => { if (S.kind === id) return; S.kind = id; S.results = []; S.searched = false; S.error = ''; stopPreview(); again(); if (S.q.trim()) search(); };
     seg.appendChild(b);
   }
@@ -250,7 +251,7 @@ export function renderOnline(body, again) {
   const form = el('form', 'mt-ol-form');
   const input = el('input', 'mt-search');
   input.type = 'search';
-  input.placeholder = `🔎 ${S.kind === 'music' ? 'Ex. : calm piano, epic…' : S.kind === 'sfx' ? 'Ex. : whoosh, explosion…' : 'Ex. : cat, sunset, explosion…'}`;
+  input.placeholder = `${S.kind === 'music' ? 'Ex. : calm piano, epic…' : S.kind === 'sfx' ? 'Ex. : whoosh, explosion…' : 'Ex. : cat, sunset, explosion…'}`;
   input.value = S.q;
   input.oninput = () => (S.q = input.value);
   input.onkeydown = (e) => e.stopPropagation();
@@ -270,13 +271,13 @@ export function renderOnline(body, again) {
     body.appendChild(ideas);
   }
   if (S.error) {
-    const box = el('div', 'mt-ol-error', `<b>⚠️ ${escapeHtml(S.error.title)}</b>${S.error.lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}`);
+    const box = el('div', 'mt-ol-error', `<b>${escapeHtml(S.error.title)}</b>${S.error.lines.map((l) => `<p>${escapeHtml(l)}</p>`).join('')}`);
     const again = el('button', 'btn small', 'Réessayer');
     again.onclick = () => search(S.page > 1);
     box.appendChild(again);
     body.appendChild(box);
   }
-  if (S.searched && !S.loading && !S.error && !S.results.length) body.appendChild(el('div', 'mt-empty', 'Aucun résultat 🤷 essaie un autre mot (en anglais ?)'));
+  if (S.searched && !S.loading && !S.error && !S.results.length) body.appendChild(el('div', 'mt-empty', 'Aucun résultat : essaie un autre mot (en anglais ?)'));
   if (S.results.length) {
     body.appendChild(el('p', 'mt-tip', `${S.total >= 240 ? 'Plus de 240' : S.total} résultat${S.total > 1 ? 's' : ''} · clique pour ajouter à la tête de lecture`));
     if (k.path === 'images') {
@@ -289,7 +290,7 @@ export function renderOnline(body, again) {
         img.loading = 'lazy';
         img.alt = '';
         img.src = r.thumbnail || r.url;
-        img.onerror = () => { img.replaceWith(el('span', 'mt-ol-noimg', '🖼️')); };
+        img.onerror = () => { img.replaceWith(el('span', 'mt-ol-noimg', '')); };
         b.append(img, el('span', 'mt-ol-badge', escapeHtml(r.license === 'cc0' || r.license === 'pdm' ? 'CC0' : String(r.license).toUpperCase())));
         if (S.kind === 'gif') b.appendChild(el('span', 'mt-ol-gif', 'GIF'));
         b.onclick = () => addResult(r);
@@ -300,12 +301,12 @@ export function renderOnline(body, again) {
       const list = el('div', 'mt-ol-list');
       for (const r of S.results) {
         const row = el('div', 'mt-ol-row' + (S.busy.has(r.id) ? ' busy' : S.done.has(r.id) ? ' done' : ''));
-        const play = el('button', 'mt-ol-play', playing === r.id ? '⏸' : '▶');
+        const play = el('button', 'mt-ol-play', icon(playing === r.id ? 'pause' : 'play', 13, 2.2));
         play.title = 'Écouter';
         play.onclick = () => togglePreview(r);
         const info = el('div', 'mt-ol-info', `<b>${escapeHtml(r.title || 'Sans titre')}</b><span>${escapeHtml(r.creator || 'Auteur inconnu')} · ${fmtDur(r.duration)} · ${escapeHtml(licenseName(r.license, r.license_version))}</span>`);
         info.title = `${r.title || ''}\n${r.source || ''}`;
-        const add = el('button', 'mt-media-add', S.busy.has(r.id) ? '…' : S.done.has(r.id) ? '✓' : '+');
+        const add = el('button', 'mt-media-add', icon(S.busy.has(r.id) ? 'clock' : S.done.has(r.id) ? 'check' : 'plus', 14, 2.4));
         add.title = 'Ajouter à la tête de lecture';
         add.onclick = () => addResult(r);
         row.append(play, info, add);
@@ -314,7 +315,7 @@ export function renderOnline(body, again) {
       body.appendChild(list);
     }
   }
-  if (S.loading) body.appendChild(el('div', 'mt-ol-loading', '⏳ Recherche…'));
+  if (S.loading) body.appendChild(el('div', 'mt-ol-loading', 'Recherche…'));
   else if (S.results.length && S.page < S.pages && S.results.length < S.total) {
     const more = el('button', 'btn mt-ol-more', 'Plus de résultats');
     more.onclick = () => search(true);
@@ -322,7 +323,7 @@ export function renderOnline(body, again) {
   }
   const foot = el('div', 'mt-ol-foot');
   const n = usedCredits().length;
-  const cr = el('button', 'btn small', `📋 Crédits du montage${n ? ` (${n})` : ''}`);
+  const cr = el('button', 'btn small', `${icon('list', 14)} Crédits du montage${n ? ` (${n})` : ''}`);
   cr.onclick = showCredits;
   foot.append(cr, el('p', 'mt-tip', 'Recherche fournie par <b>Openverse</b> (openverse.org). Chaque média a sa propre licence : la plupart demandent de citer l’auteur, le bouton Crédits prépare le texte pour toi.'));
   body.appendChild(foot);

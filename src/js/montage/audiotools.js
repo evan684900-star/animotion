@@ -26,22 +26,22 @@ const bufChans = (b) => Array.from({ length: b.numberOfChannels }, (_, i) => b.g
 const noiseBuf = (ac, sec) => { const b = ac.createBuffer(1, Math.ceil(sec * ac.sampleRate), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; return b; };
 function env(ac, node, t0, a, peak, d, end = 0.0001) { const g = ac.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(peak, t0 + a); g.gain.exponentialRampToValueAtTime(end, t0 + a + d); node.connect(g); return g; }
 export const SFX = [
-  ['whoosh', '💨', 'Whoosh', 0.9, (ac) => { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 1); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(300, 0); f.frequency.exponentialRampToValueAtTime(4000, 0.45); f.frequency.exponentialRampToValueAtTime(600, 0.9); n.connect(f); env(ac, f, 0, 0.4, 0.9, 0.5).connect(ac.destination); n.start(); }],
-  ['impact', '💥', 'Impact', 1.2, (ac) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(140, 0); o.frequency.exponentialRampToValueAtTime(35, 0.6); env(ac, o, 0, 0.005, 1, 1.1).connect(ac.destination); o.start(); const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.4); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2500; n.connect(f); env(ac, f, 0, 0.002, 0.7, 0.25).connect(ac.destination); n.start(); }],
-  ['riser', '📈', 'Montée (riser)', 3, (ac) => { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 3); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(200, 0); f.frequency.exponentialRampToValueAtTime(8000, 2.9); n.connect(f); const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(110, 0); o.frequency.exponentialRampToValueAtTime(880, 2.9); const og = ac.createGain(); og.gain.value = 0.12; o.connect(og); const g = ac.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, 2.85); g.gain.linearRampToValueAtTime(0, 3); f.connect(g); og.connect(g); g.connect(ac.destination); n.start(); o.start(); }],
-  ['boom', '🎆', 'Boum grave', 1.6, (ac) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(70, 0); o.frequency.exponentialRampToValueAtTime(28, 1.4); const sh = ac.createWaveShaper(); const cu = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; cu[i] = Math.tanh(x * 3); } sh.curve = cu; o.connect(sh); env(ac, sh, 0, 0.01, 1, 1.5).connect(ac.destination); o.start(); }],
-  ['pop', '🫧', 'Pop', 0.25, (ac) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(900, 0); o.frequency.exponentialRampToValueAtTime(220, 0.12); env(ac, o, 0, 0.003, 0.8, 0.2).connect(ac.destination); o.start(); }],
-  ['ding', '🔔', 'Ding', 1.5, (ac) => { for (const [fq, a] of [[1318, 0.6], [2636, 0.25], [3954, 0.12]]) { const o = ac.createOscillator(); o.frequency.value = fq; env(ac, o, 0, 0.004, a, 1.4).connect(ac.destination); o.start(); } }],
-  ['clic', '🖱️', 'Clic', 0.1, (ac) => { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.05); const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2000; n.connect(f); env(ac, f, 0, 0.001, 0.9, 0.04).connect(ac.destination); n.start(); }],
-  ['laser', '🔫', 'Laser', 0.5, (ac) => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(2400, 0); o.frequency.exponentialRampToValueAtTime(120, 0.45); const f = ac.createBiquadFilter(); f.frequency.value = 3000; o.connect(f); env(ac, f, 0, 0.005, 0.5, 0.45).connect(ac.destination); o.start(); }],
-  ['piece', '🪙', 'Pièce', 0.6, (ac) => { [[988, 0], [1319, 0.08]].forEach(([fq, t]) => { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = fq; const g = ac.createGain(); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.connect(g).connect(ac.destination); o.start(); }); }],
-  ['glitch', '👾', 'Glitch', 0.6, (ac) => { for (let i = 0; i < 10; i++) { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = 80 + Math.random() * 2000; const g = ac.createGain(); const t = i * 0.055; g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.25, t); g.gain.setValueAtTime(0, t + 0.03 + Math.random() * 0.03); o.connect(g).connect(ac.destination); o.start(); } }],
-  ['magie', '✨', 'Magie', 1.6, (ac) => { [1047, 1319, 1568, 2093, 2637].forEach((fq, i) => { const o = ac.createOscillator(); o.frequency.value = fq; const t = i * 0.09; const g = ac.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 1); o.connect(g).connect(ac.destination); o.start(); }); }],
-  ['tic-tac', '⏱️', 'Tic-tac', 2, (ac) => { for (let i = 0; i < 4; i++) { const o = ac.createOscillator(); o.frequency.value = i % 2 ? 1800 : 2400; const g = ac.createGain(); const t = i * 0.5; g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04); o.connect(g).connect(ac.destination); o.start(); } }],
-  ['erreur', '⛔', 'Erreur (buzz)', 0.6, (ac) => { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = 140; const g = ac.createGain(); g.gain.setValueAtTime(0.3, 0); g.gain.setValueAtTime(0, 0.22); g.gain.setValueAtTime(0.3, 0.3); g.gain.setValueAtTime(0, 0.55); o.connect(g).connect(ac.destination); o.start(); }],
-  ['applaudissements', '👏', 'Applaudissements', 3, (ac) => { for (let i = 0; i < 160; i++) { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.06); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200 + Math.random() * 1800; f.Q.value = 0.8; n.connect(f); const t = Math.random() * 2.8; const g = ac.createGain(); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.25 * (1 - t / 3.2), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); f.connect(g).connect(ac.destination); n.start(t); } }],
+  ['whoosh', '', 'Whoosh', 0.9, (ac) => { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 1); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.2; f.frequency.setValueAtTime(300, 0); f.frequency.exponentialRampToValueAtTime(4000, 0.45); f.frequency.exponentialRampToValueAtTime(600, 0.9); n.connect(f); env(ac, f, 0, 0.4, 0.9, 0.5).connect(ac.destination); n.start(); }],
+  ['impact', '', 'Impact', 1.2, (ac) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(140, 0); o.frequency.exponentialRampToValueAtTime(35, 0.6); env(ac, o, 0, 0.005, 1, 1.1).connect(ac.destination); o.start(); const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.4); const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 2500; n.connect(f); env(ac, f, 0, 0.002, 0.7, 0.25).connect(ac.destination); n.start(); }],
+  ['riser', '', 'Montée (riser)', 3, (ac) => { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 3); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 3; f.frequency.setValueAtTime(200, 0); f.frequency.exponentialRampToValueAtTime(8000, 2.9); n.connect(f); const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(110, 0); o.frequency.exponentialRampToValueAtTime(880, 2.9); const og = ac.createGain(); og.gain.value = 0.12; o.connect(og); const g = ac.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.exponentialRampToValueAtTime(0.9, 2.85); g.gain.linearRampToValueAtTime(0, 3); f.connect(g); og.connect(g); g.connect(ac.destination); n.start(); o.start(); }],
+  ['boom', '', 'Boum grave', 1.6, (ac) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(70, 0); o.frequency.exponentialRampToValueAtTime(28, 1.4); const sh = ac.createWaveShaper(); const cu = new Float32Array(256); for (let i = 0; i < 256; i++) { const x = i / 128 - 1; cu[i] = Math.tanh(x * 3); } sh.curve = cu; o.connect(sh); env(ac, sh, 0, 0.01, 1, 1.5).connect(ac.destination); o.start(); }],
+  ['pop', '', 'Pop', 0.25, (ac) => { const o = ac.createOscillator(); o.frequency.setValueAtTime(900, 0); o.frequency.exponentialRampToValueAtTime(220, 0.12); env(ac, o, 0, 0.003, 0.8, 0.2).connect(ac.destination); o.start(); }],
+  ['ding', '', 'Ding', 1.5, (ac) => { for (const [fq, a] of [[1318, 0.6], [2636, 0.25], [3954, 0.12]]) { const o = ac.createOscillator(); o.frequency.value = fq; env(ac, o, 0, 0.004, a, 1.4).connect(ac.destination); o.start(); } }],
+  ['clic', '', 'Clic', 0.1, (ac) => { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.05); const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2000; n.connect(f); env(ac, f, 0, 0.001, 0.9, 0.04).connect(ac.destination); n.start(); }],
+  ['laser', '', 'Laser', 0.5, (ac) => { const o = ac.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(2400, 0); o.frequency.exponentialRampToValueAtTime(120, 0.45); const f = ac.createBiquadFilter(); f.frequency.value = 3000; o.connect(f); env(ac, f, 0, 0.005, 0.5, 0.45).connect(ac.destination); o.start(); }],
+  ['piece', '', 'Pièce', 0.6, (ac) => { [[988, 0], [1319, 0.08]].forEach(([fq, t]) => { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = fq; const g = ac.createGain(); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.25, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.45); o.connect(g).connect(ac.destination); o.start(); }); }],
+  ['glitch', '', 'Glitch', 0.6, (ac) => { for (let i = 0; i < 10; i++) { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = 80 + Math.random() * 2000; const g = ac.createGain(); const t = i * 0.055; g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.25, t); g.gain.setValueAtTime(0, t + 0.03 + Math.random() * 0.03); o.connect(g).connect(ac.destination); o.start(); } }],
+  ['magie', '', 'Magie', 1.6, (ac) => { [1047, 1319, 1568, 2093, 2637].forEach((fq, i) => { const o = ac.createOscillator(); o.frequency.value = fq; const t = i * 0.09; const g = ac.createGain(); g.gain.setValueAtTime(0.0001, 0); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.3, t + 0.01); g.gain.exponentialRampToValueAtTime(0.0001, t + 1); o.connect(g).connect(ac.destination); o.start(); }); }],
+  ['tic-tac', '', 'Tic-tac', 2, (ac) => { for (let i = 0; i < 4; i++) { const o = ac.createOscillator(); o.frequency.value = i % 2 ? 1800 : 2400; const g = ac.createGain(); const t = i * 0.5; g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.5, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.04); o.connect(g).connect(ac.destination); o.start(); } }],
+  ['erreur', '', 'Erreur (buzz)', 0.6, (ac) => { const o = ac.createOscillator(); o.type = 'square'; o.frequency.value = 140; const g = ac.createGain(); g.gain.setValueAtTime(0.3, 0); g.gain.setValueAtTime(0, 0.22); g.gain.setValueAtTime(0.3, 0.3); g.gain.setValueAtTime(0, 0.55); o.connect(g).connect(ac.destination); o.start(); }],
+  ['applaudissements', '', 'Applaudissements', 3, (ac) => { for (let i = 0; i < 160; i++) { const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, 0.06); const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1200 + Math.random() * 1800; f.Q.value = 0.8; n.connect(f); const t = Math.random() * 2.8; const g = ac.createGain(); g.gain.setValueAtTime(0, 0); g.gain.setValueAtTime(0.25 * (1 - t / 3.2), t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.05); f.connect(g).connect(ac.destination); n.start(t); } }],
 ];
-async function renderSfx(i) {
+export async function renderSfx(i) {
   const [, , , dur, build] = SFX[i];
   const ac = new OfflineAudioContext(1, Math.ceil(dur * SR), SR);
   build(ac);
@@ -71,12 +71,12 @@ async function clipAudio(c) {
 }
 /** Remplace le son du clip par une version traitée (fichier WAV ajouté au projet) */
 async function bake(c, chans, label) {
-  const m = await addMedia({ name: `${label} – ${(c.name || 'son').replace(/^🎵 /, '')}.wav`, bytes: encodeWav(chans) });
+  const m = await addMedia({ name: `${label} – ${(c.name || 'son').replace(/^/, '')}.wav`, bytes: encodeWav(chans) });
   if (c.type === 'audio') {
     c.media = m.id; c.in = 0; c.name = `${label} – ${c.name.replace(/^.+ – /, '')}`;
   } else {
     const tr = trackFor('audio', null, c.start, c.duration);
-    const a = makeClip('audio', tr.id, { media: m.id, name: `🎵 ${label}`, start: c.start, duration: c.duration, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut });
+    const a = makeClip('audio', tr.id, { media: m.id, name: `${label}`, start: c.start, duration: c.duration, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut });
     a.start = freeStart(tr.id, c.start, c.duration);
     M.project.clips.push(a);
     c.muted = true;
@@ -103,21 +103,21 @@ async function graph(chans, build) {
 }
 const impulse = (ac, sec, decay) => { const b = ac.createBuffer(2, Math.ceil(sec * SR), SR); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / d.length) ** decay; } return b; };
 export const VOICES = {
-  grave: ['🐻 Voix grave', (ch) => pitchShift(ch, -5)],
-  aigue: ['🐿️ Voix aiguë', (ch) => pitchShift(ch, 6)],
-  monstre: ['👹 Monstre', async (ch) => graph(pitchShift(ch, -9), (ac, s, out) => { const d = ac.createWaveShaper(); const cu = new Float32Array(256); for (let i = 0; i < 256; i++) cu[i] = Math.tanh((i / 128 - 1) * 2.5); d.curve = cu; s.connect(d).connect(out); })],
-  robot: ['🤖 Robot', (ch) => graph(ch, (ac, s, out) => { const o = ac.createOscillator(); o.frequency.value = 55; const g = ac.createGain(); g.gain.value = 0; o.connect(g.gain); s.connect(g).connect(out); o.start(); })],
-  echo: ['🏔️ Écho', (ch) => graph(ch, (ac, s, out) => { const d = ac.createDelay(1); d.delayTime.value = 0.32; const fb = ac.createGain(); fb.gain.value = 0.42; s.connect(out); s.connect(d); d.connect(fb).connect(d); d.connect(out); })],
-  cathedrale: ['⛪ Cathédrale', (ch) => graph(ch, (ac, s, out) => { const cv = ac.createConvolver(); cv.buffer = impulse(ac, 3, 3); const w = ac.createGain(); w.gain.value = 0.6; s.connect(out); s.connect(cv).connect(w).connect(out); })],
-  telephone: ['☎️ Téléphone', (ch) => graph(ch, (ac, s, out) => { const h = ac.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = 400; const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 3200; const d = ac.createWaveShaper(); const cu = new Float32Array(256); for (let i = 0; i < 256; i++) cu[i] = Math.tanh((i / 128 - 1) * 1.8); d.curve = cu; s.connect(h).connect(l).connect(d).connect(out); })],
-  radio: ['📻 Vieille radio', (ch) => graph(ch, (ac, s, out) => { const h = ac.createBiquadFilter(); h.type = 'bandpass'; h.frequency.value = 1500; h.Q.value = 0.7; s.connect(h).connect(out); const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, ch[0].length / SR); const g = ac.createGain(); g.gain.value = 0.02; n.connect(g).connect(out); n.start(); })],
-  alien: ['👽 Extraterrestre', async (ch) => graph(pitchShift(ch, 4), (ac, s, out) => { const d = ac.createDelay(0.05); d.delayTime.value = 0.012; const o = ac.createOscillator(); o.frequency.value = 6; const og = ac.createGain(); og.gain.value = 0.006; o.connect(og).connect(d.delayTime); s.connect(d).connect(out); s.connect(out); o.start(); })],
+  grave: ['Voix grave', (ch) => pitchShift(ch, -5)],
+  aigue: ['Voix aiguë', (ch) => pitchShift(ch, 6)],
+  monstre: ['Monstre', async (ch) => graph(pitchShift(ch, -9), (ac, s, out) => { const d = ac.createWaveShaper(); const cu = new Float32Array(256); for (let i = 0; i < 256; i++) cu[i] = Math.tanh((i / 128 - 1) * 2.5); d.curve = cu; s.connect(d).connect(out); })],
+  robot: ['Robot', (ch) => graph(ch, (ac, s, out) => { const o = ac.createOscillator(); o.frequency.value = 55; const g = ac.createGain(); g.gain.value = 0; o.connect(g.gain); s.connect(g).connect(out); o.start(); })],
+  echo: ['Écho', (ch) => graph(ch, (ac, s, out) => { const d = ac.createDelay(1); d.delayTime.value = 0.32; const fb = ac.createGain(); fb.gain.value = 0.42; s.connect(out); s.connect(d); d.connect(fb).connect(d); d.connect(out); })],
+  cathedrale: ['Cathédrale', (ch) => graph(ch, (ac, s, out) => { const cv = ac.createConvolver(); cv.buffer = impulse(ac, 3, 3); const w = ac.createGain(); w.gain.value = 0.6; s.connect(out); s.connect(cv).connect(w).connect(out); })],
+  telephone: ['Téléphone', (ch) => graph(ch, (ac, s, out) => { const h = ac.createBiquadFilter(); h.type = 'highpass'; h.frequency.value = 400; const l = ac.createBiquadFilter(); l.type = 'lowpass'; l.frequency.value = 3200; const d = ac.createWaveShaper(); const cu = new Float32Array(256); for (let i = 0; i < 256; i++) cu[i] = Math.tanh((i / 128 - 1) * 1.8); d.curve = cu; s.connect(h).connect(l).connect(d).connect(out); })],
+  radio: ['Vieille radio', (ch) => graph(ch, (ac, s, out) => { const h = ac.createBiquadFilter(); h.type = 'bandpass'; h.frequency.value = 1500; h.Q.value = 0.7; s.connect(h).connect(out); const n = ac.createBufferSource(); n.buffer = noiseBuf(ac, ch[0].length / SR); const g = ac.createGain(); g.gain.value = 0.02; n.connect(g).connect(out); n.start(); })],
+  alien: ['Extraterrestre', async (ch) => graph(pitchShift(ch, 4), (ac, s, out) => { const d = ac.createDelay(0.05); d.delayTime.value = 0.012; const o = ac.createOscillator(); o.frequency.value = 6; const og = ac.createGain(); og.gain.value = 0.006; o.connect(og).connect(d.delayTime); s.connect(d).connect(out); s.connect(out); o.start(); })],
 };
 export async function changeVoice(c, key) {
   const [label, fn] = VOICES[key];
   try {
     await withProgress('Changeur de voix', async () => { const { chans } = await clipAudio(c); await bake(c, await fn(chans), label.replace(/^\S+ /, '')); });
-    toast(`${label} appliquée ✔ (annuler avec Ctrl+Z)`, 'ok');
+    toast(`${label} appliquée (annuler avec Ctrl+Z)`, 'ok');
   } catch (e) { toast('Impossible : ' + (e.message || e), 'error'); }
 }
 
@@ -130,7 +130,7 @@ export async function normalize(c) {
     if (peak < 1e-4) return toast('Ce son est silencieux');
     c.volume = Math.min(3, 0.95 / peak);
     commit();
-    toast(`Volume normalisé : ${Math.round(c.volume * 100)} % (pic à −0,5 dB) 🔊`, 'ok');
+    toast(`Volume normalisé : ${Math.round(c.volume * 100)} % (pic à −0,5 dB)`, 'ok');
   } catch (e) { toast('Impossible : ' + (e.message || e), 'error'); }
 }
 export async function denoise(c) {
@@ -147,7 +147,7 @@ export async function denoise(c) {
       for (let i = 0; i < n; i++) { const target = gains[Math.floor(i / win)]; g += (target - g) * (target < g ? 0.0015 : 0.01); for (const d of filt) d[i] *= g; }
       await bake(c, filt, 'Sans bruit');
     });
-    toast('Bruit de fond réduit ✔ (annuler avec Ctrl+Z)', 'ok');
+    toast('Bruit de fond réduit (annuler avec Ctrl+Z)', 'ok');
   } catch (e) { toast('Impossible : ' + (e.message || e), 'error'); }
 }
 
@@ -167,12 +167,12 @@ export async function detectBeats(c) {
       const t = (i * hop) / SR;
       if (e[i] > avg * 1.6 && e[i] >= e[i - 1] && e[i] >= e[i + 1] && e[i] > 1e-3 && t - last > 0.25) { beats.push(t); last = t; }
     }
-    if (!beats.length) return toast('Aucun temps fort trouvé dans ce son 🤷');
+    if (!beats.length) return toast('Aucun temps fort trouvé dans ce son');
     const gaps = beats.slice(1).map((t, i) => t - beats[i]).sort((a, b) => a - b), med = gaps[Math.floor(gaps.length / 2)] || 0;
     const marks = beats.map((t) => +(c.start + t / c.speed).toFixed(3)).filter((t) => t <= clipEnd(c));
     M.project.markers = [...new Set([...M.project.markers, ...marks])].sort((a, b) => a - b);
     commit();
-    toast(`${marks.length} temps forts détectés${med ? ` (≈ ${Math.round(60 / med)} BPM)` : ''} → marqueurs ajoutés : les clips s'y aimantent 🥁`, 'ok', 6000);
+    toast(`${marks.length} temps forts détectés${med ? ` (≈ ${Math.round(60 / med)} BPM)` : ''} → marqueurs ajoutés : les clips s'y aimantent`, 'ok', 6000);
   } catch (e) { toast('Impossible : ' + (e.message || e), 'error'); }
 }
 
@@ -196,6 +196,6 @@ export async function splitVocals(c, keep) {
       }
       await bake(c, out, keep === 'voix' ? 'Voix seule' : 'Karaoké');
     });
-    toast(keep === 'voix' ? 'Voix isolée ✔ (résultat variable selon le mixage)' : 'Version karaoké créée ✔ (résultat variable selon le mixage)', 'ok', 5000);
+    toast(keep === 'voix' ? 'Voix isolée (résultat variable selon le mixage)' : 'Version karaoké créée (résultat variable selon le mixage)', 'ok', 5000);
   } catch (e) { toast('Impossible : ' + (e.message || e), 'error'); }
 }

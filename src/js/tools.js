@@ -48,11 +48,11 @@ export function setTool(t) {
 function editable() {
   const l = curLayer();
   if (!l.visible) {
-    toast('Ce calque est masqué 👻 — affiche-le pour dessiner dessus', 'warn');
+    toast('Ce calque est masqué — affiche-le pour dessiner dessus', 'warn');
     return false;
   }
   if (l.locked) {
-    toast('Ce calque est verrouillé 🔒', 'warn');
+    toast('Ce calque est verrouillé', 'warn');
     return false;
   }
   return true;
@@ -524,7 +524,7 @@ function vectorDown(p, e) {
         return null;
       }
     }
-    toast('Clique à l’intérieur d’une forme pour la remplir 🪣');
+    toast('Clique à l’intérieur d’une forme pour la remplir');
     return null;
   }
   // ligne / rectangle / ellipse
@@ -677,7 +677,7 @@ export function copySel(silent = false) {
     }
     app.clipboard = { mode: 'vector', shapes: structuredClone(sh) };
   }
-  if (!silent) toast('Copié 📋');
+  if (!silent) toast('Copié');
   return true;
 }
 
@@ -709,7 +709,7 @@ export function deleteSel() {
 export function cutSel() {
   if (copySel(true)) {
     deleteSel();
-    toast('Coupé ✂️');
+    toast('Coupé');
   }
 }
 

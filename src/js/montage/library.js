@@ -4,20 +4,32 @@ import { addMedia, addAnimation, ALL_EXT, EXT, kindOf, parseAnimo } from './medi
 import { addMediaClip, addText, addSticker, addShape, addColor, addEffect, applyToSelection, TEXT_PRESETS, cuts, setTransitions, ANIMATED_STICKERS, addAnimatedSticker } from './edit.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, applyFx, applyTransition } from './fx.js';
 import { renderOnline, stopPreview } from './online.js';
-import { SFX, addSfx, previewSfx } from './audiotools.js';
+import { SFX, addSfx, previewSfx, renderSfx } from './audiotools.js';
 import { myFilters, createFilter, deleteFilter, applyFilter } from './myfilters.js';
 import { EFFECTS, TRANSITIONS, FILTERS } from './engine.js';
 import { openFiles } from '../platform.js';
 import { el, escapeHtml, makeCanvas } from '../util.js';
+import { icon } from '../icons.js';
+import { renderShape } from './engine.js';
 import { toast, progress } from '../dialogs.js';
 import { app } from '../state.js';
 
 const TABS = [
-  ['media', '📁', 'Médias'], ['text', '🔤', 'Texte'], ['stickers', '😀', 'Stickers'], ['shapes', '🔷', 'Formes'],
-  ['effects', '✨', 'Effets'], ['transitions', '⇋', 'Transitions'], ['filters', '🎨', 'Filtres'], ['audio', '🎵', 'Audio'], ['online', '🌐', 'En ligne'],
+  ['media', 'open', 'Médias'], ['text', 'text', 'Texte'], ['stickers', 'smile', 'Stickers'], ['shapes', 'shapes', 'Formes'],
+  ['effects', 'sparkle', 'Effets'], ['transitions', 'transition', 'Transitions'], ['filters', 'palette', 'Filtres'], ['audio', 'music', 'Audio'], ['online', 'globe', 'En ligne'],
 ];
 const STICKERS = '😀 😂 🤣 😍 🥰 😎 🤩 🥳 😭 😡 🤯 😱 🤔 🙄 😴 🤡 👻 💀 👽 🤖 👾 🎃 💩 🙈 👍 👎 👏 🙌 💪 🤝 ✌️ 🤞 👀 💯 🔥 ✨ ⭐ 🌟 💥 💫 ⚡ 💧 ❤️ 🧡 💛 💚 💙 💜 🖤 💔 💕 🎉 🎊 🎁 🏆 🥇 🎮 🕹️ 🎬 🎵 🎶 🎤 📸 💡 💰 💎 🚀 🌈 ☀️ 🌙 ⛄ 🍕 🍔 🍩 🍿 🐱 🐶 🦊 🐸 🐉 🦄 🐝 🌸 🌵 🍀 ⚽ 🏀 ❓ ❗ ✅ ❌ ⚠️ ➡️ ⬅️ ⬆️ ⬇️'.split(' ');
-const SHAPES = [['ring', '⭕', 'Anneau'], ['check', '✔️', 'Coche'], ['cross', '✖️', 'Croix'], ['burst', '💥', 'Badge'], ['bubble', '💬', 'Bulle'], ['curve-arrow', '↪️', 'Flèche courbe'], ['rect', '⬛', 'Rectangle'], ['round', '▢', 'Arrondi'], ['circle', '⚫', 'Cercle'], ['triangle', '🔺', 'Triangle'], ['star', '⭐', 'Étoile'], ['heart', '❤️', 'Cœur'], ['arrow', '➡️', 'Flèche']];
+const SHAPES = [['rect', 'Rectangle'], ['round', 'Arrondi'], ['circle', 'Cercle'], ['ring', 'Anneau'], ['triangle', 'Triangle'], ['star', 'Étoile'], ['heart', 'Cœur'], ['arrow', 'Flèche'], ['curve-arrow', 'Flèche courbe'], ['check', 'Coche'], ['cross', 'Croix'], ['burst', 'Badge'], ['bubble', 'Bulle']];
+/** Aperçu dessiné d'une forme (le vrai rendu, pas un emoji) */
+function shapeThumb(kind, color = '#2f8cff', cls = '') {
+  const src = renderShape({ shape: { kind, w: kind === 'arrow' || kind === 'bubble' ? 360 : 300, h: kind === 'arrow' ? 190 : 300 }, color });
+  const cv = el('canvas', 'mt-shape-prev ' + cls);
+  cv.width = 72;
+  cv.height = 52;
+  const x = cv.getContext('2d'), k = Math.min(64 / src.width, 44 / src.height);
+  x.drawImage(src, (72 - src.width * k) / 2, (52 - src.height * k) / 2, src.width * k, src.height * k);
+  return cv;
+}
 const COLORS = ['#000000', '#ffffff', '#2f8cff', '#ff004d', '#ffec27', '#00e436', '#ff77a8', '#ffa300', '#7e2553', '#1d2b53', '#29adff', '#5fd35f'];
 
 let root, current = 'media', recorder = null;
@@ -47,7 +59,7 @@ export async function importMediaFiles(files) {
   pr?.close();
   // premier import d'un projet vide : on place directement les médias visuels sur la timeline
   if (added.length && !M.project.clips.length) for (const m of added) addMediaClip(m);
-  if (added.length) toast(`${added.length} média${added.length > 1 ? 's' : ''} importé${added.length > 1 ? 's' : ''} 📁`, 'ok');
+  if (added.length) toast(`${added.length} média${added.length > 1 ? 's' : ''} importé${added.length > 1 ? 's' : ''}`, 'ok');
   current = added.some((m) => m.kind === 'audio') && added.every((m) => m.kind === 'audio') ? 'audio' : 'media';
   render();
 }
@@ -62,7 +74,7 @@ export function render() {
   root.innerHTML = '';
   const tabs = el('div', 'mt-lib-tabs');
   for (const [id, ic, label] of TABS) {
-    const b = el('button', 'mt-lib-tab' + (id === current ? ' active' : ''), `<span>${ic}</span>${label}`);
+    const b = el('button', 'mt-lib-tab' + (id === current ? ' active' : ''), `<span>${icon(ic, 18)}</span>${label}`);
     b.onclick = () => { current = id; render(); };
     tabs.appendChild(b);
   }
@@ -97,23 +109,24 @@ function mediaItem(m) {
   const th = el('div', 'mt-media-th');
   const thumb = rt?.thumbs?.[0]?.c;
   if (thumb) { const c = el('canvas'); c.width = thumb.width; c.height = thumb.height; c.getContext('2d').drawImage(thumb, 0, 0); th.appendChild(c); }
-  else th.textContent = { audio: '🎵', video: '🎬', anim: '✏️' }[m.kind] || '🖼️';
+  else th.innerHTML = icon({ audio: 'music', video: 'film', anim: 'brush', gif: 'gif' }[m.kind] || 'image', 26, 1.5);
   if (m.duration) th.appendChild(el('span', 'mt-media-dur', fmtTime(m.duration, false)));
-  const add = el('button', 'mt-media-add', '+');
+  const add = el('button', 'mt-media-add', icon('plus', 14, 2.4));
   add.title = 'Ajouter à la timeline';
   add.onclick = () => addMediaClip(m);
   it.ondblclick = () => addMediaClip(m);
-  it.append(th, el('span', 'mt-media-name', escapeHtml(rt?.missing ? '⚠ ' + m.name : m.name)), add);
+  it.append(th, el('span', 'mt-media-name', (rt?.missing ? icon('warning', 12) + ' ' : '') + escapeHtml(m.name)), add);
   return it;
 }
 
 function media(body) {
   const top = el('div', 'mt-lib-actions');
-  const imp = el('button', 'btn primary', '＋ Importer des médias');
+  const imp = el('button', 'btn primary');
+  imp.innerHTML = icon('plus', 14) + ' Importer des médias';
   imp.onclick = () => pickAndImport();
   top.appendChild(imp);
   if (app.doc && app.doc.frames.length) {
-    const cur = el('button', 'btn', '✏️ Animation en cours');
+    const cur = el('button', 'btn', 'Animation en cours');
     cur.title = 'Ajouter l’animation Animotion que tu étais en train de faire';
     cur.onclick = async () => {
       const m = await addAnimation(app.doc.serialize(), app.fileName || 'Animation');
@@ -123,9 +136,9 @@ function media(body) {
     top.appendChild(cur);
   }
   body.appendChild(top);
-  body.appendChild(el('p', 'mt-tip', 'Vidéos, images, GIF animés, sons et projets .animo. Tu peux aussi les glisser sur la fenêtre. Glisse un média sur une piste, ou clique sur ＋.'));
+  body.appendChild(el('p', 'mt-tip', 'Vidéos, images, GIF animés, sons et projets .animo. Tu peux aussi les glisser sur la fenêtre. Glisse un média sur une piste, ou clique sur le bouton +.'));
   const list = M.project.media.filter((m) => m.kind !== 'audio' && !m.myFilter);
-  if (!list.length) body.appendChild(el('div', 'mt-empty', 'Aucun média pour l’instant 📭'));
+  if (!list.length) body.appendChild(el('div', 'mt-empty', 'Aucun média pour l’instant'));
   const grid = el('div', 'mt-media-grid');
   for (const m of list) grid.appendChild(mediaItem(m));
   body.appendChild(grid);
@@ -155,7 +168,7 @@ function text(body) {
 function stickers(body) {
   heading(body, 'Autocollants animés', 'Flèches, cercles, badges… qui bougent tout seuls. Couleur, taille et animation réglables à droite.');
   const anim = el('div', 'mt-cards');
-  ANIMATED_STICKERS.forEach(([, ic, label], i) => card(anim, `<span class="mt-big mt-wiggle">${ic}</span>${label}`, label, () => addAnimatedSticker(i)));
+  ANIMATED_STICKERS.forEach(([kind, , label, color], i) => card(anim, label, label, () => addAnimatedSticker(i)).prepend(shapeThumb(kind, color, 'mt-wiggle')));
   body.appendChild(anim);
   heading(body, 'Stickers', 'Clique sur un emoji pour l’ajouter. Pour un sticker animé, importe un GIF dans Médias.');
   const grid = el('div', 'mt-emoji');
@@ -170,7 +183,7 @@ function stickers(body) {
 function shapes(body) {
   heading(body, 'Formes', 'Ajoute une forme, puis change sa couleur et sa taille à droite.');
   const grid = el('div', 'mt-cards');
-  for (const [k, ic, label] of SHAPES) card(grid, `<span class="mt-big">${ic}</span>${label}`, label, () => addShape(k));
+  for (const [k, label] of SHAPES) card(grid, label, label, () => addShape(k)).prepend(shapeThumb(k));
   body.appendChild(grid);
 }
 
@@ -226,7 +239,7 @@ function preview(cv, kind, item, time) {
 function fxBrowser(body, kind, list, onPick) {
   const search = el('input', 'mt-search');
   search.type = 'search';
-  search.placeholder = `🔎 Rechercher parmi ${list.length} ${kind === 'effect' ? 'effets' : 'transitions'}…`;
+  search.placeholder = `Rechercher parmi ${list.length} ${kind === 'effect' ? 'effets' : 'transitions'}…`;
   search.value = query[kind];
   const zone = el('div', 'mt-fx-zone');
   body.append(search, zone);
@@ -236,7 +249,7 @@ function fxBrowser(body, kind, list, onPick) {
     const q = query[kind].trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const norm = (t) => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
     const shown = list.filter((it) => !q || norm(it.label + ' ' + it.cat + ' ' + it.id).includes(q));
-    if (!shown.length) zone.appendChild(el('div', 'mt-empty', 'Rien trouvé 🤷'));
+    if (!shown.length) zone.appendChild(el('div', 'mt-empty', 'Rien trouvé'));
     for (const [cat, items] of groupsOf(shown)) {
       zone.appendChild(el('h4', 'mt-lib-h', `${escapeHtml(cat)} <span>${items.length}</span>`));
       const grid = el('div', 'mt-fx-grid');
@@ -246,7 +259,7 @@ function fxBrowser(body, kind, list, onPick) {
         const cv = el('canvas');
         cv.width = PW;
         cv.height = PH;
-        b.append(cv, el('span', null, `${it.icon} ${escapeHtml(it.label)}`));
+        b.append(cv, el('span', null, escapeHtml(it.label)));
         preview(cv, kind, it, null);
         b.onclick = () => onPick(it);
         b.onmouseenter = () => {
@@ -276,22 +289,22 @@ function effects(body) {
   heading(body, `Effets (${EFFECT_LIST.length})`, 'Clique sur un effet pour l’ajouter à la tête de lecture : il agit sur tout ce qui est en dessous, pendant sa durée. Survole pour voir l’aperçu.');
   fxBrowser(body, 'effect', EFFECT_LIST, (it) => {
     addEffect(it.id);
-    toast(`Effet « ${it.label} » ajouté ${it.icon}`, 'ok');
+    toast(`Effet « ${it.label} » ajouté`, 'ok');
   });
 }
 
 function transitions(body) {
   heading(body, `Transitions (${TRANSITION_LIST.length})`, 'Sélectionne le clip qui ARRIVE (à droite de la coupure) puis clique sur une transition. Sans sélection, elle s’applique à toutes les coupures.');
   const top = el('div', 'mt-lib-actions');
-  const rnd = el('button', 'btn', '🎲 Au hasard partout');
+  const rnd = el('button', 'btn', 'Au hasard partout');
   rnd.title = 'Une transition différente, tirée au sort, sur chaque coupure';
   rnd.onclick = () => {
     const list = cuts();
     if (!list.length) return toast('Aucune coupure : mets deux clips bout à bout sur une piste vidéo');
     setTransitions(list, () => { const t = TRANSITION_LIST[Math.floor(Math.random() * TRANSITION_LIST.length)]; return { type: t.id, duration: t.dur }; });
-    toast(`${list.length} transition${list.length > 1 ? 's' : ''} tirée${list.length > 1 ? 's' : ''} au sort 🎲`, 'ok');
+    toast(`${list.length} transition${list.length > 1 ? 's' : ''} tirée${list.length > 1 ? 's' : ''} au sort`, 'ok');
   };
-  const none = el('button', 'btn', '✖ Tout retirer');
+  const none = el('button', 'btn', 'Tout retirer');
   none.onclick = () => {
     const list = M.project.clips.filter((c) => c.transition?.type && c.transition.type !== 'none');
     if (!list.length) return toast('Aucune transition à retirer');
@@ -299,14 +312,14 @@ function transitions(body) {
     toast('Transitions retirées', 'ok');
   };
   const same = el('button', 'btn', '');
-  const label = () => { const t = TRANSITION_LIST.find((x) => x.id === lastTransition) || TRANSITION_LIST[0]; same.innerHTML = `⇋ ${t.icon} ${escapeHtml(t.label)} partout`; return t; };
+  const label = () => { const t = TRANSITION_LIST.find((x) => x.id === lastTransition) || TRANSITION_LIST[0]; same.innerHTML = `${icon('transition', 15)} ${escapeHtml(t.label)} partout`; return t; };
   label();
   same.title = 'Met la dernière transition choisie sur toutes les coupures';
   same.onclick = () => {
     const t = label(), list = cuts();
     if (!list.length) return toast('Aucune coupure : mets deux clips bout à bout sur une piste vidéo');
     setTransitions(list, () => ({ type: t.id, duration: t.dur }));
-    toast(`${t.icon} « ${t.label} » sur toutes les coupures (${list.length})`, 'ok');
+    toast(`« ${t.label} » sur toutes les coupures (${list.length})`, 'ok');
   };
   top.append(same, rnd, none);
   body.appendChild(top);
@@ -317,7 +330,7 @@ function transitions(body) {
     const list = sel.length ? sel : cuts();
     if (!list.length) return toast('Mets deux clips bout à bout sur une piste vidéo, puis choisis une transition');
     setTransitions(list, (c) => ({ type: t.id, duration: c.transition?.type !== 'none' && c.transition?.duration ? c.transition.duration : t.dur }));
-    toast(`${t.icon} « ${t.label} » appliquée ${sel.length ? `à ${list.length} clip${list.length > 1 ? 's' : ''}` : `à toutes les coupures (${list.length})`}`, 'ok');
+    toast(`« ${t.label} » appliquée ${sel.length ? `à ${list.length} clip${list.length > 1 ? 's' : ''}` : `à toutes les coupures (${list.length})`}`, 'ok');
   });
 }
 
@@ -333,19 +346,19 @@ function filters(body) {
       const css = [f.brightness && `brightness(${f.brightness}%)`, f.contrast && `contrast(${f.contrast}%)`, f.saturate && `saturate(${f.saturate}%)`, f.hue && `hue-rotate(${f.hue}deg)`, f.grayscale && `grayscale(${f.grayscale}%)`, f.sepia && `sepia(${f.sepia}%)`,
         f.grade?.temperature > 0 && `sepia(${Math.min(40, f.grade.temperature)}%)`, f.grade?.temperature < 0 && `hue-rotate(${Math.round(f.grade.temperature / 2)}deg)`].filter(Boolean).join(' ');
       card(grid, `<span class="mt-filterprev" style="filter:${css || 'none'};background:${sw}"></span>${f.label}`, f.label, () =>
-        applyToSelection((c) => { if (!['audio', 'effect'].includes(c.type)) c.filter = { name: k, amount: c.filter?.amount ?? 100 }; }, `Filtre « ${f.label} » appliqué 🎨`));
+        applyToSelection((c) => { if (!['audio', 'effect'].includes(c.type)) c.filter = { name: k, amount: c.filter?.amount ?? 100 }; }, `Filtre « ${f.label} » appliqué`));
     }
     body.appendChild(grid);
   }
   // --- filtres perso : une image par-dessus le clip
   heading(body, 'Mes filtres', 'Une image de ton choix (texture, poussière, lumière, dégradé…) posée sur le clip. Opacité et mélange réglables à droite.');
   const mine = el('div', 'mt-cards');
-  const add = el('button', 'mt-card mt-myf-add', '<span class="mt-big">＋</span>Créer depuis une image');
+  const add = el('button', 'mt-card mt-myf-add', `<span class="mt-big">${icon('plus', 24, 1.6)}</span>Créer depuis une image`);
   add.onclick = async () => { if (await createFilter()) render(); };
   mine.appendChild(add);
   for (const f of myFilters()) {
     const b = card(mine, `<span class="mt-filterprev" style="background:center/cover url('${f.data}')"></span>${escapeHtml(f.name)}`, `${f.name} — clique pour l’appliquer au clip sélectionné`, () => applyFilter(f));
-    const x = el('span', 'mt-myf-del', '✕');
+    const x = el('span', 'mt-myf-del', '');
     x.title = 'Supprimer ce filtre';
     x.onclick = (e) => { e.stopPropagation(); deleteFilter(f.id); render(); };
     b.style.position = 'relative';
@@ -356,18 +369,35 @@ function filters(body) {
 
 function audio(body) {
   const top = el('div', 'mt-lib-actions');
-  const imp = el('button', 'btn primary', '＋ Importer de la musique');
+  const imp = el('button', 'btn primary');
+  imp.innerHTML = icon('plus', 14) + ' Importer de la musique';
   imp.onclick = () => pickAndImport(['audio']);
-  const rec = el('button', 'btn' + (recorder ? ' danger' : ''), recorder ? '⏹ Arrêter la voix off' : '🎤 Enregistrer une voix off');
+  const rec = el('button', 'btn' + (recorder ? ' danger' : ''));
+  rec.innerHTML = icon(recorder ? 'pause' : 'mic', 14) + (recorder ? ' Arrêter la voix off' : ' Enregistrer une voix off');
   rec.onclick = toggleVoice;
   top.append(imp, rec);
   body.appendChild(top);
   body.appendChild(el('p', 'mt-tip', 'La voix off s’enregistre pendant que le montage se lit, à partir de la tête de lecture.'));
-  heading(body, 'Bruitages', 'Fabriqués par l’appli, sans Internet. ▶ pour écouter, clic pour ajouter à la tête de lecture. Plus de sons dans l’onglet En ligne.');
+  heading(body, 'Bruitages', 'Fabriqués par l’appli, sans Internet. Le bouton lecture fait écouter, clic pour ajouter à la tête de lecture. Plus de sons dans l’onglet En ligne.');
   const sfx = el('div', 'mt-cards');
-  SFX.forEach(([, ic, label], i) => {
-    const b = card(sfx, `<span class="mt-big">${ic}</span>${label}`, label, () => addSfx(i));
-    const pl = el('span', 'mt-sfx-play', '▶');
+  SFX.forEach(([, , label], i) => {
+    const b = card(sfx, label, label, () => addSfx(i));
+    // aperçu : la forme d'onde du vrai son
+    const wv = el('canvas', 'mt-wave-prev');
+    wv.width = 120;
+    wv.height = 34;
+    b.prepend(wv);
+    renderSfx(i).then((buf) => {
+      const d = buf.getChannelData(0), x = wv.getContext('2d'), n = 60;
+      x.fillStyle = '#5fb0ff';
+      for (let k = 0; k < n; k++) {
+        let m = 0;
+        for (let j = Math.floor((k * d.length) / n); j < Math.floor(((k + 1) * d.length) / n); j++) m = Math.max(m, Math.abs(d[j]));
+        const h = Math.max(1, Math.min(1, m) * 30);
+        x.fillRect(k * 2, 17 - h / 2, 1.4, h);
+      }
+    });
+    const pl = el('span', 'mt-sfx-play', icon('play', 11, 2.4));
     pl.title = 'Écouter';
     pl.onclick = (e) => { e.stopPropagation(); previewSfx(i); };
     b.style.position = 'relative';
@@ -375,7 +405,7 @@ function audio(body) {
   });
   body.appendChild(sfx);
   const list = M.project.media.filter((m) => m.kind === 'audio');
-  if (!list.length) body.appendChild(el('div', 'mt-empty', 'Aucun son pour l’instant 🔇'));
+  if (!list.length) body.appendChild(el('div', 'mt-empty', 'Aucun son pour l’instant'));
   const grid = el('div', 'mt-media-grid list');
   for (const m of list) grid.appendChild(mediaItem(m));
   body.appendChild(grid);
@@ -391,7 +421,7 @@ async function toggleVoice() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   } catch {
-    return toast('Micro inaccessible : autorise l’accès au micro pour enregistrer une voix off 🎤', 'error', 6000);
+    return toast('Micro inaccessible : autorise l’accès au micro pour enregistrer une voix off', 'error', 6000);
   }
   const chunks = [];
   const startAt = M.time;
@@ -407,7 +437,7 @@ async function toggleVoice() {
     try {
       const m = await addMedia({ name: `Voix off ${new Date().toLocaleTimeString("fr-FR").replace(/:/g, "h")}.weba`, bytes });
       addMediaClip(m, { start: startAt });
-      toast('Voix off ajoutée 🎤', 'ok');
+      toast('Voix off ajoutée', 'ok');
     } catch (e) {
       toast('Voix off illisible : ' + e.message, 'error');
     }
@@ -415,7 +445,7 @@ async function toggleVoice() {
   };
   recorder.start();
   play(startAt);
-  toast('🔴 Enregistrement… clique sur « Arrêter la voix off » quand tu as fini');
+  toast('Enregistrement… clique sur « Arrêter la voix off » quand tu as fini');
   render();
 }
 

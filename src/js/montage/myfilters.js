@@ -30,7 +30,7 @@ export async function createFilter() {
     const data = await bytesToDataURL(await canvasToBytes(cv), 'image/png');
     const item = { id: 'f' + Date.now().toString(36), name: f.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 40) || 'Mon filtre', data };
     if (!save([...myFilters(), item])) return null;
-    toast(`Filtre « ${item.name} » créé 🎨 sélectionne un clip puis clique dessus`, 'ok', 4500);
+    toast(`Filtre « ${item.name} » créé : sélectionne un clip puis clique dessus`, 'ok', 4500);
     return item;
   } catch (e) {
     toast('Image illisible : ' + (e.message || e), 'error');
@@ -53,5 +53,5 @@ export async function applyFilter(item) {
   }
   for (const c of list) c.overlay = { media: m.id, name: item.name, opacity: c.overlay?.opacity ?? 0.5, blend: c.overlay?.blend || 'source-atop' };
   commit();
-  toast(`Filtre « ${item.name} » appliqué 🎨 règle son opacité à droite`, 'ok');
+  toast(`Filtre « ${item.name} » appliqué : règle son opacité à droite`, 'ok');
 }

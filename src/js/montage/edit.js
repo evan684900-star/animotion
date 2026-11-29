@@ -77,9 +77,9 @@ export function addShape(kind, color = '#2f8cff', extra = {}) {
 }
 /** Autocollants animés : une forme + une animation d'entrée et une boucle */
 export const ANIMATED_STICKERS = [
-  ['curve-arrow', '↪️', 'Flèche', '#ffec27', 'rebond'], ['ring', '⭕', 'Cercle', '#ff004d', 'pulse'], ['check', '✅', 'Validé', '#2fd47a', 'battement'],
-  ['cross', '❌', 'Refusé', '#ff004d', 'tremble'], ['burst', '💥', 'Badge NEW', '#ffa300', 'tourne'], ['bubble', '💬', 'Bulle', '#ffffff', 'flotte'],
-  ['heart', '❤️', 'Cœur', '#ff4f7b', 'battement'], ['star', '⭐', 'Étoile', '#ffec27', 'balance'], ['arrow', '➡️', 'Flèche droite', '#29adff', 'vague'],
+  ['curve-arrow', '', 'Flèche', '#ffec27', 'rebond'], ['ring', '', 'Cercle', '#ff004d', 'pulse'], ['check', '', 'Validé', '#2fd47a', 'battement'],
+  ['cross', '', 'Refusé', '#ff004d', 'tremble'], ['burst', '', 'Badge NEW', '#ffa300', 'tourne'], ['bubble', '', 'Bulle', '#ffffff', 'flotte'],
+  ['heart', '', 'Cœur', '#ff4f7b', 'battement'], ['star', '', 'Étoile', '#ffec27', 'balance'], ['arrow', '', 'Flèche droite', '#29adff', 'vague'],
 ];
 export function addAnimatedSticker(i) {
   const [kind, , label, color, loop] = ANIMATED_STICKERS[i];
@@ -130,7 +130,7 @@ const lerp = (a, b, p) => a + (b - a) * p;
 export function split(t = M.time) {
   let targets = selectedClips().filter((c) => t > c.start + 0.03 && t < clipEnd(c) - 0.03);
   if (!targets.length) targets = M.project.clips.filter((c) => t > c.start + 0.03 && t < clipEnd(c) - 0.03 && !trackById(c.track)?.locked);
-  if (!targets.length) return toast('Place la tête de lecture au milieu d’un clip pour le couper ✂️');
+  if (!targets.length) return toast('Place la tête de lecture au milieu d’un clip pour le couper');
   const created = [];
   for (const a of targets) {
     const b = structuredClone(a);
@@ -190,7 +190,7 @@ export function copySelected() {
   const list = selectedClips();
   if (!list.length) return false;
   M.clipboard = structuredClone(list);
-  toast(`${list.length} clip${list.length > 1 ? 's' : ''} copié${list.length > 1 ? 's' : ''} 📋`);
+  toast(`${list.length} clip${list.length > 1 ? 's' : ''} copié${list.length > 1 ? 's' : ''}`);
   return true;
 }
 export function paste() {
@@ -222,12 +222,12 @@ export function setSpeed(c, speed) {
 
 export function extractAudio() {
   const list = selectedClips().filter((c) => c.type === 'video');
-  if (!list.length) return toast('Sélectionne un clip vidéo pour en extraire le son 🎵');
+  if (!list.length) return toast('Sélectionne un clip vidéo pour en extraire le son');
   const created = [];
   for (const c of list) {
     if (mediaById(c.media)?.hasAudio === false) { toast(`« ${c.name} » n’a pas de son`); continue; }
     const tr = trackFor('audio', null, c.start, c.duration);
-    const a = makeClip('audio', tr.id, { media: c.media, name: '🎵 ' + c.name, start: c.start, duration: c.duration, in: c.in, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut });
+    const a = makeClip('audio', tr.id, { media: c.media, name: '' + c.name, start: c.start, duration: c.duration, in: c.in, speed: c.speed, volume: c.volume, fadeIn: c.fadeIn, fadeOut: c.fadeOut });
     a.start = freeStart(tr.id, c.start, c.duration);
     M.project.clips.push(a);
     c.muted = true;
@@ -236,7 +236,7 @@ export function extractAudio() {
   if (created.length) {
     M.sel = new Set(created);
     commit();
-    toast('Son extrait sur une ligne libre 🎵 (la vidéo est maintenant muette)', 'ok');
+    toast('Son extrait sur une ligne libre (la vidéo est maintenant muette)', 'ok');
   }
 }
 
@@ -244,7 +244,7 @@ export async function freezeFrame(seconds = 2) {
   const t = M.time;
   const c = selectedClips().find((x) => x.type === 'video' && t >= x.start && t < clipEnd(x))
     || M.project.clips.find((x) => x.type === 'video' && t >= x.start && t < clipEnd(x));
-  if (!c) return toast('Place la tête de lecture sur une vidéo pour figer l’image ❄️');
+  if (!c) return toast('Place la tête de lecture sur une vidéo pour figer l’image');
   const el = elementFor(c);
   if (!el?.videoWidth) return toast('La vidéo n’est pas encore prête, réessaie dans un instant');
   const cv = makeCanvas(el.videoWidth, el.videoHeight);
@@ -253,11 +253,11 @@ export async function freezeFrame(seconds = 2) {
   // on coupe la vidéo, on décale la suite, et on glisse l'image figée au milieu
   if (t > c.start + 0.03) { M.sel = new Set([c.id]); split(t); }
   for (const x of M.project.clips) if (x.track === c.track && x.start >= t - 1e-6) x.start += seconds;
-  const img = makeClip('image', c.track, { media: entry.id, name: '❄️ Image figée', start: t, duration: seconds, transform: { ...c.transform }, fit: c.fit, crop: { ...c.crop }, filter: { ...c.filter }, adjust: { ...c.adjust } });
+  const img = makeClip('image', c.track, { media: entry.id, name: 'Image figée', start: t, duration: seconds, transform: { ...c.transform }, fit: c.fit, crop: { ...c.crop }, filter: { ...c.filter }, adjust: { ...c.adjust } });
   M.project.clips.push(img);
   M.sel = new Set([img.id]);
   commit();
-  toast('Image figée ajoutée ❄️', 'ok');
+  toast('Image figée ajoutée', 'ok');
 }
 
 // ---------------------------------------------------------- pistes et marqueurs

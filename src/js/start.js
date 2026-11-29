@@ -183,7 +183,7 @@ export function showStart(cancellable = false) {
     const go = async () => {
       const { openMontage } = await import('./montage/index.js');
       if (await openMontage(null, { width: fmt[1], height: fmt[2], fps: +panel.querySelector('[name=fps]').value })) {
-        toast(`Nouveau montage ${fmt[0]} prêt ! Importe tes vidéos, images et musiques 🎬`);
+        toast(`Nouveau montage ${fmt[0]} prêt ! Importe tes vidéos, images et musiques`);
       }
     };
     panel.querySelector('.back').onclick = () => showStart(cancellable);

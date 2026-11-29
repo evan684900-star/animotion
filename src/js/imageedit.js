@@ -59,7 +59,7 @@ function toPalette(x, w, h) {
 /** Ce qu'on va modifier : la sélection, l'image sélectionnée ou toute la frame du calque */
 async function findTarget() {
   const d = app.doc, l = curLayer(), f = curFrame();
-  if (l.locked) throw new Error('Ce calque est verrouillé 🔒');
+  if (l.locked) throw new Error('Ce calque est verrouillé');
   if (d.mode === 'pixel') {
     if (app.floating) return { kind: 'floating', label: 'la sélection', src: cloneCanvas(app.floating.src || app.floating.canvas) };
     const cel = d.getCel(l.id, f.id);
@@ -160,7 +160,7 @@ export async function showImageAdjust() {
     controls.appendChild(row);
   }
   const checks = el('div', 'ie-checks');
-  for (const [key, label] of [['grayscale', 'Noir et blanc'], ['sepia', 'Sépia'], ['invert', 'Inverser les couleurs'], ['flipH', 'Miroir ↔'], ['flipV', 'Miroir ↕'], ...(pixel ? [['palette', '🎨 Couleurs de la palette (effet pixel art)']] : [])]) {
+  for (const [key, label] of [['grayscale', 'Noir et blanc'], ['sepia', 'Sépia'], ['invert', 'Inverser les couleurs'], ['flipH', 'Miroir ↔'], ['flipV', 'Miroir ↕'], ...(pixel ? [['palette', 'Couleurs de la palette (effet pixel art)']] : [])]) {
     const l = el('label', 'rcheck');
     l.innerHTML = `<input type="checkbox"><span>${label}</span>`;
     l.querySelector('input').onchange = (e) => { o[key] = e.target.checked; preview(); };
@@ -170,12 +170,12 @@ export async function showImageAdjust() {
   preview();
 
   const ok = await modal({
-    title: 'Modifier l’image 🖼️',
+    title: 'Modifier l’image',
     content: box,
     wide: true,
     buttons: [{ label: 'Annuler', value: false }, { label: 'Appliquer', value: true, primary: true }],
   });
   if (!ok) return;
   apply(t, render(t.src, o));
-  toast('Image modifiée ✔ (Ctrl+Z pour annuler)', 'ok');
+  toast('Image modifiée (Ctrl+Z pour annuler)', 'ok');
 }

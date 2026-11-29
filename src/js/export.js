@@ -47,7 +47,7 @@ let target = null, lastSaved = null, lastError = null;
 async function save(bytes, name, label, ext) {
   const p = await saveFile(bytes, name, [{ name: label, extensions: [ext] }], target);
   lastSaved = p;
-  if (p) toast(`Exporté : ${name} ✔`, 'ok');
+  if (p) toast(`Exporté : ${name}`, 'ok');
   return p;
 }
 
@@ -173,7 +173,7 @@ export function exportVideo(kind, over = {}) {
   const mime = videoMime(kind);
   if (!mime) {
     lastError = new Error(kind === 'mp4' ? 'MP4 non supporté sur ce système, essaie le WebM' : 'WebM non supporté ici');
-    toast(lastError.message + ' 🙏', 'error', 4500);
+    toast(lastError.message, 'error', 4500);
     return Promise.resolve(null);
   }
   const o = exportOptions(over);

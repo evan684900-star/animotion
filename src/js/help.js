@@ -41,10 +41,10 @@ export function showShortcuts() {
 }
 
 const STEPS = [
-  ['Bienvenue dans Animotion 👋', 'Ici tu peux animer en <b>dessin vectoriel</b> ou en <b>pixel art</b>. Toutes les commandes sont rangées dans les onglets en haut (Fichier, Accueil, Calques…), comme dans Word.'],
-  ['Dessiner ✏️', 'Les outils sont à gauche et dans l’onglet <b>Accueil</b>. Le <b>clic droit</b> dessine avec la couleur 2. <b>Molette</b> pour zoomer, <b>Espace + glisser</b> pour te déplacer.'],
-  ['Animer 🎞️', 'La <b>timeline</b> en bas : chaque colonne est une frame, chaque ligne un calque. <b>N</b> ajoute une frame, <b>Entrée</b> lance la lecture, <b>U</b> active la pelure d’oignon pour voir les frames voisines en transparence.'],
-  ['Exporter 🚀', 'Onglet <b>Rendu</b> : GIF animé, vidéo WebM/MP4, séquence PNG ou spritesheet. Et n’oublie pas <b>Ctrl+S</b> pour sauvegarder ton projet (.animo) !'],
+  ['Bienvenue dans Animotion', 'Ici tu peux animer en <b>dessin vectoriel</b> ou en <b>pixel art</b>. Toutes les commandes sont rangées dans les onglets en haut (Fichier, Accueil, Calques…), comme dans Word.'],
+  ['Dessiner', 'Les outils sont à gauche et dans l’onglet <b>Accueil</b>. Le <b>clic droit</b> dessine avec la couleur 2. <b>Molette</b> pour zoomer, <b>Espace + glisser</b> pour te déplacer.'],
+  ['Animer', 'La <b>timeline</b> en bas : chaque colonne est une frame, chaque ligne un calque. <b>N</b> ajoute une frame, <b>Entrée</b> lance la lecture, <b>U</b> active la pelure d’oignon pour voir les frames voisines en transparence.'],
+  ['Exporter', 'Onglet <b>Rendu</b> : GIF animé, vidéo WebM/MP4, séquence PNG ou spritesheet. Et n’oublie pas <b>Ctrl+S</b> pour sauvegarder ton projet (.animo) !'],
 ];
 
 export async function showTutorial() {
@@ -70,7 +70,7 @@ export async function showAbout() {
   const v = await currentVersion();
   return modal({
     title: 'À propos',
-    content: `<div class="about"><div class="about-logo">${LOGO}</div><div><h2>Animotion</h2><p>Version ${v}</p><p>Logiciel d’animation dessin & pixel art, en noir et bleu. Fait avec ❤️ et Tauri.</p></div></div>`,
+    content: `<div class="about"><div class="about-logo">${LOGO}</div><div><h2>Animotion</h2><p>Version ${v}</p><p>Logiciel d’animation dessin & pixel art, en noir et bleu. Fait avec amour et Tauri.</p></div></div>`,
     buttons: [{ label: 'Fermer', value: true, primary: true }],
   });
 }
@@ -94,7 +94,7 @@ export function showClaudeHelp() {
   box.querySelector('.ch-copy').onclick = async () => {
     try {
       await navigator.clipboard.writeText(CLAUDE_PROMPT);
-      toast('Message copié 📋 Colle-le dans Claude !', 'ok');
+      toast('Message copié : colle-le dans Claude !', 'ok');
     } catch {
       prompt.focus();
       prompt.select();
@@ -103,7 +103,7 @@ export function showClaudeHelp() {
     }
   };
   return modal({
-    title: 'Créer une animation avec Claude ✨',
+    title: 'Créer une animation avec Claude',
     content: box,
     wide: true,
     buttons: [
@@ -132,7 +132,7 @@ function showClaudeHelpWith(text, err) {
       const a = document.querySelector('.ch-answer');
       const e = document.querySelector('.ch-error');
       if (a) a.value = text;
-      if (e) e.textContent = '⚠ ' + err + ' — tu peux demander à Claude de corriger son JSON.';
+      if (e) e.textContent = err + ' — tu peux demander à Claude de corriger son JSON.';
     }, 50);
   }, 50);
 }

@@ -79,7 +79,7 @@ export const VECTOR_BRUSHES = [
   ['round', '●', 'Rond'], ['square', '■', 'Carré'], ['calli', '✒️', 'Calligraphie'], ['dash', '┅', 'Tirets'],
   ['dots', '⋯', 'Pointillés'], ['marker', '🖍️', 'Feutre (transparent)'], ['neon', '💡', 'Néon'], ['double', '〓', 'Double trait'],
 ];
-function strokeBrush(ctx, s, p) {
+export function strokeBrush(ctx, s, p) {
   const w = s.width;
   ctx.save();
   ctx.lineCap = 'round';

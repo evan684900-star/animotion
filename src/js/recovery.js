@@ -109,7 +109,7 @@ export async function checkRecovery() {
     ? `Montage vidéo · ${meta.width} × ${meta.height} · ${meta.clips || 0} clip${meta.clips > 1 ? 's' : ''}`
     : `${meta.mode === 'pixel' ? 'Pixel art' : 'Dessin'} · ${meta.width} × ${meta.height} · ${meta.frames} frame${meta.frames > 1 ? 's' : ''}`;
   const choice = await modal({
-    title: isMontage ? 'Montage récupéré 🛟' : 'Dessin récupéré 🛟',
+    title: isMontage ? 'Montage récupéré' : 'Dessin récupéré',
     content: `<p>Animotion ne s’est pas fermé correctement la dernière fois, mais une copie de secours a été retrouvée :</p>
       <div class="recover-card">
         <b>${escapeHtml(meta.fileName || 'Sans titre')}</b>
@@ -137,14 +137,14 @@ export async function checkRecovery() {
       const { openMontage } = await import('./montage/index.js');
       if (!(await openMontage(JSON.parse(await readData()), { path: meta.filePath, name: meta.fileName }))) return false;
       hooks.montage.setDirty(true);
-      toast('Montage récupéré ! Pense à l’enregistrer (Ctrl+S) 💾', 'ok', 5000);
+      toast('Montage récupéré ! Pense à l’enregistrer (Ctrl+S)', 'ok', 5000);
       return true;
     }
     const doc = await Doc.load(JSON.parse(await readData()));
     setDoc(doc, { path: meta.filePath, name: meta.fileName });
     app.dirty = true; // pas encore enregistré dans le vrai fichier
     refreshUI();
-    toast('Dessin récupéré ! Pense à l’enregistrer (Ctrl+S) 💾', 'ok', 5000);
+    toast('Dessin récupéré ! Pense à l’enregistrer (Ctrl+S)', 'ok', 5000);
     return true;
   } catch (e) {
     toast('La copie de secours est illisible : ' + (e.message || e), 'error', 6000);

@@ -7,6 +7,7 @@ import { saveFile } from '../platform.js';
 import { modal, toast, progress } from '../dialogs.js';
 import { el, escapeHtml, makeCanvas, canvasToBytes, sleep } from '../util.js';
 import { store } from '../state.js';
+import { icon } from '../icons.js';
 import { fixWebmDuration } from './webm.js';
 import { encodeVideo, renderFrames, fastAvailable, Cancelled } from './fastexport.js';
 import { creditsNeeded, showCredits } from './online.js';
@@ -21,7 +22,7 @@ export const videoMime = (kind) =>
 export async function showMontageExport() {
   pause();
   const dur = projectDuration();
-  if (dur <= 0) return toast('Le montage est vide : ajoute d’abord des médias 🎬');
+  if (dur <= 0) return toast('Le montage est vide : ajoute d’abord des médias');
   const p = M.project;
   const saved = store('montageExport') || {};
   const fast = fastAvailable();
@@ -35,8 +36,8 @@ export async function showMontageExport() {
   box.append(tabs, opts);
   const nc = creditsNeeded();
   if (nc) {
-    const warn = el('div', 'mx-credits', `ℹ️ ${nc} média${nc > 1 ? 's' : ''} trouvé${nc > 1 ? 's' : ''} en ligne demande${nc > 1 ? 'nt' : ''} de citer l’auteur. `);
-    const b = el('button', 'link-btn', '📋 Voir les crédits');
+    const warn = el('div', 'mx-credits', `${icon('info', 14)} ${nc} média${nc > 1 ? 's' : ''} trouvé${nc > 1 ? 's' : ''} en ligne demande${nc > 1 ? 'nt' : ''} de citer l’auteur. `);
+    const b = el('button', 'link-btn', `${icon('list', 14)} Voir les crédits`);
     b.onclick = () => showCredits();
     warn.appendChild(b);
     box.appendChild(warn);
@@ -62,8 +63,8 @@ export async function showMontageExport() {
   const QUAL = { basse: 4e6, normale: 10e6, haute: 20e6, max: 40e6 };
   function build() {
     tabs.innerHTML = '';
-    for (const [id, label] of [['video', '🎬 Vidéo'], ['gif', '🎞️ GIF'], ['image', '🖼️ Image']]) {
-      const b = el('button', 'xp-tab' + (o.tab === id ? ' active' : ''), label);
+    for (const [id, label, ic] of [['video', 'Vidéo', 'film'], ['gif', 'GIF', 'gif'], ['image', 'Image', 'image']]) {
+      const b = el('button', 'xp-tab' + (o.tab === id ? ' active' : ''), `${icon(ic, 15)} ${label}`);
       b.onclick = () => { o.tab = id; build(); };
       tabs.appendChild(b);
     }
@@ -97,7 +98,7 @@ export async function showMontageExport() {
   }
   function update() {
     const len = o.to - o.from;
-    info.textContent = o.tab === 'video' ? `${fmtTime(len)} · ~${Math.max(1, Math.round((QUAL[o.quality] * len) / 8e6))} Mo · ${fast ? '⚡ export rapide (carte graphique)' : 'enregistré en temps réel'}`
+    info.innerHTML = o.tab === 'video' ? `${fmtTime(len)} · ~${Math.max(1, Math.round((QUAL[o.quality] * len) / 8e6))} Mo · ${fast ? `${icon('bolt', 13)} export rapide (carte graphique)` : 'enregistré en temps réel'}`
       : o.tab === 'gif' ? `${Math.round(len * o.gifFps)} images · ${o.gifWidth} px de large` : 'Image PNG';
   }
   build();
@@ -122,7 +123,7 @@ export async function showMontageExport() {
 
 async function save(bytes, name, label, ext, extra = '') {
   const path = await saveFile(bytes, name, [{ name: label, extensions: [ext] }]);
-  if (path) toast(`Exporté : ${name} ✔${extra}`, 'ok', extra ? 6000 : 2600);
+  if (path) toast(`Exporté : ${name}${extra}`, 'ok', extra ? 6000 : 2600);
   return path;
 }
 
@@ -146,7 +147,7 @@ export async function exportVideo(o) {
     pr.close();
     if (e instanceof Cancelled) return toast('Export annulé');
     console.error(e);
-    toast(`Export rapide impossible (${e.message || e}) : export en temps réel à la place ⏱️`, 'error', 6000);
+    toast(`Export rapide impossible (${e.message || e}) : export en temps réel à la place`, 'error', 6000);
     return exportVideoRealtime(o);
   }
   pr.close();
