@@ -1,6 +1,6 @@
 // « Modifier l'image » : luminosité, contraste, couleurs… sur une image importée ou sur le dessin
 import { app, curLayer, curFrame, refreshUI } from './state.js';
-import { el, makeCanvas, ctx2d, cloneCanvas, loadImage, escapeHtml } from './util.js';
+import { el, makeCanvas, ctx2d, cloneCanvas, scaleNearest, loadImage, escapeHtml } from './util.js';
 import { modal, toast } from './dialogs.js';
 import { pushHistory, celEntry } from './history.js';
 import { requestRender } from './view.js';
@@ -82,13 +82,7 @@ function apply(t, out) {
   if (t.kind === 'floating') {
     const fl = app.floating;
     fl.src = out;
-    fl.canvas = out.width === fl.canvas.width && out.height === fl.canvas.height ? out : (() => {
-      const c = makeCanvas(fl.canvas.width, fl.canvas.height);
-      const x = ctx2d(c);
-      x.imageSmoothingEnabled = false;
-      x.drawImage(out, 0, 0, c.width, c.height);
-      return c;
-    })();
+    fl.canvas = out.width === fl.canvas.width && out.height === fl.canvas.height ? out : scaleNearest(out, fl.canvas.width, fl.canvas.height);
   } else if (t.kind === 'pixels') {
     const c = ctx2d(d.getCel(l.id, f.id));
     const before = c.getImageData(0, 0, d.width, d.height);

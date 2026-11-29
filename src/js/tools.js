@@ -9,7 +9,7 @@ const snapV = (v) => {
   return Math.round(v / s) * s;
 };
 import { pushHistory, celEntry } from './history.js';
-import { makeCanvas, ctx2d, hexToRgba, rgbToHex, clamp, cloneCanvas } from './util.js';
+import { makeCanvas, ctx2d, hexToRgba, rgbToHex, clamp, cloneCanvas, scaleNearest } from './util.js';
 import { shapePath, compositeFrame, bbox } from './render.js';
 import { newId } from './doc.js';
 import { toast } from './dialogs.js';
@@ -769,18 +769,24 @@ export function transform(kind) {
     if (app.floating) {
       const f = app.floating;
       const c = f.canvas;
-      const n = rot ? makeCanvas(c.height, c.width) : makeCanvas(c.width, c.height);
-      const x = ctx2d(n);
-      if (kind === 'rotCW') { x.translate(n.width, 0); x.rotate(Math.PI / 2); }
-      else if (kind === 'rotCCW') { x.translate(0, n.height); x.rotate(-Math.PI / 2); }
-      else apply(x, c.width, c.height);
-      x.drawImage(c, 0, 0);
+      const turn = (c) => {
+        const n = rot ? makeCanvas(c.height, c.width) : makeCanvas(c.width, c.height);
+        const x = ctx2d(n);
+        x.imageSmoothingEnabled = false;
+        if (kind === 'rotCW') { x.translate(n.width, 0); x.rotate(Math.PI / 2); }
+        else if (kind === 'rotCCW') { x.translate(0, n.height); x.rotate(-Math.PI / 2); }
+        else apply(x, c.width, c.height);
+        x.drawImage(c, 0, 0);
+        return n;
+      };
       if (rot) {
         f.x += Math.floor((c.width - c.height) / 2);
         f.y += Math.floor((c.height - c.width) / 2);
       }
-      f.canvas = n;
-      delete f.src;
+      // on tourne aussi l'image d'origine : un redimensionnement après ne perd pas en qualité
+      if (f.src && f.src !== c) f.src = turn(f.src);
+      f.canvas = turn(c);
+      if (!f.src || f.src === c) delete f.src;
       app.sel = floatRect(f);
     } else {
       const ctx = celCtx();
@@ -851,7 +857,8 @@ function handleAt(p) {
   if (app.tool !== 'pointer') return null;
   const b = selBox();
   if (!b) return null;
-  const tol = 7 / app.zoom;
+  // petite sélection : on réduit la zone des poignées pour pouvoir encore attraper le milieu (déplacer)
+  const tol = Math.min(7 / app.zoom, Math.max(1 / app.zoom, Math.min(b.w, b.h) / 4));
   for (const [id, fx, fy] of HANDLES) {
     if (Math.abs(p.x - (b.x + fx * b.w)) <= tol && Math.abs(p.y - (b.y + fy * b.h)) <= tol) return { id, fx, fy, b: { ...b } };
   }
@@ -877,14 +884,6 @@ function resizeRect(h, q, keepRatio, pixel) {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
-function scaleCanvas(src, w, h) {
-  const c = makeCanvas(w, h);
-  const x = ctx2d(c);
-  x.imageSmoothingEnabled = false; // pixel art : agrandissement net
-  x.drawImage(src, 0, 0, w, h);
-  return c;
-}
-
 function pixelResize(h) {
   if (!app.floating) {
     if (!editable()) return null;
@@ -898,7 +897,7 @@ function pixelResize(h) {
       const r = resizeRect(h, q, ev.shiftKey, true);
       f.x = r.x;
       f.y = r.y;
-      if (r.w !== f.canvas.width || r.h !== f.canvas.height) f.canvas = scaleCanvas(f.src, r.w, r.h);
+      if (r.w !== f.canvas.width || r.h !== f.canvas.height) f.canvas = scaleNearest(f.src, r.w, r.h);
       app.sel = floatRect(f);
     },
     up: () => refreshUI(),

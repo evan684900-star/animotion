@@ -76,6 +76,28 @@ export function baseName(path) {
   return String(path).split(/[\\/]/).pop();
 }
 
+/**
+ * Agrandit/réduit une image en pixel art, pixel par pixel (plus proche voisin, échantillonné au centre).
+ * On ne passe pas par drawImage : selon le navigateur, il peut ajouter, sauter ou mélanger des pixels.
+ */
+export function scaleNearest(src, w, h) {
+  w = Math.max(1, Math.round(w));
+  h = Math.max(1, Math.round(h));
+  const sw = src.width, sh = src.height;
+  const out = makeCanvas(w, h);
+  if (!sw || !sh) return out;
+  const sd = ctx2d(src).getImageData(0, 0, sw, sh).data;
+  const oi = ctx2d(out).createImageData(w, h), od = new Uint32Array(oi.data.buffer), s32 = new Uint32Array(sd.buffer, sd.byteOffset, sd.length >> 2);
+  const xs = new Int32Array(w);
+  for (let i = 0; i < w; i++) xs[i] = Math.min(sw - 1, Math.floor(((i + 0.5) * sw) / w));
+  for (let j = 0; j < h; j++) {
+    const row = Math.min(sh - 1, Math.floor(((j + 0.5) * sh) / h)) * sw, o = j * w;
+    for (let i = 0; i < w; i++) od[o + i] = s32[row + xs[i]];
+  }
+  ctx2d(out).putImageData(oi, 0, 0);
+  return out;
+}
+
 export function cloneCanvas(c) {
   const n = makeCanvas(c.width, c.height);
   ctx2d(n).drawImage(c, 0, 0);
