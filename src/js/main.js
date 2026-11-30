@@ -204,6 +204,7 @@ window.addEventListener('keydown', (e) => {
     case '.': return A.setFrame(app.frameIndex + 1);
     case 'n': return e.shiftKey ? A.duplicateFrame() : A.addFrame();
     case 'u': return A.toggleOnion();
+    case 't': return e.shiftKey && app.mode === 'pixel' && A.setTile('xy');
     case 'h': return e.shiftKey && Tl.transform('flipH');
     case 'v': return e.shiftKey && Tl.transform('flipV');
     case 'f1': e.preventDefault(); return showShortcuts();

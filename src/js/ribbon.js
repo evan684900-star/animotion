@@ -333,6 +333,11 @@ function groups(tab) {
         { title: 'Repères', items: [
           B('ruler', 'Règles', () => A.toggle('showRulers'), { active: app.showRulers, tip: 'Ctrl+R' }),
         ] },
+        ...(app.mode === 'pixel' ? [{ title: 'Mode tuile', items: [
+          B('tile', 'Mosaïque', () => A.setTile('xy'), { active: app.tile === 'xy', tip: 'Le dessin se répète tout autour et se raccorde sur les bords : parfait pour les textures et décors de jeu (Maj+T)' }),
+          B('tileX', 'Horizontal', () => A.setTile('x'), { active: app.tile === 'x', tip: 'Se répète seulement à gauche et à droite (sol, frise…)' }),
+          B('tileY', 'Vertical', () => A.setTile('y'), { active: app.tile === 'y', tip: 'Se répète seulement en haut et en bas (mur, cascade…)' }),
+        ] }] : []),
         { title: 'Fenêtre', items: [B('full', 'Plein écran', toggleFullscreen, { tip: 'F11' })] },
         { title: 'Interface', items: [
           B('zoomOut', 'Plus petit', () => setUiScale(layout.ui - 0.1), { tip: 'Ctrl+Maj+-' }),

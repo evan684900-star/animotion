@@ -83,6 +83,8 @@ function pickColor(x, y, secondary) {
   const d = app.doc;
   x = Math.floor(x);
   y = Math.floor(y);
+  if (tileX()) x = ((x % d.width) + d.width) % d.width;
+  if (tileY()) y = ((y % d.height) + d.height) % d.height;
   if (x < 0 || y < 0 || x >= d.width || y >= d.height) return;
   const c = compositeFrame(d, app.frameIndex, 1);
   const px = c.getContext('2d').getImageData(x, y, 1, 1).data;
@@ -105,8 +107,22 @@ function commitPixel(before, layerId = curLayer().id, frameId = curFrame().id) {
 
 // « Couleur » transparente : peindre avec = effacer
 export const TRANSPARENT = 'transparent';
+// Mode tuile : ce qui dépasse d'un bord réapparaît de l'autre côté
+export const tileX = () => app.mode === 'pixel' && app.tile.includes('x');
+export const tileY = () => app.mode === 'pixel' && app.tile.includes('y');
+function splitAxis(v, len, N) {
+  if (len >= N) return [[0, N]];
+  v = ((v % N) + N) % N;
+  return v + len <= N ? [[v, len]] : [[v, N - v], [0, v + len - N]];
+}
+function wrapRects(x, y, w, h, fn) {
+  const tx = tileX(), ty = tileY();
+  if (!tx && !ty) return fn(x, y, w, h);
+  for (const [a, c] of tx ? splitAxis(x, w, W()) : [[x, w]]) for (const [b, d] of ty ? splitAxis(y, h, H()) : [[y, h]]) fn(a, b, c, d);
+}
 /** Symétrie en direct : appelle fn pour le rectangle et ses reflets (axes au centre du dessin) */
-function symRects(x, y, w, h, fn) {
+function symRects(x, y, w, h, fn0) {
+  const fn = (a, b, c, d) => wrapRects(a, b, c, d, fn0);
   fn(x, y, w, h);
   if (app.mode !== 'pixel') return;
   const mx = W() - x - w, my = H() - y - h;
@@ -219,6 +235,25 @@ function floodFill(ctx, x, y, rgba) {
   const target = d[y * w + x];
   const rep = new Uint32Array(new Uint8ClampedArray(rgba).buffer)[0];
   if (target === rep) return;
+  if (tileX() || tileY()) {
+    // mode tuile : le remplissage traverse les bords
+    const tx = tileX(), ty = tileY(), st = [y * w + x];
+    d[y * w + x] = rep;
+    while (st.length) {
+      const i = st.pop(), px = i % w, py = (i - px) / w;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        let nx = px + dx, ny = py + dy;
+        if (nx < 0 || nx >= w) { if (!tx) continue; nx = (nx + w) % w; }
+        if (ny < 0 || ny >= h) { if (!ty) continue; ny = (ny + h) % h; }
+        const j = ny * w + nx;
+        if (d[j] !== target) continue;
+        d[j] = rep;
+        st.push(j);
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    return;
+  }
   const stack = [x, y];
   while (stack.length) {
     const py = stack.pop();
@@ -311,8 +346,11 @@ function pixelDown(p, e) {
     };
   }
   if (tool === 'bucket') {
-    if (x < 0 || y < 0 || x >= W() || y >= H()) return null;
-    floodFill(ctx, x, y, color === TRANSPARENT ? [0, 0, 0, 0] : hexToRgba(color));
+    let bx = x, by = y;
+    if (tileX()) bx = ((bx % W()) + W()) % W();
+    if (tileY()) by = ((by % H()) + H()) % H();
+    if (bx < 0 || by < 0 || bx >= W() || by >= H()) return null;
+    floodFill(ctx, bx, by, color === TRANSPARENT ? [0, 0, 0, 0] : hexToRgba(color));
     commitPixel(before, layerId, frameId);
     recentColor(color);
     return null;

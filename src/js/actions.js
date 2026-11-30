@@ -1,7 +1,7 @@
 import { app, curLayer, curFrame, refreshUI, emit, store, markDirty, hooks, montageOpen } from './state.js';
 import { Doc, newId } from './doc.js';
 import { structural, clearHistory } from './history.js';
-import { requestRender, fitView } from './view.js';
+import { requestRender, fitView, fitTiles } from './view.js';
 import { commitFloating, applyToSelection, setTool } from './tools.js';
 import { toast, form, modal, confirmDialog } from './dialogs.js';
 import { saveFile, openFile, readPath, isTauri, setWindowTitle } from './platform.js';
@@ -578,6 +578,17 @@ export function toggle(key) {
   requestRender();
   refreshUI();
 }
+/** Mode tuile ('x', 'y' ou 'xy') ; recliquer le mode actif le désactive */
+export function setTile(mode) {
+  app.tile = app.tile === mode ? '' : mode;
+  if (app.tile) {
+    fitTiles();
+    toast(app.tile === 'xy' ? 'Mode tuile : le dessin se répète tout autour, dessine sur les bords pour raccorder' : app.tile === 'x' ? 'Mode tuile horizontal' : 'Mode tuile vertical');
+  }
+  requestRender();
+  refreshUI();
+}
+
 export function toggleOnion() {
   app.onion.enabled = !app.onion.enabled;
   requestRender();

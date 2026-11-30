@@ -11,7 +11,7 @@ const SHORTCUTS = [
   ['Outils', [
     ['B', 'Crayon / Pinceau'], ['E', 'Gomme'], ['G', 'Remplissage'], ['I', 'Pipette'], ['L', 'Ligne'],
     ['V', 'Pointeur (sélection + redimensionnement)'], ['H', 'Main (déplacer la vue)'],
-    ['R', 'Rectangle'], ['O', 'Ellipse'], ['M', 'Sélection'], ['W', 'Baguette magique (pixel art)'], ['X', 'Inverser les couleurs'], ['[ et ]', 'Taille −/+'],
+    ['R', 'Rectangle'], ['O', 'Ellipse'], ['M', 'Sélection'], ['W', 'Baguette magique (pixel art)'], ['Maj+T', 'Mode tuile (pixel art)'], ['X', 'Inverser les couleurs'], ['[ et ]', 'Taille −/+'],
     ['Clic droit', 'Dessiner avec la couleur 2'],
   ]],
   ['Édition', [

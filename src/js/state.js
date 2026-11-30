@@ -18,6 +18,8 @@ export const app = {
   wandMode: localStorage.getItem('animotion.wandMode') || 'part', // 'color' | 'part' | 'object'
   wandTol: +(localStorage.getItem('animotion.wandTol') || 30),
   wandContig: true,
+  // mode tuile (pixel art) : '' | 'x' | 'y' | 'xy' — le dessin se répète et se raccorde sur les bords
+  tile: '',
   wandAll: localStorage.getItem('animotion.wandAll') === '1',
   smoothing: true,
   layerIndex: 0,

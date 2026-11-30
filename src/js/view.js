@@ -61,6 +61,19 @@ export function fitView() {
   centerView();
 }
 
+/** Mode tuile : dézoome si besoin pour voir le dessin et ses copies autour (environ 3 × 3) */
+export function fitTiles() {
+  const d = app.doc;
+  if (!d || !W) return;
+  const nx = app.tile.includes('x') ? 3 : 1, ny = app.tile.includes('y') ? 3 : 1;
+  let z = Math.min((W - 48) / (d.width * nx), (H - 48) / (d.height * ny));
+  if (d.mode === 'pixel') z = [...PIXEL_ZOOMS].reverse().find((v) => v <= z) || PIXEL_ZOOMS[0];
+  if (app.zoom > z) {
+    app.zoom = Math.max(0.02, z);
+    centerView();
+  }
+}
+
 export function centerView() {
   const d = app.doc;
   app.panX = Math.round((W - d.width * app.zoom) / 2);
@@ -178,6 +191,33 @@ function renderView() {
   // ombre du canevas
   ctx.fillStyle = 'rgba(0,0,0,.55)';
   ctx.fillRect(ox + 6 * dpr, oy + 6 * dpr, dw, dh);
+
+  // mode tuile : le dessin se répète tout autour (un peu assombri pour repérer l'original)
+  const tx = d.mode === 'pixel' && app.tile.includes('x'), ty = d.mode === 'pixel' && app.tile.includes('y');
+  if (tx || ty) {
+    const kx0 = tx ? Math.max(-8, Math.floor(-ox / dw)) : 0, kx1 = tx ? Math.min(8, Math.ceil((vp.width - ox) / dw)) : 0;
+    const ky0 = ty ? Math.max(-8, Math.floor(-oy / dh)) : 0, ky1 = ty ? Math.min(8, Math.ceil((vp.height - oy) / dh)) : 0;
+    const extra = viewExtra();
+    for (let ky = ky0; ky <= ky1; ky++) for (let kx = kx0; kx <= kx1; kx++) {
+      if (!kx && !ky) continue;
+      const x0 = ox + kx * dw, y0 = oy + ky * dh;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(x0, y0, dw, dh);
+      ctx.clip();
+      if (app.grid.checker) {
+        const pat = checkerPattern(ctx, d.mode);
+        pat.setTransform(new DOMMatrix().translate(x0, y0).scale(dpr));
+        ctx.fillStyle = pat;
+      } else ctx.fillStyle = app.grid.bg;
+      ctx.fillRect(x0, y0, dw, dh);
+      drawFrame(ctx, d, app.frameIndex, [z, 0, 0, z, x0, y0], extra);
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.fillStyle = 'rgba(0,0,0,.22)';
+      ctx.fillRect(x0, y0, dw, dh);
+      ctx.restore();
+    }
+  }
 
   ctx.save();
   ctx.beginPath();
