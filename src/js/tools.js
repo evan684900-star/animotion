@@ -546,7 +546,7 @@ function srgbLin(c) {
  */
 export function wandAnalyse(data, w, h, K = {}) {
   const n = w * h, k1 = K.k1 ?? 0.5, k2 = K.k2 ?? 0.15;
-  const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n), NA = new Float32Array(n), NB = new Float32Array(n), op = new Uint8Array(n);
+  const HH = new Float32Array(n), CC = new Float32Array(n), L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n), NA = new Float32Array(n), NB = new Float32Array(n), op = new Uint8Array(n);
   const lut = new Float32Array(256);
   for (let i = 0; i < 256; i++) lut[i] = srgbLin(i);
   for (let i = 0; i < n; i++) {
@@ -562,6 +562,8 @@ export function wandAnalyse(data, w, h, K = {}) {
     const ll = Math.max(L[i], 0.12);
     NA[i] = A[i] / ll;
     NB[i] = B[i] / ll;
+    HH[i] = Math.atan2(B[i], A[i]);
+    CC[i] = Math.hypot(A[i], B[i]);
   }
   const raw = (i, j) => Math.hypot(L[i] - L[j], A[i] - A[j], B[i] - B[j]);
   /** écart « artiste » : la teinte compte beaucoup, la luminosité un peu (l'ombrage reste dans la même partie) */
@@ -570,7 +572,15 @@ export function wandAnalyse(data, w, h, K = {}) {
     if (!op[i]) return 0;
     const lm = Math.min(1, (L[i] + L[j]) * 0.9);
     // luminosité en rapport : une ombre ≈ ×0,8, un contour ≈ ×0,5 ou moins
-    return Math.hypot(Math.hypot(NA[i] - NA[j], NB[i] - NB[j]) * k1 * lm, Math.log(Math.max(L[i], 0.05) / Math.max(L[j], 0.05)) * k2);
+    const lr = Math.log(Math.max(L[i], 0.05) / Math.max(L[j], 0.05));
+    let ch = Math.hypot(NA[i] - NA[j], NB[i] - NB[j]) * k1 * lm;
+    // ombrage avec décalage de teinte (jaune → orange → rouge, comme une flamme) : plus sombre ET teinte voisine
+    if (Math.abs(lr) > 0.08 && CC[i] > 0.04 && CC[j] > 0.04) {
+      let dh = Math.abs(HH[i] - HH[j]);
+      if (dh > Math.PI) dh = 2 * Math.PI - dh;
+      if (dh < 0.75) ch *= 0.4;
+    }
+    return Math.hypot(ch, lr * k2);
   };
   // texture : dans une fenêtre 5×5, part des paires de pixels voisins qui diffèrent.
   // Herbe, gravier ≈ 0,7 ; aplat ≈ 0 ; bord ou contour fin ≈ 0,1–0,3
@@ -662,11 +672,12 @@ export function wandRegion(x, y, opts = app, K = {}) {
   };
   const seedTex = textured(seed);
   // pas trop loin de la couleur de départ (évite de « fuir » le long d'un long dégradé)
-  const near = (j) => (seedTex ? meanDist(seed, j) <= thr * 2 : dist(seed, j) <= thr * 3.5);
+  const near = (j) => (seedTex ? meanDist(seed, j) <= thr * 2 || dist(seed, j) <= thr * 3.5 : dist(seed, j) <= thr * 3.5);
   // depuis un aplat, on accepte la « frange » texturée (les pixels du bord, entourés d'autre chose)
   // mais on ne continue jamais de texture en texture : on ne part pas dans l'herbe
+  // un objet « agité » (flamme, feuillage multicolore) : on suit aussi les rampes de couleur pixel à pixel
   const partOk = seedTex
-    ? (i, j) => step(i, j) && near(j)
+    ? (i, j) => (step(i, j) || (op[i] && op[j] && textured(j) && dist(i, j) <= thr)) && near(j)
     : (i, j) => op[i] === op[j] && dist(i, j) <= thr && near(j) && !(textured(i) && textured(j));
   // Le fond : on découpe l'image en zones (aplats de couleur quasi identique, et zones texturées
   // regroupées par couleur moyenne). Une zone fait partie du fond si elle touche au moins 2 bords
@@ -728,9 +739,14 @@ export function wandRegion(x, y, opts = app, K = {}) {
   const bgEdge = edge.filter((c) => { const k = cls.get(find(c.id)); return nb(k.sides) >= 2 || k.contact >= perim * 0.15 || (c.tx && c.contact >= 3); });
   const bgSet = new Set(bgEdge.map((c) => c.id));
   // une zone enfermée (entre deux nuages…) de la même couleur qu'une couche du fond est aussi du fond
+  // la palette du fond : couleurs exactes des zones de fond du bord, et leur nature (aplat / texture)
+  const C32 = new Uint32Array(data.buffer, data.byteOffset, n), palF = new Set(), palT = new Set();
+  for (const e of bgEdge) for (const j of e.mem) (e.tx ? palT : palF).add(C32[j]);
+  const palShare = (mem, tx) => { const P = tx ? palT : palF; let k = 0; for (const j of mem) if (P.has(C32[j])) k++; return k / mem.length; };
   const likeBg = (c) => bgEdge.some((e) => e.tx === c.tx && Math.hypot((c.l - e.l) * (c.tx ? 0.6 : 1), c.a - e.a, c.b - e.b) <= (c.tx ? thr * 0.6 : 0.008));
   for (const c of comps) {
-    const isBg = !c.op || bgSet.has(c.id) || (!c.sides && likeBg(c));
+    // une zone enfermée faite des couleurs du décor, de même nature (une brique du mur, un bout de ciel…) : décor
+    const isBg = !c.op || bgSet.has(c.id) || (!c.sides && (likeBg(c) || ((!c.tx || c.mem.length >= 8) && palShare(c.mem, c.tx) >= 0.9)));
     if (isBg) for (const j of c.mem) bg[j] = 1;
     else small.push(c.mem);
   }
@@ -740,6 +756,8 @@ export function wandRegion(x, y, opts = app, K = {}) {
     let changed = false;
     for (const mem of small) {
       if (mem.length > 12 || bg[mem[0]]) continue;
+      // une couleur qui n'existe pas dans le décor (le bord rouge d'une flamme) n'est jamais du décor
+      if (palShare(mem, false) + palShare(mem, true) < 0.5) continue;
       let tot = 0, sim = 0;
       for (const i of mem) {
         const x = i % w, y = (i - x) / w;
@@ -770,7 +788,36 @@ export function wandRegion(x, y, opts = app, K = {}) {
   // une tête et un corps séparés par une ligne de fond restent le même personnage)
   const R2 = [];
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) R2.push([dx, dy]);
-  return grow(w, h, [seed], (_, j) => !bg[j], R2);
+  const obj = grow(w, h, [seed], (_, j) => !bg[j], R2);
+  // Nettoyage : une zone sombre et terne, couleur proche du décor, qui ne touche l'objet que par un ou
+  // deux pixels (la brique du mur contre la pointe d'une flamme) n'en fait pas partie
+  const palAll = [...palF, ...palT].slice(0, 64), palIdx = new Map();
+  for (let j = 0; j < n && palIdx.size < palAll.length; j++) if (bg[j] && !palIdx.has(C32[j])) palIdx.set(C32[j], j);
+  const nearPal = (i) => { for (const j of palIdx.values()) if (raw(i, j) <= 0.08) return true; return false; };
+  const seen = new Set([lab[seed]]);
+  let dropped = false;
+  for (let i = 0; i < n; i++) {
+    if (!obj[i] || seen.has(lab[i])) continue;
+    const c = comps[lab[i]];
+    seen.add(c.id);
+    let per = 0, touch = 0;
+    for (const j of c.mem) {
+      const x = j % w, y = (j - x) / w;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const q = Y * w + X;
+        if (lab[q] === c.id) continue;
+        per++;
+        if (obj[q] && !bg[q]) touch++;
+      }
+    }
+    if (c.mem.length >= 8 && per && touch <= 2 && touch / per < 0.15 && nearPal(c.mem[0])) {
+      for (const j of c.mem) bg[j] = 1;
+      dropped = true;
+    }
+  }
+  return dropped ? grow(w, h, [seed], (_, j) => !bg[j], R2) : obj;
 }
 function wandClick(x, y, e) {
   commitFloating();
