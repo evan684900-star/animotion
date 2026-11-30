@@ -3,6 +3,7 @@ name: Build Windows (.exe)
 on:
   push:
     branches: [main]
+    paths-ignore: ['site/**'] # le site de présentation ne crée pas de nouvelle version de l'appli
   workflow_dispatch:
 
 permissions:

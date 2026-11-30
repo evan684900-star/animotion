@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Animotion · Dessin, pixel art et montage</title>
+<meta name="description" content="Animotion : un logiciel gratuit pour Windows pour dessiner, animer en pixel art et monter des vidéos. Léger, rapide, en français et en anglais.">
+<meta name="theme-color" content="#05070a">
+<meta property="og:title" content="Animotion">
+<meta property="og:description" content="Dessine, anime en pixel art et monte tes vidéos. Gratuit, pour Windows.">
+<meta property="og:image" content="/img/pixel-wand.webp">
+<link rel="icon" href="/logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Silkscreen&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<div class="grain" aria-hidden="true"></div>
+<div class="glow" aria-hidden="true"></div>
+
+<!-- barre du haut : le téléchargement est (un peu) caché à gauche -->
+<header class="bar">
+  <a class="brand" href="#top" aria-label="Animotion">
+    <img src="/logo.svg" alt="" width="30" height="30"><span>Animotion</span>
+  </a>
+  <div class="dl" id="dl">
+    <button class="dl-btn" aria-expanded="false" aria-controls="dl-menu"><span data-i18n="dl">Télécharger</span><svg viewBox="0 0 24 24" width="14" height="14"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+    <div class="dl-menu" id="dl-menu" role="menu">
+      <a role="menuitem" href="https://github.com/evan684900-star/animotion/releases/latest/download/Animotion.exe">
+        <b>Animotion.exe</b><span data-i18n="dl.portable">Se lance direct, marche aussi sur clé USB</span>
+      </a>
+      <a role="menuitem" href="https://github.com/evan684900-star/animotion/releases/latest/download/Animotion-installateur.exe">
+        <b data-i18n="dl.installer">Installateur</b><span data-i18n="dl.installerSub">Avec raccourci sur le bureau</span>
+      </a>
+      <p class="dl-note" data-i18n="dl.note">Windows 10 / 11 · ~4 Mo · gratuit · mises à jour automatiques</p>
+    </div>
+  </div>
+  <nav class="nav">
+    <a href="#modes" data-i18n="nav.modes">Modes</a>
+    <a href="#essaie" data-i18n="nav.try">Essaie</a>
+    <button class="lang" id="lang" aria-label="Language"><span data-l="fr">FR</span><span data-l="en">EN</span></button>
+  </nav>
+</header>
+
+<main id="top">
+  <!-- 1. accueil -->
+  <section class="hero">
+    <canvas class="hero-px" id="heroPx" aria-hidden="true"></canvas>
+    <div class="hero-text">
+      <p class="tag px" data-i18n="hero.tag">Logiciel gratuit · Windows</p>
+      <h1 class="hero-title">
+        <span class="w" data-i18n="hero.w1">Dessine.</span>
+        <span class="w" data-i18n="hero.w2">Anime.</span>
+        <span class="w grad" data-i18n="hero.w3">Monte.</span>
+      </h1>
+      <p class="hero-sub" data-i18n="hero.sub">Dessin, pixel art et montage vidéo dans une seule appli de 4 Mo.</p>
+    </div>
+    <div class="hero-shot" id="heroShot">
+      <img src="/img/pixel-wand.webp" alt="Animotion en mode pixel art" width="1600" height="1000">
+    </div>
+    <div class="scroll-hint px" data-i18n="hero.scroll">scroll</div>
+  </section>
+
+  <!-- 2. les trois modes : section épinglée, le scroll fait défiler -->
+  <section class="modes" id="modes">
+    <div class="modes-pin">
+      <div class="modes-text">
+        <p class="px kicker" data-i18n="modes.kicker">3 modes</p>
+        <ol class="mode-list">
+          <li class="mode on"><h2 data-i18n="m1.t">Dessin</h2><p data-i18n="m1.d">Traits vectoriels lisses, modifiables après coup. Néon, calligraphie, pointillés…</p></li>
+          <li class="mode"><h2 data-i18n="m2.t">Pixel art</h2><p data-i18n="m2.d">Symétrie en direct, baguette magique intelligente, mode tuile pour les textures de jeu.</p></li>
+          <li class="mode"><h2 data-i18n="m3.t">Montage</h2><p data-i18n="m3.d">Multipiste, 149 effets, 99 transitions, étalonnage, export MP4 rapide.</p></li>
+        </ol>
+        <div class="mode-bar"><i id="modeBar"></i></div>
+      </div>
+      <div class="modes-shots">
+        <img class="on" src="/img/vector.webp" alt="" width="1600" height="1000" loading="lazy">
+        <img src="/img/pixel-tile.webp" alt="" width="1600" height="1000" loading="lazy">
+        <img src="/img/montage.webp" alt="" width="1600" height="1000" loading="lazy">
+      </div>
+    </div>
+  </section>
+
+  <!-- 3. démos jouables -->
+  <section class="try" id="essaie">
+    <h2 class="sec-title"><span class="px" data-i18n="try.kicker">à toi</span><span data-i18n="try.title">Essaie, ici.</span></h2>
+    <div class="tabs" role="tablist">
+      <button class="tab on" data-tab="pixel" data-i18n="try.t1">Pixel art</button>
+      <button class="tab" data-tab="flip" data-i18n="try.t2">Animation</button>
+      <button class="tab" data-tab="trans" data-i18n="try.t3">Transitions</button>
+    </div>
+
+    <div class="demo on" data-demo="pixel">
+      <div class="stage">
+        <canvas id="pxCanvas" width="16" height="16"></canvas>
+        <canvas id="pxTile" class="tilebg" width="16" height="16" aria-hidden="true"></canvas>
+      </div>
+      <div class="tools">
+        <div class="pal" id="pxPal"></div>
+        <button class="chip" id="pxSym"><span data-i18n="px.sym">Symétrie</span></button>
+        <button class="chip" id="pxTileBtn"><span data-i18n="px.tile">Mode tuile</span></button>
+        <button class="chip ghost" id="pxClear" data-i18n="px.clear">Effacer</button>
+        <p class="hint" data-i18n="px.hint">Dessine avec la souris ou le doigt. Clic droit : gomme.</p>
+      </div>
+    </div>
+
+    <div class="demo" data-demo="flip">
+      <div class="stage">
+        <canvas id="flipCanvas" width="16" height="16"></canvas>
+      </div>
+      <div class="tools">
+        <div class="frames" id="flipFrames"></div>
+        <button class="chip" id="flipOnion"><span data-i18n="flip.onion">Pelure d’oignon</span></button>
+        <button class="chip" id="flipPlay"><span data-i18n="flip.play">Lecture</span></button>
+        <label class="fps"><span>FPS</span><input id="flipFps" type="range" min="2" max="16" value="6"><b id="flipFpsV">6</b></label>
+        <p class="hint" data-i18n="flip.hint">Dessine chaque image, active la pelure d’oignon pour voir la précédente, puis lance la lecture.</p>
+      </div>
+    </div>
+
+    <div class="demo" data-demo="trans">
+      <div class="stage wide">
+        <canvas id="trCanvas" width="640" height="360"></canvas>
+      </div>
+      <div class="tools">
+        <div class="pal tr" id="trList"></div>
+        <p class="hint" data-i18n="tr.hint">6 des 99 transitions d’Animotion. Clique pour les voir.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. chiffres -->
+  <section class="nums">
+    <div><b data-count="149">0</b><span data-i18n="n.fx">effets</span></div>
+    <div><b data-count="99">0</b><span data-i18n="n.tr">transitions</span></div>
+    <div><b data-count="4">0</b><span data-i18n="n.mb">Mo seulement</span></div>
+    <div><b data-count="0" data-suffix=" €">0</b><span data-i18n="n.free">pour toujours</span></div>
+  </section>
+</main>
+
+<footer class="foot">
+  <p class="px find" data-i18n="foot.find">Le bouton Télécharger est caché en haut à gauche ↖</p>
+  <p class="small"><span data-i18n="foot.made">Fait avec amour et Tauri.</span> · <a href="https://github.com/evan684900-star/animotion" target="_blank" rel="noopener">GitHub</a></p>
+</footer>
+
+<script src="/i18n.js"></script>
+<script src="/main.js"></script>
+<script src="/demos.js"></script>
+</body>
+</html>
