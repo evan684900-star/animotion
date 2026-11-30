@@ -1,0 +1,232 @@
+// Presets : une bibliothèque de scènes réutilisables.
+//  - un « fond » (décor) : on clique, il apparaît sur un nouveau calque tout en bas
+//  - un « élément » (personnage, objet) : il apparaît sur un nouveau calque, prêt à être placé
+// On enregistre une sélection, un calque ou toute l'image (clic droit sur le dessin, ou onglet Presets).
+import { app, curLayer, curFrame, refreshUI, store } from './state.js';
+import { newId } from './doc.js';
+import { structural } from './history.js';
+import { requestRender } from './view.js';
+import { commitFloating, selCrop, selectedShapes, setTool } from './tools.js';
+import { compositeFrame, drawShape, bbox, getImage } from './render.js';
+import { toast, form, confirmDialog } from './dialogs.js';
+import { makeCanvas, ctx2d, loadImage } from './util.js';
+
+const KEY = 'presets';
+export const getPresets = () => store(KEY) || [];
+function savePresets(list) {
+  try {
+    localStorage.setItem('animotion.' + KEY, JSON.stringify(list));
+    return true;
+  } catch {
+    toast('Plus de place pour les presets : supprimes-en quelques-uns (clic droit › Supprimer)', 'error', 6000);
+    return false;
+  }
+}
+export const KIND_LABEL = { fond: 'Fond', element: 'Élément' };
+
+// ------------------------------------------------------------------ capture
+/** Rectangle des pixels non transparents d'un canvas (null si vide) */
+function contentBox(c) {
+  const { width: w, height: h } = c, d = ctx2d(c).getImageData(0, 0, w, h).data;
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3]) {
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+function crop(c, b) {
+  const o = makeCanvas(b.w, b.h);
+  ctx2d(o).drawImage(c, -b.x, -b.y);
+  return o;
+}
+function shapesBox(shapes) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const s of shapes) {
+    const b = bbox(s);
+    x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h);
+  }
+  return { x: Math.floor(x0), y: Math.floor(y0), w: Math.max(1, Math.ceil(x1 - x0)), h: Math.max(1, Math.ceil(y1 - y0)) };
+}
+/** Traits vectoriels → image (pour un aperçu, ou pour les coller dans un dessin pixel art) */
+function rasterize(shapes, b, scale = 1) {
+  const c = makeCanvas(Math.max(1, Math.ceil(b.w * scale)), Math.max(1, Math.ceil(b.h * scale)));
+  const x = ctx2d(c);
+  x.scale(scale, scale);
+  x.translate(-b.x, -b.y);
+  for (const s of shapes) drawShape(x, s);
+  return c;
+}
+function thumbOf(c) {
+  const k = Math.min(1, 96 / Math.max(c.width, c.height)), t = makeCanvas(Math.max(1, Math.round(c.width * k)), Math.max(1, Math.round(c.height * k)));
+  const x = ctx2d(t);
+  x.imageSmoothingEnabled = app.mode !== 'pixel';
+  x.drawImage(c, 0, 0, t.width, t.height);
+  return t.toDataURL();
+}
+
+/** Ce qu'on peut enregistrer : 'selection' | 'layer' | 'frame' */
+export function canCapture(src) {
+  if (!app.doc) return false;
+  if (src === 'selection') return app.mode === 'pixel' ? !!(app.floating || app.sel) : selectedShapes().length > 0;
+  return true;
+}
+function capture(src) {
+  const d = app.doc;
+  if (d.mode === 'pixel') {
+    let c, b;
+    if (src === 'selection') {
+      if (app.floating) { c = app.floating.canvas; b = { x: app.floating.x, y: app.floating.y, w: c.width, h: c.height }; }
+      else if (app.sel) { c = selCrop(d.getCel(curLayer().id, curFrame().id), app.sel); b = { x: app.sel.x, y: app.sel.y, w: app.sel.w, h: app.sel.h }; }
+      else return null;
+      const inner = contentBox(c);
+      if (!inner) return null;
+      c = crop(c, inner);
+      b = { x: b.x + inner.x, y: b.y + inner.y, w: inner.w, h: inner.h };
+    } else {
+      const full = src === 'layer' ? d.getCel(curLayer().id, curFrame().id) : compositeFrame(d, app.frameIndex, 1);
+      b = contentBox(full);
+      if (!b) return null;
+      c = crop(full, b);
+    }
+    return { mode: 'pixel', png: c.toDataURL(), x: b.x, y: b.y, w: b.w, h: b.h, docW: d.width, docH: d.height, thumb: thumbOf(c) };
+  }
+  let shapes;
+  if (src === 'selection') shapes = selectedShapes();
+  else if (src === 'layer') shapes = d.getCel(curLayer().id, curFrame().id).shapes;
+  else shapes = d.layers.filter((l) => l.visible).flatMap((l) => d.cels.get(d.key(l.id, curFrame().id))?.shapes || []);
+  if (!shapes.length) return null;
+  shapes = structuredClone(shapes);
+  const b = shapesBox(shapes);
+  return { mode: 'vector', shapes, ...b, docW: d.width, docH: d.height, thumb: thumbOf(rasterize(shapes, b, Math.min(2, 96 / Math.max(b.w, b.h)))) };
+}
+
+const SRC_LABEL = { selection: 'la sélection', layer: 'le calque', frame: 'toute l’image' };
+/** Enregistre la sélection, le calque ou toute l'image dans les presets (demande un nom et un type) */
+export async function savePreset(src = 'selection') {
+  const data = capture(src);
+  if (!data) return toast(src === 'selection' ? 'Sélectionne d’abord quelque chose (Sélection, Baguette magique ou Pointeur)' : 'Il n’y a rien à enregistrer ici', 'warn');
+  const n = getPresets().length + 1;
+  const r = await form(`Enregistrer ${SRC_LABEL[src]} dans les presets`, [
+    { name: 'name', label: 'Nom', value: src === 'selection' ? `Élément ${n}` : `Scène ${n}` },
+    { name: 'kind', label: 'Type', type: 'select', value: src === 'selection' ? 'element' : 'fond', options: [['fond', 'Fond : s’ajoute sur un nouveau calque tout en bas'], ['element', 'Élément (personnage, objet) : à placer où tu veux']] },
+  ], 'Enregistrer');
+  if (!r) return;
+  const list = getPresets();
+  list.unshift({ id: newId(), name: (r.name || 'Preset').trim().slice(0, 40), kind: r.kind, created: Date.now(), ...data });
+  if (savePresets(list)) {
+    toast(`« ${list[0].name} » est dans les presets : un clic pour le remettre`, 'ok');
+    refreshUI();
+  }
+}
+
+// ------------------------------------------------------------------ insertion
+/**
+ * Remet un preset dans le dessin.
+ * how : 'layer' (nouveau calque : tout en bas pour un fond, au-dessus pour un élément) | 'here' (calque actuel)
+ */
+export async function insertPreset(p, how = 'layer') {
+  const d = app.doc;
+  if (!d) return;
+  commitFloating();
+  if (how === 'here' && curLayer().locked) return toast('Ce calque est verrouillé', 'warn');
+  const asFond = p.kind === 'fond';
+  // même position que dans le dessin d'origine si la taille est la même, sinon centré (fond : en haut à gauche)
+  const same = p.docW === d.width && p.docH === d.height;
+  const px0 = same ? p.x : asFond ? 0 : Math.round((d.width - p.w) / 2), py0 = same ? p.y : asFond ? 0 : Math.round((d.height - p.h) / 2);
+  let img = null;
+  if (p.mode === 'pixel') img = await loadImage(p.png);
+  else if (d.mode === 'pixel') {
+    // traits vectoriels dans un dessin pixel art : on attend les images éventuelles, puis on « pixellise »
+    await Promise.all(p.shapes.filter((s) => s.img).map((s) => new Promise((ok) => { const im = getImage(s.img); im.complete ? ok() : (im.onload = im.onerror = ok); })));
+    img = rasterize(p.shapes, p);
+  }
+  let target = null, newLayer = null, picked = null;
+  structural(() => {
+    if (how === 'layer') {
+      const l = d.makeLayer((asFond ? 'Fond : ' : '') + p.name);
+      const at = asFond ? 0 : app.layerIndex + 1;
+      d.layers.splice(at, 0, l);
+      newLayer = l;
+      // un fond va tout en bas, mais on reste sur le calque où l'on dessinait
+      app.layerIndex = asFond ? app.layerIndex + 1 : at;
+    }
+    const L = newLayer || curLayer(), F = curFrame();
+    if (d.mode === 'pixel') {
+      if (asFond || how === 'here') {
+        const c = ctx2d(d.getCel(L.id, F.id));
+        c.imageSmoothingEnabled = false;
+        c.drawImage(img, px0, py0);
+        d.updateFlag(L.id, F.id);
+      } else target = { L, F };
+    } else {
+      const cel = d.getCel(L.id, F.id);
+      let shapes;
+      if (p.mode === 'vector') {
+        const dx = px0 - p.x, dy = py0 - p.y;
+        shapes = structuredClone(p.shapes).map((s) => ({ ...s, id: newId(), pts: s.pts.map(([x, y]) => [x + dx, y + dy]) }));
+      } else {
+        const { x, y, w, h } = { x: px0, y: py0, w: p.w, h: p.h };
+        shapes = [{ id: newId(), img: p.png, iw: p.w, ih: p.h, pts: [[x, y], [x + w, y], [x + w, y + h], [x, y + h]] }];
+      }
+      cel.shapes.push(...shapes);
+      if (!asFond) picked = shapes.map((s) => s.id);
+    }
+  });
+  // élément en pixel art : il arrive « flottant », on le place avec le Pointeur puis on clique ailleurs
+  if (target) {
+    const cel = d.getCel(target.L.id, target.F.id), before = ctx2d(cel).getImageData(0, 0, d.width, d.height);
+    const c = makeCanvas(img.width, img.height);
+    ctx2d(c).drawImage(img, 0, 0);
+    app.floating = { canvas: c, x: px0, y: py0, before, layerId: target.L.id, frameId: target.F.id, mask: null };
+    app.sel = { x: px0, y: py0, w: c.width, h: c.height };
+  }
+  if (!asFond) setTool('pointer');
+  if (picked) app.vsel = new Set(picked);
+  requestRender();
+  refreshUI();
+  toast(asFond ? `Fond « ${p.name} » ajouté sur son calque` : `« ${p.name} » ajouté : déplace-le avec le Pointeur`, 'ok');
+}
+
+// ------------------------------------------------------------------ gestion
+export async function renamePreset(id) {
+  const list = getPresets(), p = list.find((x) => x.id === id);
+  if (!p) return;
+  const r = await form('Renommer le preset', [{ name: 'name', label: 'Nom', value: p.name }], 'Renommer');
+  if (!r || !r.name.trim()) return;
+  p.name = r.name.trim().slice(0, 40);
+  if (savePresets(list)) refreshUI();
+}
+export function toggleKind(id) {
+  const list = getPresets(), p = list.find((x) => x.id === id);
+  if (!p) return;
+  p.kind = p.kind === 'fond' ? 'element' : 'fond';
+  if (savePresets(list)) { refreshUI(); toast(`« ${p.name} » est maintenant un ${p.kind === 'fond' ? 'fond' : 'élément'}`); }
+}
+export async function deletePreset(id) {
+  const list = getPresets(), p = list.find((x) => x.id === id);
+  if (!p) return;
+  if (!(await confirmDialog('Supprimer le preset', `« ${p.name} » sera supprimé de la bibliothèque.`, 'Supprimer', true))) return;
+  if (savePresets(list.filter((x) => x.id !== id))) refreshUI();
+}
+export function movePreset(id, dir) {
+  const list = getPresets(), i = list.findIndex((x) => x.id === id), j = i + dir;
+  if (i < 0 || j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
+  if (savePresets(list)) refreshUI();
+}
+
+/** Menu clic droit d'un preset */
+export function presetMenuItems(p) {
+  const fond = p.kind === 'fond';
+  return [
+    { label: fond ? 'Ajouter le fond (nouveau calque en bas)' : 'Ajouter sur un nouveau calque', icon: 'layerAdd', act: () => insertPreset(p, 'layer') },
+    { label: 'Coller dans le calque actuel', icon: 'paste', act: () => insertPreset(p, 'here') },
+    '-',
+    { label: 'Renommer…', icon: 'rename', act: () => renamePreset(p.id) },
+    { label: fond ? 'Changer en élément' : 'Changer en fond', icon: fond ? 'smile' : 'image', act: () => toggleKind(p.id) },
+    { label: 'Déplacer vers la gauche', icon: 'left', act: () => movePreset(p.id, -1) },
+    { label: 'Déplacer vers la droite', icon: 'right', act: () => movePreset(p.id, 1) },
+    '-',
+    { label: 'Supprimer', icon: 'trash', danger: true, act: () => deletePreset(p.id) },
+  ];
+}

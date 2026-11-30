@@ -1,0 +1,74 @@
+// Clics droits de l'appli : sur le dessin (outils de sélection), sur un calque, sur une frame
+import { app, curLayer } from './state.js';
+import * as Tl from './tools.js';
+import * as A from './actions.js';
+import * as P from './presets.js';
+import { showMenu } from './ctxmenu.js';
+import { showImageAdjust } from './imageedit.js';
+
+const hasSel = () => (app.mode === 'pixel' ? !!(app.floating || app.sel) : app.vsel.size > 0);
+
+/** Sous-menu « Ajouter un preset » : les fonds et les éléments enregistrés, avec leur miniature */
+export function presetSubmenu() {
+  return P.getPresets().map((p) => ({ label: p.name + (p.kind === 'fond' ? ' (fond)' : ''), img: p.thumb, act: () => P.insertPreset(p, 'layer') }));
+}
+
+export function openCanvasMenu(e) {
+  const sel = hasSel(), pixel = app.mode === 'pixel';
+  showMenu(e.clientX, e.clientY, [
+    { label: 'Copier', icon: 'copy', kbd: 'Ctrl+C', disabled: !sel, act: () => Tl.copySel() },
+    { label: 'Couper', icon: 'cut', kbd: 'Ctrl+X', disabled: !sel, act: () => Tl.cutSel() },
+    { label: 'Coller', icon: 'paste', kbd: 'Ctrl+V', disabled: !app.clipboard, act: () => Tl.paste() },
+    { label: 'Dupliquer', icon: 'dup', disabled: !sel, act: () => { if (Tl.copySel(true)) Tl.paste(); } },
+    { label: 'Supprimer', icon: 'trash', kbd: 'Suppr', disabled: !sel, danger: true, act: () => Tl.deleteSel() },
+    '-',
+    { label: 'Enregistrer dans les presets…', icon: 'star', disabled: !sel, act: () => P.savePreset('selection') },
+    { label: 'Enregistrer le calque dans les presets…', icon: 'layers', act: () => P.savePreset('layer') },
+    { label: 'Enregistrer toute l’image (fond)…', icon: 'image', act: () => P.savePreset('frame') },
+    { label: 'Ajouter un preset', icon: 'plus', items: presetSubmenu(), empty: 'Aucun preset pour l’instant' },
+    '-',
+    { label: 'Miroir horizontal', icon: 'flipH', kbd: 'Maj+H', act: () => Tl.transform('flipH') },
+    { label: 'Miroir vertical', icon: 'flipV', kbd: 'Maj+V', act: () => Tl.transform('flipV') },
+    pixel ? { label: 'Pivoter de 90°', icon: 'rotCW', act: () => Tl.transform('rotCW') } : null,
+    { label: 'Modifier l’image…', icon: 'wand', act: () => showImageAdjust() },
+    '-',
+    { label: 'Tout sélectionner', icon: 'select', kbd: 'Ctrl+A', act: () => Tl.selectAll() },
+    { label: 'Désélectionner', icon: 'close', kbd: 'Échap', disabled: !sel, act: () => Tl.deselect() },
+  ], sel ? 'Sélection' : curLayer().name);
+}
+
+export function openLayerMenu(e, li) {
+  const d = app.doc, l = d.layers[li];
+  A.setLayer(li);
+  showMenu(e.clientX, e.clientY, [
+    { label: 'Nouveau calque', icon: 'layerAdd', act: () => A.addLayer() },
+    { label: 'Dupliquer', icon: 'dup', act: () => A.duplicateLayer() },
+    { label: 'Renommer…', icon: 'rename', act: () => A.renameLayer(li) },
+    '-',
+    { label: l.visible ? 'Masquer' : 'Afficher', icon: l.visible ? 'eyeOff' : 'eye', act: () => A.toggleLayerProp(li, 'visible') },
+    { label: l.locked ? 'Déverrouiller' : 'Verrouiller', icon: l.locked ? 'unlock' : 'lock', act: () => A.toggleLayerProp(li, 'locked') },
+    { label: 'Monter', icon: 'up', disabled: li >= d.layers.length - 1, act: () => A.moveLayer(1) },
+    { label: 'Descendre', icon: 'down', disabled: li <= 0, act: () => A.moveLayer(-1) },
+    { label: 'Fusionner avec le calque du dessous', icon: 'merge', disabled: li <= 0, act: () => A.mergeDown() },
+    '-',
+    { label: 'Enregistrer dans les presets…', icon: 'star', act: () => P.savePreset('layer') },
+    { label: 'Ajouter un preset', icon: 'plus', items: presetSubmenu(), empty: 'Aucun preset pour l’instant' },
+    '-',
+    { label: 'Supprimer le calque', icon: 'trash', danger: true, disabled: d.layers.length <= 1, act: () => A.deleteLayer() },
+  ], l.name);
+}
+
+export function openFrameMenu(e, fi) {
+  const d = app.doc;
+  A.setFrame(fi);
+  showMenu(e.clientX, e.clientY, [
+    { label: 'Nouvelle frame après', icon: 'plus', kbd: 'N', act: () => A.addFrame() },
+    { label: 'Dupliquer', icon: 'dup', kbd: 'Maj+N', act: () => A.duplicateFrame() },
+    { label: 'Durée de la frame…', icon: 'clock', act: () => A.setFrameDuration(fi) },
+    '-',
+    { label: 'Déplacer à gauche', icon: 'left', disabled: fi <= 0, act: () => A.moveFrame(-1) },
+    { label: 'Déplacer à droite', icon: 'right', disabled: fi >= d.frames.length - 1, act: () => A.moveFrame(1) },
+    '-',
+    { label: 'Supprimer la frame', icon: 'trash', danger: true, disabled: d.frames.length <= 1, act: () => A.deleteFrame() },
+  ], `Frame ${fi + 1}`);
+}

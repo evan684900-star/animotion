@@ -1,4 +1,5 @@
 import { app, on } from './state.js';
+import { openLayerMenu, openFrameMenu } from './canvasmenu.js';
 import { el, escapeHtml } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
@@ -86,6 +87,7 @@ function render() {
     th.title = `Frame ${i + 1} — ${Math.round(d.duration(i))} ms (double-clic : durée)`;
     th.onclick = () => A.setFrame(i);
     th.ondblclick = () => A.setFrameDuration(i);
+    th.oncontextmenu = (e) => { e.preventDefault(); openFrameMenu(e, i); };
     hr.appendChild(th);
   });
   const plusTh = el('th', 'fnum add');
@@ -121,6 +123,7 @@ function render() {
     inner.append(eye, lock, label, op);
     name.appendChild(inner);
     name.onclick = () => A.setLayer(li);
+    name.oncontextmenu = (e) => { e.preventDefault(); openLayerMenu(e, li); };
     tr.appendChild(name);
     d.frames.forEach((f, fi2) => {
       const td = el('td', 'cell' + (fi2 === app.frameIndex ? ' col' : '') + (d.hasContent(l.id, f.id) ? ' has' : ''));
@@ -129,6 +132,7 @@ function render() {
         A.setLayer(li);
         A.setFrame(fi2);
       };
+      td.oncontextmenu = (e) => { e.preventDefault(); A.setLayer(li); openFrameMenu(e, fi2); };
       tr.appendChild(td);
     });
     tr.appendChild(el('td', 'cell pad'));

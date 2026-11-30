@@ -18,6 +18,7 @@ import { importSpriteScript } from './sprites.js';
 import { initDiscord } from './discord.js';
 import { initMcp } from './mcp.js';
 import { showExportDialog } from './exportdialog.js';
+import { openCanvasMenu } from './canvasmenu.js';
 
 // Glisser-déposer : un .js ou .json de sprites, ou un projet .animo
 document.addEventListener('dragover', (e) => e.preventDefault());
@@ -86,6 +87,11 @@ vp.addEventListener('pointerdown', (e) => {
   }
   if (e.button !== 0 && e.button !== 2) return;
   if (app.playing) A.stopPlay();
+  // clic droit avec un outil de sélection ou la main : menu (copier, presets, miroir…)
+  if (e.button === 2 && (Tl.isSelTool() || app.tool === 'hand')) {
+    vp.releasePointerCapture?.(e.pointerId);
+    return openCanvasMenu(e);
+  }
   Tl.pointerDown(e);
 });
 vp.addEventListener('pointermove', (e) => {
