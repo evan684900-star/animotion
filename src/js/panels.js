@@ -86,7 +86,7 @@ function renderPanel() {
   // Outil
   const d = TOOL_DEFS[app.tool];
   const toolBox = el('div', 'tool-opts');
-  const hasSize = !['picker', 'select', 'pointer', 'hand', 'bucket'].includes(app.tool);
+  const hasSize = !['picker', 'select', 'pointer', 'hand', 'bucket', 'wand'].includes(app.tool);
   if (hasSize) toolBox.append(el('span', 'muted', 'Taille'), sizeControl());
   // forme du pinceau : crayon/gomme/formes en pixel art, pinceau en dessin
   const pixelShape = app.mode === 'pixel' && ['pencil', 'eraser', 'line', 'rect', 'ellipse'].includes(app.tool);
@@ -103,6 +103,7 @@ function renderPanel() {
     }
     toolBox.append(el('span', 'muted', pixelShape ? 'Forme du crayon' : 'Style du pinceau'), row);
   }
+  if (app.mode === 'pixel') pixelProOptions(toolBox);
   if (['rect', 'ellipse'].includes(app.tool)) {
     const c = el('label', 'rcheck');
     c.innerHTML = `<input type="checkbox" ${app.fillShapes ? 'checked' : ''}><span>Remplir avec la couleur 2</span>`;
@@ -126,11 +127,12 @@ function renderPanel() {
       ? 'Glisse pour sélectionner une zone, déplace-la, et tire les poignées blanches pour la redimensionner (Maj : garder les proportions)'
       : 'Clique un trait (Maj : plusieurs) ou encadre-les, déplace-les, et tire les poignées blanches pour les redimensionner (Maj : proportions)',
     hand: 'Attrape la toile pour déplacer la vue (aussi : Espace + glisser, ou clic molette)',
+    wand: 'Clique une zone pour la sélectionner · Maj+clic : ajouter · Alt+clic : retirer. Ensuite : Pointeur (V) pour la déplacer ou la redimensionner',
     select: app.mode === 'pixel'
       ? 'Glisse pour sélectionner, puis glisse la sélection pour la déplacer. Flèches : décaler d’1 px'
       : 'Clique un trait pour le sélectionner (Maj : plusieurs), déplace-le, ou tire ses points blancs pour le remodeler',
   };
-  if (['select', 'pointer', 'hand', 'bucket'].includes(app.tool)) toolBox.appendChild(el('p', 'tip', escapeHtml(tips[app.tool] || '')));
+  if (['select', 'pointer', 'hand', 'bucket', 'wand'].includes(app.tool)) toolBox.appendChild(el('p', 'tip', escapeHtml(tips[app.tool] || '')));
   p.appendChild(section(`Outil · ${d.label}`, toolBox));
 
 
@@ -208,4 +210,58 @@ function brushPreview(id, pixel) {
     strokeBrush(ctx, { brush: id, stroke: col, width: 5 }, p);
   }
   return c;
+}
+
+const saveOpt = (k, v) => { try { localStorage.setItem('animotion.' + k, v); } catch {} };
+function toggle(label, ic, on, fn, title) {
+  const b = el('button', 'pp-toggle' + (on ? ' active' : ''));
+  b.innerHTML = icon(ic, 15) + `<span>${label}</span>`;
+  if (title) b.title = title;
+  b.onclick = fn;
+  return b;
+}
+/** Options pro du pixel art : symétrie, pixel perfect, baguette magique */
+function pixelProOptions(box) {
+  if (['pencil', 'eraser', 'line', 'rect', 'ellipse'].includes(app.tool)) {
+    const row = el('div', 'pp-row');
+    row.append(
+      toggle('Symétrie ↔', 'flipH', app.symH, () => { app.symH = !app.symH; saveOpt('symH', app.symH ? '1' : '0'); refreshUI(); }, 'Ce que tu dessines à gauche se reproduit à droite (axe rose au milieu)'),
+      toggle('Symétrie ↕', 'flipV', app.symV, () => { app.symV = !app.symV; saveOpt('symV', app.symV ? '1' : '0'); refreshUI(); }, 'Ce que tu dessines en haut se reproduit en bas'),
+    );
+    box.append(el('span', 'muted', 'Symétrie en direct'), row);
+  }
+  if (app.tool === 'pencil') {
+    const c = el('label', 'rcheck');
+    c.innerHTML = `<input type="checkbox" ${app.pixelPerfect ? 'checked' : ''}><span>Pixel perfect (enlève les escaliers du trait, taille 1)</span>`;
+    c.querySelector('input').onchange = (e) => { app.pixelPerfect = e.target.checked; saveOpt('pixelPerfect', app.pixelPerfect ? '1' : '0'); };
+    box.appendChild(c);
+  }
+  if (app.tool === 'wand') {
+    const modes = [['part', 'Partie', 'Suit l’ombrage et s’arrête aux contours : un t-shirt avec ses ombres, une chevelure…'], ['object', 'Objet entier', 'Repère le fond et prend tout l’objet ou le personnage cliqué'], ['color', 'Couleur', 'Les pixels de la même couleur (baguette classique)']];
+    const row = el('div', 'pp-modes');
+    for (const [id, label, tip] of modes) {
+      const b = el('button', 'pp-mode' + (app.wandMode === id ? ' active' : ''), label);
+      b.title = tip;
+      b.onclick = () => { app.wandMode = id; saveOpt('wandMode', id); refreshUI(); };
+      row.appendChild(b);
+    }
+    box.append(el('span', 'muted', 'Mode'), row, el('p', 'tip', escapeHtml(modes.find((m) => m[0] === app.wandMode)[2])));
+    const tol = el('input');
+    Object.assign(tol, { type: 'range', min: 0, max: 100, value: app.wandTol });
+    const tv = el('span', 'val', app.wandTol + ' %');
+    tol.oninput = () => { app.wandTol = +tol.value; tv.textContent = tol.value + ' %'; saveOpt('wandTol', tol.value); };
+    const tr = el('div', 'size-ctl');
+    tr.append(tol, tv);
+    box.append(el('span', 'muted', app.wandMode === 'color' ? 'Tolérance' : 'Sensibilité'), tr);
+    if (app.wandMode === 'color') {
+      const c = el('label', 'rcheck');
+      c.innerHTML = `<input type="checkbox" ${app.wandContig ? 'checked' : ''}><span>Zone d’un seul tenant (sinon : cette couleur partout)</span>`;
+      c.querySelector('input').onchange = (e) => (app.wandContig = e.target.checked);
+      box.appendChild(c);
+    }
+    const all = el('label', 'rcheck');
+    all.innerHTML = `<input type="checkbox" ${app.wandAll ? 'checked' : ''}><span>Analyser tous les calques visibles</span>`;
+    all.querySelector('input').onchange = (e) => { app.wandAll = e.target.checked; saveOpt('wandAll', app.wandAll ? '1' : '0'); };
+    box.appendChild(all);
+  }
 }

@@ -971,3 +971,12 @@ body.resizing.h { cursor: row-resize !important; }
 .toast.warn .toast-ic { color: #ffb020; }
 .toast.error .toast-ic { color: var(--danger); }
 .xp-tab svg, .mt-ol-kind svg, .toast-ic svg { vertical-align: -3px; }
+/* options pro du pixel art */
+.pp-row, .pp-modes { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+.pp-modes { grid-template-columns: repeat(3, 1fr); }
+.pp-toggle, .pp-mode {
+  display: flex; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; border-radius: 6px;
+  border: 1px solid var(--border2); background: var(--bg); color: var(--icon); cursor: pointer; font-size: 12px; white-space: nowrap;
+}
+.pp-toggle:hover, .pp-mode:hover { border-color: var(--accent-strong); color: #fff; }
+.pp-toggle.active, .pp-mode.active { background: var(--accent-soft); border-color: var(--accent); color: #fff; }

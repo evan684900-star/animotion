@@ -5,6 +5,7 @@ import { modal, toast } from './dialogs.js';
 import { pushHistory, celEntry } from './history.js';
 import { requestRender } from './view.js';
 import { getImage } from './render.js';
+import { selCrop, selClear } from './tools.js';
 
 const DEFAULTS = { brightness: 100, contrast: 100, saturate: 100, hue: 0, blur: 0, grayscale: false, sepia: false, invert: false, palette: false, flipH: false, flipV: false };
 
@@ -64,8 +65,7 @@ async function findTarget() {
     if (app.floating) return { kind: 'floating', label: 'la sélection', src: cloneCanvas(app.floating.src || app.floating.canvas) };
     const cel = d.getCel(l.id, f.id);
     const r = app.sel || { x: 0, y: 0, w: d.width, h: d.height };
-    const src = makeCanvas(r.w, r.h);
-    ctx2d(src).drawImage(cel, -r.x, -r.y);
+    const src = selCrop(cel, r);
     return { kind: 'pixels', label: app.sel ? 'la sélection' : `la frame ${app.frameIndex + 1} du calque « ${l.name} »`, src, rect: r };
   }
   const cel = d.getCel(l.id, f.id);
@@ -86,8 +86,8 @@ function apply(t, out) {
   } else if (t.kind === 'pixels') {
     const c = ctx2d(d.getCel(l.id, f.id));
     const before = c.getImageData(0, 0, d.width, d.height);
-    c.clearRect(t.rect.x, t.rect.y, t.rect.w, t.rect.h);
-    c.drawImage(out, t.rect.x, t.rect.y);
+    selClear(c, t.rect);
+    c.drawImage(t.rect.mask ? selCrop(out, { x: 0, y: 0, w: t.rect.w, h: t.rect.h, mask: t.rect.mask }) : out, t.rect.x, t.rect.y);
     pushHistory(celEntry(l.id, f.id, before, c.getImageData(0, 0, d.width, d.height)));
     d.updateFlag(l.id, f.id);
   } else {

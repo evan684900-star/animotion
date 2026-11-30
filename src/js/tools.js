@@ -27,13 +27,14 @@ export const TOOL_DEFS = {
   rect: { label: 'Rectangle', icon: 'rect', key: 'R' },
   ellipse: { label: 'Ellipse', icon: 'ellipse', key: 'O' },
   select: { label: 'Sélection', icon: 'select', key: 'M' },
+  wand: { label: 'Baguette magique', icon: 'wand', key: 'W' },
 };
 export const toolsFor = (mode) =>
   mode === 'pixel'
-    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select']
+    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'wand']
     : ['pointer', 'hand', 'brush', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select'];
 // outils qui manipulent la sélection
-export const isSelTool = (t = app.tool) => t === 'select' || t === 'pointer';
+export const isSelTool = (t = app.tool) => t === 'select' || t === 'pointer' || t === 'wand';
 
 export function setTool(t) {
   if (t === 'pencil' && app.mode === 'vector') t = 'brush';
@@ -104,11 +105,20 @@ function commitPixel(before, layerId = curLayer().id, frameId = curFrame().id) {
 
 // « Couleur » transparente : peindre avec = effacer
 export const TRANSPARENT = 'transparent';
+/** Symétrie en direct : appelle fn pour le rectangle et ses reflets (axes au centre du dessin) */
+function symRects(x, y, w, h, fn) {
+  fn(x, y, w, h);
+  if (app.mode !== 'pixel') return;
+  const mx = W() - x - w, my = H() - y - h;
+  if (app.symH && mx !== x) fn(mx, y, w, h);
+  if (app.symV && my !== y) fn(x, my, w, h);
+  if (app.symH && app.symV && mx !== x && my !== y) fn(mx, my, w, h);
+}
 function paintRect(ctx, x, y, w, h, color) {
-  if (color === TRANSPARENT) ctx.clearRect(x, y, w, h);
+  if (color === TRANSPARENT) symRects(x, y, w, h, (a, b, c, d) => ctx.clearRect(a, b, c, d));
   else {
     ctx.fillStyle = color;
-    ctx.fillRect(x, y, w, h);
+    symRects(x, y, w, h, (a, b, c, d) => ctx.fillRect(a, b, c, d));
   }
 }
 
@@ -139,16 +149,12 @@ function stamp(ctx, x, y, erase, color) {
   const s = app.pixelSize, o = Math.floor((s - 1) / 2), kind = app.pixelBrush || 'square';
   const clear = erase || color === TRANSPARENT;
   if (!clear) ctx.fillStyle = color;
-  if (kind === 'square') {
-    if (clear) ctx.clearRect(x - o, y - o, s, s);
-    else ctx.fillRect(x - o, y - o, s, s);
-    return;
-  }
+  const put = clear ? (a, b, c, d) => ctx.clearRect(a, b, c, d) : (a, b, c, d) => ctx.fillRect(a, b, c, d);
+  if (kind === 'square') return symRects(x - o, y - o, s, s, put);
   for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
     const px = x - o + i, py = y - o + j;
     if (!inBrush(kind, s, i, j, px, py)) continue;
-    if (clear) ctx.clearRect(px, py, 1, 1);
-    else ctx.fillRect(px, py, 1, 1);
+    symRects(px, py, 1, 1, put);
   }
 }
 
@@ -247,9 +253,10 @@ function pixelDown(p, e) {
   }
   if (tool === 'pointer') {
     const h = handleAt(p);
-    return h ? pixelResize(h) : pixelSelectDown(x, y);
+    return h ? pixelResize(h) : pixelSelectDown(x, y, e);
   }
-  if (tool === 'select') return pixelSelectDown(x, y);
+  if (tool === 'select') return pixelSelectDown(x, y, e);
+  if (tool === 'wand') return wandClick(x, y, e);
   if (!editable()) return null;
   const ctx = celCtx();
   const before = ctx.getImageData(0, 0, W(), H());
@@ -258,14 +265,41 @@ function pixelDown(p, e) {
   if (tool === 'pencil' || tool === 'eraser') {
     const erase = tool === 'eraser';
     let lx = x, ly = y;
+    // « pixel perfect » : à main levée, on enlève les pixels en escalier (les coins en L) du trait
+    const pp = app.pixelPerfect && app.pixelSize === 1 && !erase;
+    const path = [], painted = new Map();
+    const restore = (px, py) => symRects(px, py, 1, 1, (a, b) => {
+      if (a >= 0 && b >= 0 && a < W() && b < H()) ctx.putImageData(before, 0, 0, a, b, 1, 1);
+    });
+    const plot = (a, b) => {
+      if (!pp) return stamp(ctx, a, b, erase, color);
+      const last = path[path.length - 1];
+      if (last && last[0] === a && last[1] === b) return;
+      stamp(ctx, a, b, erase, color);
+      const k = a + ',' + b;
+      painted.set(k, (painted.get(k) || 0) + 1);
+      path.push([a, b]);
+      if (path.length >= 3) {
+        const [p0, p1, p2] = path.slice(-3);
+        const corner = (p0[0] === p1[0] || p0[1] === p1[1]) && (p1[0] === p2[0] || p1[1] === p2[1]) && p0[0] !== p2[0] && p0[1] !== p2[1];
+        if (corner) {
+          const k1 = p1[0] + ',' + p1[1], n = painted.get(k1) - 1;
+          if (n <= 0) {
+            painted.delete(k1);
+            restore(p1[0], p1[1]);
+          } else painted.set(k1, n);
+          path.splice(path.length - 2, 1);
+        }
+      }
+    };
     if (e.shiftKey && lastPoint) bresenham(lastPoint.x, lastPoint.y, x, y, (a, b) => stamp(ctx, a, b, erase, color));
-    else stamp(ctx, x, y, erase, color);
+    else plot(x, y);
     lastPoint = { x, y };
     return {
       move(q) {
         const nx = Math.floor(q.x), ny = Math.floor(q.y);
         if (nx === lx && ny === ly) return;
-        bresenham(lx, ly, nx, ny, (a, b) => stamp(ctx, a, b, erase, color));
+        bresenham(lx, ly, nx, ny, plot);
         lx = nx;
         ly = ny;
         lastPoint = { x: nx, y: ny };
@@ -303,16 +337,92 @@ function pixelDown(p, e) {
 // --- Sélection pixel
 const inRect = (x, y, r) => r && x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 const floatRect = (f) => ({ x: f.x, y: f.y, w: f.canvas.width, h: f.canvas.height });
+const floatSel = (f) => ({ ...floatRect(f), mask: f.mask || null });
 
-function pixelSelectDown(x, y) {
-  if (app.floating && inRect(x, y, floatRect(app.floating))) return dragFloating(x, y);
-  if (app.sel && !app.floating && inRect(x, y, app.sel)) {
+// --- Masque de sélection : les sélections de forme libre (baguette magique) gardent un masque
+// (canvas de la taille du rectangle, opaque = sélectionné)
+function maskData(m) {
+  if (!m._a) {
+    const d = ctx2d(m).getImageData(0, 0, m.width, m.height).data, a = new Uint8Array(m.width * m.height);
+    for (let i = 0; i < a.length; i++) a[i] = d[i * 4 + 3] > 127 ? 1 : 0;
+    m._a = a;
+  }
+  return m._a;
+}
+function inSel(x, y, s) {
+  if (!inRect(x, y, s)) return false;
+  if (!s.mask) return true;
+  return !!maskData(s.mask)[(Math.floor(y) - s.y) * s.mask.width + (Math.floor(x) - s.x)];
+}
+/** Copie de la zone sélectionnée (les pixels hors du masque restent transparents) */
+export function selCrop(src, s) {
+  const c = makeCanvas(s.w, s.h), x = ctx2d(c);
+  x.drawImage(src, -s.x, -s.y);
+  if (s.mask) {
+    x.globalCompositeOperation = 'destination-in';
+    x.drawImage(s.mask, 0, 0);
+  }
+  return c;
+}
+/** Efface la zone sélectionnée */
+export function selClear(ctx, s) {
+  if (!s.mask) return ctx.clearRect(s.x, s.y, s.w, s.h);
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.drawImage(s.mask, s.x, s.y);
+  ctx.restore();
+}
+/** Sélection → tableau W×H (1 = sélectionné) */
+function selToArray(s) {
+  const w = W(), h = H(), a = new Uint8Array(w * h);
+  if (!s) return a;
+  const md = s.mask ? maskData(s.mask) : null;
+  for (let j = 0; j < s.h; j++) for (let i = 0; i < s.w; i++) {
+    const X = s.x + i, Y = s.y + j;
+    if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+    if (!md || md[j * s.w + i]) a[Y * w + X] = 1;
+  }
+  return a;
+}
+/** Tableau W×H → sélection (rectangle englobant + masque si la forme n'est pas un rectangle plein) */
+function selFromArray(a) {
+  const w = W(), h = H();
+  let x0 = w, y0 = h, x1 = -1, y1 = -1, n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) if (a[y * w + x]) {
+    n++;
+    if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
+  }
+  if (!n) return null;
+  const sw = x1 - x0 + 1, sh = y1 - y0 + 1, sel = { x: x0, y: y0, w: sw, h: sh };
+  if (n === sw * sh) return sel;
+  const m = makeCanvas(sw, sh), mc = ctx2d(m), img = mc.createImageData(sw, sh), d = new Uint32Array(img.data.buffer);
+  for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) if (a[(y0 + j) * w + x0 + i]) d[j * sw + i] = 0xffffffff;
+  mc.putImageData(img, 0, 0);
+  sel.mask = m;
+  return sel;
+}
+/** Combine une nouvelle zone avec la sélection actuelle (Maj = ajouter, Alt/Ctrl = retirer) */
+function combineSel(region, e) {
+  if (e && (e.shiftKey || e.altKey || e.ctrlKey) && app.sel) {
+    const prev = selToArray(app.sel);
+    if (e.shiftKey) for (let i = 0; i < prev.length; i++) prev[i] |= region[i];
+    else for (let i = 0; i < prev.length; i++) prev[i] = prev[i] && !region[i] ? 1 : 0;
+    return selFromArray(prev);
+  }
+  return selFromArray(region);
+}
+
+function pixelSelectDown(x, y, e) {
+  const mod = e && (e.shiftKey || e.altKey || e.ctrlKey);
+  if (!mod && app.floating && inRect(x, y, floatRect(app.floating))) return dragFloating(x, y);
+  if (!mod && app.sel && !app.floating && inSel(x, y, app.sel)) {
     if (!editable()) return null;
     lift();
     return dragFloating(x, y);
   }
   commitFloating();
   const sx = clamp(x, 0, W() - 1), sy = clamp(y, 0, H() - 1);
+  const prev = mod ? app.sel : null;
   app.sel = { x: sx, y: sy, w: 1, h: 1 };
   let moved = false;
   return {
@@ -322,7 +432,12 @@ function pixelSelectDown(x, y) {
       app.sel = { x: Math.min(sx, ex), y: Math.min(sy, ey), w: Math.abs(ex - sx) + 1, h: Math.abs(ey - sy) + 1 };
     },
     up() {
-      if (!moved) app.sel = null;
+      if (!moved) app.sel = prev;
+      else if (prev) {
+        const r = selToArray(app.sel);
+        app.sel = prev;
+        app.sel = combineSel(r, e);
+      }
       refreshUI();
     },
   };
@@ -335,7 +450,7 @@ function dragFloating(x, y) {
     move(q) {
       f.x = Math.floor(q.x) - ox;
       f.y = Math.floor(q.y) - oy;
-      app.sel = floatRect(f);
+      app.sel = floatSel(f);
     },
   };
 }
@@ -344,10 +459,9 @@ function lift() {
   const s = app.sel;
   const ctx = celCtx();
   const before = ctx.getImageData(0, 0, W(), H());
-  const c = makeCanvas(s.w, s.h);
-  ctx2d(c).drawImage(ctx.canvas, -s.x, -s.y);
-  ctx.clearRect(s.x, s.y, s.w, s.h);
-  app.floating = { canvas: c, x: s.x, y: s.y, before, layerId: curLayer().id, frameId: curFrame().id };
+  const c = selCrop(ctx.canvas, s);
+  selClear(ctx, s);
+  app.floating = { canvas: c, x: s.x, y: s.y, before, layerId: curLayer().id, frameId: curFrame().id, mask: s.mask || null };
 }
 
 export function commitFloating() {
@@ -361,7 +475,13 @@ export function commitFloating() {
   const r = floatRect(f);
   const x0 = clamp(r.x, 0, W()), y0 = clamp(r.y, 0, H());
   const x1 = clamp(r.x + r.w, 0, W()), y1 = clamp(r.y + r.h, 0, H());
-  app.sel = x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  const ns = x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  if (ns && f.mask) {
+    const m = makeCanvas(ns.w, ns.h);
+    ctx2d(m).drawImage(f.mask, r.x - x0, r.y - y0);
+    ns.mask = m;
+  }
+  app.sel = ns;
   requestRender();
 }
 hooks.commitPending = commitFloating;
@@ -370,6 +490,107 @@ export function viewExtra() {
   const f = app.floating;
   if (!f || f.frameId !== curFrame()?.id) return null;
   return { layerId: f.layerId, draw: (ctx) => ctx.drawImage(f.canvas, f.x, f.y) };
+}
+
+// ================================================================ Baguette magique
+// 3 façons de choisir :
+//  - « Couleur » : les pixels de la même couleur (à la tolérance près)
+//  - « Partie »  : suit les dégradés et l'ombrage, s'arrête aux contours (un t-shirt avec ses ombres)
+//  - « Objet »   : repère le fond (transparent ou couleurs du bord) et prend tout l'objet cliqué
+function srgbLin(c) {
+  c /= 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+/** Couleurs en OKLab : les écarts correspondent à ce que l'œil perçoit */
+function labOf(data, n) {
+  const L = new Float32Array(n), A = new Float32Array(n), B = new Float32Array(n), op = new Uint8Array(n);
+  const lut = new Float32Array(256);
+  for (let i = 0; i < 256; i++) lut[i] = srgbLin(i);
+  for (let i = 0; i < n; i++) {
+    const r = lut[data[i * 4]], g = lut[data[i * 4 + 1]], b = lut[data[i * 4 + 2]];
+    op[i] = data[i * 4 + 3] >= 128 ? 1 : 0;
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    L[i] = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+    A[i] = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    B[i] = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  }
+  // l'ombrage change surtout la luminosité : elle compte moins que la teinte
+  const dist = (i, j) => {
+    if (op[i] !== op[j]) return 9;
+    if (!op[i]) return 0;
+    const dl = (L[i] - L[j]) * 0.5, da = A[i] - A[j], db = B[i] - B[j];
+    return Math.sqrt(dl * dl + da * da + db * db);
+  };
+  return { op, dist };
+}
+/** Remplissage par diffusion : ok(de, vers) dit si on passe d'un pixel à son voisin */
+function grow(w, h, seeds, ok, diag = false, out = new Uint8Array(w * h)) {
+  const st = [];
+  for (const i of seeds) if (!out[i]) { out[i] = 1; st.push(i); }
+  const N = diag ? [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]] : [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  while (st.length) {
+    const i = st.pop(), x = i % w, y = (i - x) / w;
+    for (const [dx, dy] of N) {
+      const nx = x + dx, ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx;
+      if (out[j] || !ok(i, j)) continue;
+      out[j] = 1;
+      st.push(j);
+    }
+  }
+  return out;
+}
+export function wandRegion(x, y, opts = app) {
+  const w = W(), h = H(), n = w * h, seed = y * w + x;
+  const src = opts.wandAll ? compositeFrame(app.doc, app.frameIndex, 1) : celCtx().canvas;
+  const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+  const t = clamp(opts.wandTol, 0, 100);
+  if (opts.wandMode === 'color') {
+    const tol = Math.round(t * 2.55), s0 = seed * 4;
+    const near = (j) => {
+      const a = data[s0 + 3], b = data[j * 4 + 3];
+      if (a === 0 && b === 0) return true; // deux pixels transparents
+      return Math.abs(data[j * 4] - data[s0]) <= tol && Math.abs(data[j * 4 + 1] - data[s0 + 1]) <= tol &&
+        Math.abs(data[j * 4 + 2] - data[s0 + 2]) <= tol && Math.abs(b - a) <= tol;
+    };
+    if (!opts.wandContig) {
+      const out = new Uint8Array(n);
+      for (let j = 0; j < n; j++) if (near(j)) out[j] = 1;
+      return out;
+    }
+    return grow(w, h, [seed], (_, j) => near(j));
+  }
+  const { op, dist } = labOf(data, n);
+  const thr = 0.015 + (t / 100) * 0.2;
+  // pas à pas, et pas trop loin de la couleur de départ (évite de « fuir » le long d'un long dégradé)
+  const step = (i, j) => dist(i, j) <= thr;
+  const partOk = (i, j) => step(i, j) && dist(seed, j) <= thr * 3.5;
+  if (opts.wandMode === 'part') return grow(w, h, [seed], partOk);
+  // « Objet » : le fond = transparent + zones reliées au bord ayant une couleur dominante du bord
+  const border = [];
+  for (let i = 0; i < w; i++) border.push(i, (h - 1) * w + i);
+  for (let j = 1; j < h - 1; j++) border.push(j * w, j * w + w - 1);
+  const d32 = new Uint32Array(data.buffer, data.byteOffset, n), count = new Map();
+  for (const i of border) if (op[i]) count.set(d32[i], (count.get(d32[i]) || 0) + 1);
+  const dominant = new Set([...count].filter(([, c]) => c >= border.length * 0.08).map(([k]) => k));
+  const seeds = [];
+  for (let i = 0; i < n; i++) if (!op[i]) seeds.push(i);
+  for (const i of border) if (op[i] && dominant.has(d32[i])) seeds.push(i);
+  const bg = grow(w, h, seeds, step);
+  if (bg[seed]) return grow(w, h, [seed], (_, j) => bg[j]); // clic sur le fond : tout le fond relié
+  return grow(w, h, [seed], (_, j) => !bg[j], true);
+}
+function wandClick(x, y, e) {
+  commitFloating();
+  if (x < 0 || y < 0 || x >= W() || y >= H()) {
+    if (!(e.shiftKey || e.altKey || e.ctrlKey)) app.sel = null;
+  } else app.sel = combineSel(wandRegion(x, y), e);
+  refreshUI();
+  requestRender();
+  return null;
 }
 
 // ================================================================ VECTORIEL
@@ -642,7 +863,7 @@ export function nudge(dx, dy) {
     }
     app.floating.x += dx;
     app.floating.y += dy;
-    app.sel = floatRect(app.floating);
+    app.sel = floatSel(app.floating);
     requestRender();
     return true;
   }
@@ -662,8 +883,7 @@ export function copySel(silent = false) {
     let c;
     if (app.floating) c = cloneCanvas(app.floating.canvas);
     else if (app.sel) {
-      c = makeCanvas(app.sel.w, app.sel.h);
-      ctx2d(c).drawImage(celCtx().canvas, -app.sel.x, -app.sel.y);
+      c = selCrop(celCtx().canvas, app.sel);
     } else {
       toast('Rien de sélectionné (outil Sélection, touche M)');
       return false;
@@ -692,7 +912,7 @@ export function deleteSel() {
       if (!editable()) return;
       const ctx = celCtx();
       const before = ctx.getImageData(0, 0, W(), H());
-      ctx.clearRect(app.sel.x, app.sel.y, app.sel.w, app.sel.h);
+      selClear(ctx, app.sel);
       commitPixel(before);
     }
   } else if (app.vsel.size) {
@@ -724,7 +944,7 @@ export function paste() {
     const before = ctx.getImageData(0, 0, W(), H());
     const x = app.sel ? app.sel.x : 0, y = app.sel ? app.sel.y : 0;
     app.floating = { canvas: cloneCanvas(cb.canvas), x, y, before, layerId: curLayer().id, frameId: curFrame().id };
-    app.sel = floatRect(app.floating);
+    app.sel = floatSel(app.floating);
   } else {
     const cel = vcel();
     const before = structuredClone(cel.shapes);
@@ -787,7 +1007,10 @@ export function transform(kind) {
       if (f.src && f.src !== c) f.src = turn(f.src);
       f.canvas = turn(c);
       if (!f.src || f.src === c) delete f.src;
-      app.sel = floatRect(f);
+      if (f.maskSrc && f.maskSrc !== f.mask) f.maskSrc = turn(f.maskSrc);
+      else delete f.maskSrc;
+      if (f.mask) f.mask = turn(f.mask);
+      app.sel = floatSel(f);
     } else {
       const ctx = celCtx();
       const before = ctx.getImageData(0, 0, W(), H());
@@ -891,14 +1114,18 @@ function pixelResize(h) {
   }
   const f = app.floating;
   f.src ||= f.canvas; // on repart toujours de l'image d'origine pour ne pas l'abîmer
+  if (f.mask) f.maskSrc ||= f.mask;
   h.b = floatRect(f);
   return {
     move(q, ev) {
       const r = resizeRect(h, q, ev.shiftKey, true);
       f.x = r.x;
       f.y = r.y;
-      if (r.w !== f.canvas.width || r.h !== f.canvas.height) f.canvas = scaleNearest(f.src, r.w, r.h);
-      app.sel = floatRect(f);
+      if (r.w !== f.canvas.width || r.h !== f.canvas.height) {
+        f.canvas = scaleNearest(f.src, r.w, r.h);
+        if (f.maskSrc) f.mask = scaleNearest(f.maskSrc, r.w, r.h);
+      }
+      app.sel = floatSel(f);
     },
     up: () => refreshUI(),
   };
@@ -967,12 +1194,64 @@ function ants(ctx, x, y, w, h) {
   ctx.setLineDash([]);
 }
 
+export const SYM_TOOLS = ['pencil', 'eraser', 'line', 'rect', 'ellipse'];
+/** Contour d'une sélection de forme libre (segments fusionnés, calculés une fois par masque) */
+function maskEdges(m) {
+  if (m._e) return m._e;
+  const w = m.width, h = m.height, a = maskData(m), at = (i, j) => (i >= 0 && j >= 0 && i < w && j < h ? a[j * w + i] : 0), e = [];
+  for (let j = 0; j <= h; j++) {
+    let st = -1;
+    for (let i = 0; i <= w; i++) {
+      const edge = i < w && at(i, j) !== at(i, j - 1);
+      if (edge && st < 0) st = i;
+      if (!edge && st >= 0) { e.push([st, j, i, j]); st = -1; }
+    }
+  }
+  for (let i = 0; i <= w; i++) {
+    let st = -1;
+    for (let j = 0; j <= h; j++) {
+      const edge = j < h && at(i, j) !== at(i - 1, j);
+      if (edge && st < 0) st = j;
+      if (!edge && st >= 0) { e.push([i, st, i, j]); st = -1; }
+    }
+  }
+  return (m._e = e);
+}
+function antsMask(ctx, s, X, Y) {
+  const p = new Path2D();
+  for (const [a, b, c, d] of maskEdges(s.mask)) {
+    p.moveTo(Math.round(X(s.x + a)) + 0.5, Math.round(Y(s.y + b)) + 0.5);
+    p.lineTo(Math.round(X(s.x + c)) + 0.5, Math.round(Y(s.y + d)) + 0.5);
+  }
+  ctx.save();
+  ctx.lineWidth = 1;
+  ctx.setLineDash([4, 4]);
+  ctx.strokeStyle = '#000';
+  ctx.stroke(p);
+  ctx.strokeStyle = '#fff';
+  ctx.lineDashOffset = 4;
+  ctx.stroke(p);
+  ctx.restore();
+}
+
 export function drawToolOverlay(ctx, z, ox, oy) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const X = (v) => ox + v * z, Y = (v) => oy + v * z;
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f8cff';
   if (app.mode === 'pixel') {
-    if (app.sel) ants(ctx, Math.round(X(app.sel.x)) + 0.5, Math.round(Y(app.sel.y)) + 0.5, Math.round(app.sel.w * z) - 1, Math.round(app.sel.h * z) - 1);
+    if (app.sel?.mask) antsMask(ctx, app.sel, X, Y);
+    else if (app.sel) ants(ctx, Math.round(X(app.sel.x)) + 0.5, Math.round(Y(app.sel.y)) + 0.5, Math.round(app.sel.w * z) - 1, Math.round(app.sel.h * z) - 1);
+    if ((app.symH || app.symV) && SYM_TOOLS.includes(app.tool)) {
+      ctx.save();
+      ctx.setLineDash([6, 4]);
+      ctx.lineWidth = 1.5;
+      ctx.strokeStyle = 'rgba(255,0,170,.85)';
+      ctx.beginPath();
+      if (app.symH) { const ax = Math.round(X(W() / 2)) + 0.5; ctx.moveTo(ax, Y(0)); ctx.lineTo(ax, Y(H())); }
+      if (app.symV) { const ay = Math.round(Y(H() / 2)) + 0.5; ctx.moveTo(X(0), ay); ctx.lineTo(X(W()), ay); }
+      ctx.stroke();
+      ctx.restore();
+    }
     drawHandles(ctx, X, Y, accent);
     if (app.hover && !app.playing && !isSelTool() && app.tool !== 'picker' && app.tool !== 'hand') {
       const s = app.tool === 'bucket' ? 1 : app.pixelSize;

@@ -177,7 +177,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.altKey) return;
   const step = e.shiftKey ? 10 : 1;
-  const tools = { v: 'pointer', h: 'hand', b: 'pencil', e: 'eraser', g: 'bucket', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', m: 'select' };
+  const tools = { v: 'pointer', h: 'hand', b: 'pencil', e: 'eraser', g: 'bucket', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', m: 'select', w: 'wand' };
   if (k === ' ') {
     e.preventDefault();
     if (!spaceDown) {

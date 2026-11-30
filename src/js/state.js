@@ -11,6 +11,14 @@ export const app = {
   pixelBrush: localStorage.getItem('animotion.pixelBrush') || 'square', // forme du crayon pixel
   vectorBrush: localStorage.getItem('animotion.vectorBrush') || 'round', // style du pinceau vectoriel
   fillShapes: false,
+  // pixel art : symétrie en direct, trait « pixel perfect », baguette magique
+  symH: localStorage.getItem('animotion.symH') === '1',
+  symV: localStorage.getItem('animotion.symV') === '1',
+  pixelPerfect: localStorage.getItem('animotion.pixelPerfect') !== '0',
+  wandMode: localStorage.getItem('animotion.wandMode') || 'part', // 'color' | 'part' | 'object'
+  wandTol: +(localStorage.getItem('animotion.wandTol') || 30),
+  wandContig: true,
+  wandAll: localStorage.getItem('animotion.wandAll') === '1',
   smoothing: true,
   layerIndex: 0,
   frameIndex: 0,
