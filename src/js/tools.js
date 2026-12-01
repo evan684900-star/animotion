@@ -575,7 +575,7 @@ export function wandAnalyse(data, w, h, K = {}) {
     const lr = Math.log(Math.max(L[i], 0.05) / Math.max(L[j], 0.05));
     let ch = Math.hypot(NA[i] - NA[j], NB[i] - NB[j]) * k1 * lm;
     // ombrage avec décalage de teinte (jaune → orange → rouge, comme une flamme) : plus sombre ET teinte voisine
-    if (Math.abs(lr) > 0.08 && CC[i] > 0.04 && CC[j] > 0.04) {
+    if (Math.abs(lr) > 0.08 && Math.abs(lr) < (K.hueStep ?? 0.35) && CC[i] > 0.04 && CC[j] > 0.04) {
       let dh = Math.abs(HH[i] - HH[j]);
       if (dh > Math.PI) dh = 2 * Math.PI - dh;
       if (dh < 0.75) ch *= 0.4;
@@ -618,7 +618,7 @@ export function wandAnalyse(data, w, h, K = {}) {
   const textured = (i) => tex[i] >= TT;
   // pour deux pixels « texturés », on compare la couleur moyenne autour d'eux (l'herbe reste de l'herbe)
   const meanDist = (i, j) => Math.hypot((mL[i] - mL[j]) * 0.6, mA[i] - mA[j], mB[i] - mB[j]);
-  return { op, dist, raw, tex, textured, meanDist, L, A, B, mL, mA, mB };
+  return { op, dist, raw, tex, textured, meanDist, L, A, B, mL, mA, mB, HH, CC };
 }
 /** Remplissage par diffusion : ok(de, vers) dit si on passe d'un pixel à son voisin */
 function grow(w, h, seeds, ok, diag = false, out = new Uint8Array(w * h)) {
@@ -661,7 +661,7 @@ export function wandRegion(x, y, opts = app, K = {}) {
     }
     return grow(w, h, [seed], (_, j) => near(j));
   }
-  const { op, dist, raw, textured, meanDist, L, A, B, mL, mA, mB } = wandAnalyse(data, w, h, K);
+  const { op, dist, raw, textured, meanDist, L, A, B, mL, mA, mB, HH, CC } = wandAnalyse(data, w, h, K);
   const thr = 0.015 + (t / 100) * (K.span ?? 0.2);
   // passage d'un pixel à son voisin : même nature (aplat / texture) et couleur proche
   const step = (i, j) => {
@@ -695,12 +695,13 @@ export function wandRegion(x, y, opts = app, K = {}) {
     if (lab[i0] >= 0) continue;
     const tx = TX[i0] === 1, o0 = op[i0];
     const same = !o0 ? (_, j) => !op[j] : tx ? texEq : flatEq;
-    const c = { id: comps.length, mem: [], sides: 0, contact: 0, op: o0, tx, l: 0, a: 0, b: 0 };
+    const c = { id: comps.length, mem: [], sides: 0, contact: 0, op: o0, tx, l: 0, a: 0, b: 0, x0: w, x1: -1, y0: h, y1: -1 };
     lab[i0] = c.id;
     stack.push(i0);
     while (stack.length) {
       const j = stack.pop(), x = j % w, y = (j - x) / w;
       c.mem.push(j);
+      if (x < c.x0) c.x0 = x; if (x > c.x1) c.x1 = x; if (y < c.y0) c.y0 = y; if (y > c.y1) c.y1 = y;
       if (tx) { c.l += mL[j]; c.a += mA[j]; c.b += mB[j]; } else { c.l += L[j]; c.a += A[j]; c.b += B[j]; }
       if (x === 0) { c.sides |= 1; c.contact++; }
       if (x === w - 1) { c.sides |= 2; c.contact++; }
@@ -719,35 +720,106 @@ export function wandRegion(x, y, opts = app, K = {}) {
   }
   // Les zones du bord de même nature et de même couleur forment une « couche » (une bande de ciel
   // coupée en deux par le perso reste une seule bande) : on additionne leurs bords
-  const edge = comps.filter((c) => c.sides && c.op), par = new Map(edge.map((c) => [c.id, c.id]));
+  // Les zones de même couleur (aplats) ou de même texture forment une « couche » : une bande de ciel
+  // coupée en morceaux par des objets reste une seule bande. On additionne bords, taille et étendue.
+  const C32 = new Uint32Array(data.buffer, data.byteOffset, n);
+  const opq = comps.filter((c) => c.op), par = new Map(opq.map((c) => [c.id, c.id]));
   const find = (k) => { while (par.get(k) !== k) { par.set(k, par.get(par.get(k))); k = par.get(k); } return k; };
-  for (let u = 0; u < edge.length; u++) for (let v = u + 1; v < edge.length; v++) {
-    const c1 = edge[u], c2 = edge[v];
-    if (c1.tx !== c2.tx) continue;
-    const d = Math.hypot((c1.l - c2.l) * (c1.tx ? 0.6 : 1), c1.a - c2.a, c1.b - c2.b);
-    if (d <= (c1.tx ? thr * 0.6 : 0.008)) par.set(find(c1.id), find(c2.id));
+  const byCol = new Map();
+  for (const c of opq) if (!c.tx && c.mem.length >= 16) { const k = C32[c.mem[0]], o = byCol.get(k); if (o == null) byCol.set(k, c.id); else par.set(find(c.id), find(o)); }
+  const texs = opq.filter((c) => c.tx && c.mem.length >= 16).slice(0, 800);
+  for (let u = 0; u < texs.length; u++) for (let v = u + 1; v < texs.length; v++) {
+    const c1 = texs[u], c2 = texs[v];
+    if (Math.hypot((c1.l - c2.l) * 0.6, c1.a - c2.a, c1.b - c2.b) <= thr * 0.6) par.set(find(c1.id), find(c2.id));
+  }
+  // « Matière » : deux morceaux voisins faits de la même palette (les pierres d'un sol, un tramage)
+  // sont la même matière ; un petit aplat dont la couleur fait partie de la texture voisine aussi.
+  if (!K.noMat) {
+    const pal = new Map();
+    const palOf = (c) => { let P = pal.get(c.id); if (!P) { P = new Set(); for (const j of c.mem) { P.add(C32[j]); if (P.size > 12) break; } pal.set(c.id, P); } return P; };
+    const seen = new Set();
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      for (const j of [x + 1 < w ? i + 1 : -1, y + 1 < h ? i + w : -1]) {
+        if (j < 0 || lab[i] === lab[j]) continue;
+        const a = comps[lab[i]], b = comps[lab[j]];
+        if (!a.op || !b.op || a.id === lab[seed] || b.id === lab[seed]) continue;
+        const key = Math.min(a.id, b.id) * comps.length + Math.max(a.id, b.id);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        let same = false;
+        if (a.tx && b.tx) {
+          const A2 = palOf(a), B2 = palOf(b);
+          let k = 0;
+          for (const c of A2) if (B2.has(c)) k++;
+          same = k >= 2 && k / Math.min(A2.size, B2.size) >= 0.5; // au moins 2 couleurs en commun
+        } else if (a.tx !== b.tx) {
+          const f = a.tx ? b : a, t = a.tx ? a : b;
+          same = f.mem.length <= 12 && palOf(t).has(C32[f.mem[0]]);
+        }
+        if (same) par.set(find(a.id), find(b.id));
+      }
+    }
   }
   const cls = new Map();
-  for (const c of edge) {
-    const r = find(c.id), k = cls.get(r) || { sides: 0, contact: 0 };
-    k.sides |= c.sides;
-    k.contact += c.contact;
+  for (const c of opq) {
+    const r = find(c.id), k = cls.get(r) || { sides: 0, contact: 0, size: 0, x0: w, x1: -1, y0: h, y1: -1 };
+    k.sides |= c.sides; k.contact += c.contact; k.size += c.mem.length;
+    k.x0 = Math.min(k.x0, c.x0); k.x1 = Math.max(k.x1, c.x1); k.y0 = Math.min(k.y0, c.y0); k.y1 = Math.max(k.y1, c.y1);
     cls.set(r, k);
   }
   const nb = (m) => (m & 1) + ((m >> 1) & 1) + ((m >> 2) & 1) + ((m >> 3) & 1);
-  // une texture (herbe, ciel tramé, roche…) qui touche le bord sur plusieurs pixels : c'est du décor
-  const bgEdge = edge.filter((c) => { const k = cls.get(find(c.id)); return nb(k.sides) >= 2 || k.contact >= perim * 0.15 || (c.tx && c.contact >= 3); });
+  // une couche est du décor si elle touche 2 bords, une grande partie du bord, ou si c'est une grande
+  // bande (horizon, sol, bande de ciel) qui touche un bord et s'étend sur la plupart de l'image
+  // (deux bords voisins ne suffisent pas : un objet posé dans un coin touche aussi deux bords)
+  const opp = (m) => (m & 3) === 3 || (m & 12) === 12;
+  const bgClass = (k) => opp(k.sides) || nb(k.sides) >= 3 || k.contact >= perim * 0.15 ||
+    (k.sides && k.size >= n * 0.05 && (k.x1 - k.x0 + 1 >= w * 0.6 || k.y1 - k.y0 + 1 >= h * 0.6));
+  const bgEdge = opq.filter((c) => bgClass(cls.get(find(c.id))));
   const bgSet = new Set(bgEdge.map((c) => c.id));
   // une zone enfermée (entre deux nuages…) de la même couleur qu'une couche du fond est aussi du fond
   // la palette du fond : couleurs exactes des zones de fond du bord, et leur nature (aplat / texture)
-  const C32 = new Uint32Array(data.buffer, data.byteOffset, n), palF = new Set(), palT = new Set();
-  for (const e of bgEdge) for (const j of e.mem) (e.tx ? palT : palF).add(C32[j]);
+  const palF = new Set(), palT = new Set();
+  // (les aplats : seulement les vrais grands aplats du décor, pas les miettes rattachées à une texture)
+  for (const e of bgEdge) if (e.tx || e.mem.length >= 16) for (const j of e.mem) (e.tx ? palT : palF).add(C32[j]);
   const palShare = (mem, tx) => { const P = tx ? palT : palF; let k = 0; for (const j of mem) if (P.has(C32[j])) k++; return k / mem.length; };
-  const likeBg = (c) => bgEdge.some((e) => e.tx === c.tx && Math.hypot((c.l - e.l) * (c.tx ? 0.6 : 1), c.a - e.a, c.b - e.b) <= (c.tx ? thr * 0.6 : 0.008));
+  const likeBg = (c) => bgEdge.some((e) => e.tx === c.tx && (e.tx || e.mem.length >= 16) && Math.hypot((c.l - e.l) * (c.tx ? 0.6 : 1), c.a - e.a, c.b - e.b) <= (c.tx ? thr * 0.6 : 0.008));
+  // motif répété du décor : une même couleur en beaucoup de petits morceaux étalés sur l'image
+  // (étoiles, joints, rainures, fleurs) ; on ne touche pas aux morceaux collés à la zone cliquée
+  if (!K.noRepeat) {
+    const groups = new Map();
+    for (const c of opq) { if (bgSet.has(c.id)) continue; const k = C32[c.mem[0]] * 2 + (c.tx ? 1 : 0); (groups.get(k) || groups.set(k, []).get(k)).push(c); }
+    const seedC = lab[seed], nearSeed = new Set();
+    for (const j of comps[seedC].mem) { const x = j % w, y = (j - x) / w; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) nearSeed.add(lab[Y * w + X]); } }
+    for (const g of groups.values()) {
+      if (g.length < 4 || g.some((c) => c.id === seedC)) continue;
+      let x0 = w, x1 = 0, y0 = h, y1 = 0, big = 0;
+      for (const c of g) { x0 = Math.min(x0, c.x0); x1 = Math.max(x1, c.x1); y0 = Math.min(y0, c.y0); y1 = Math.max(y1, c.y1); if (c.mem.length > n * 0.03) big++; }
+      if (big || (x1 - x0 + 1 < w * 0.5 && y1 - y0 + 1 < h * 0.5)) continue;
+      // les morceaux doivent être vraiment séparés (étoiles, briques) : ceux d'un contour se touchent
+      const gid = new Map(g.map((c, k) => [c.id, k])), gp = g.map((_, k) => k);
+      const gf = (k) => { while (gp[k] !== k) k = gp[k] = gp[gp[k]]; return k; };
+      for (const c of g) for (const j of c.mem) { const x = j % w, y = (j - x) / w; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const o = gid.get(lab[Y * w + X]); if (o != null) gp[gf(o)] = gf(gid.get(c.id)); } }
+      if (new Set(g.map((_, k) => gf(k))).size < 4) continue;
+      for (const c of g) {
+        if (nearSeed.has(c.id)) {
+          // collé à la zone cliquée : on l'épargne seulement s'il est surtout entouré par l'objet
+          let tot = 0, dec = 0;
+          for (const j of c.mem) { const x = j % w, y = (j - x) / w; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const q = lab[Y * w + X]; if (q === c.id) continue; tot++; if (bgSet.has(q) || !op[Y * w + X]) dec++; } }
+          if (!tot || dec / tot < 0.6) continue;
+        }
+        bgSet.add(c.id);
+        if (K.why) K.why[c.id] = 'motif répété';
+      }
+    }
+  }
+  const palAny = (mem) => { let k = 0; for (const j of mem) if (palF.has(C32[j]) || palT.has(C32[j])) k++; return k / mem.length; };
   for (const c of comps) {
+    // un petit morceau (pixel d'un tramage, d'un dégradé) fait exactement des couleurs du décor : décor
+    if (c.op && !bgSet.has(c.id) && c.mem.length <= 12 && c.id !== lab[seed] && palAny(c.mem) >= 0.9) { for (const j of c.mem) bg[j] = 1; if (K.why) K.why[c.id] = 'petit morceau couleur décor'; continue; }
     // une zone enfermée faite des couleurs du décor, de même nature (une brique du mur, un bout de ciel…) : décor
     const isBg = !c.op || bgSet.has(c.id) || (!c.sides && (likeBg(c) || ((!c.tx || c.mem.length >= 8) && palShare(c.mem, c.tx) >= 0.9)));
-    if (isBg) for (const j of c.mem) bg[j] = 1;
+    if (isBg) { for (const j of c.mem) bg[j] = 1; if (K.why) K.why[c.id] = !c.op ? 'transparent' : bgSet.has(c.id) ? 'couche du fond' : 'enfermé couleur décor'; }
     else small.push(c.mem);
   }
   // les petits morceaux (pixels de transition d'un dégradé, d'un tramage…) entourés surtout de fond
@@ -770,14 +842,76 @@ export function wandRegion(x, y, opts = app, K = {}) {
           if (bg[j] && op[j] && (dist(i, j) <= thr * 1.5 || meanDist(i, j) <= thr)) sim++; // jamais le transparent
         }
       }
-      if (tot && sim / tot >= 0.5) { for (const i of mem) bg[i] = 1; changed = true; }
+      if (tot && sim / tot >= 0.5) { for (const i of mem) bg[i] = 1; changed = true; if (K.why) K.why[lab[mem[0]]] = 'absorbé'; }
     }
     if (!changed) break;
   }
+  if (K.dbg) Object.assign(K.dbg, { bg: bg.slice(), obj: bg.map((v) => 1 - v), lab, comps, bgSet, seedBg: bg[seed] });
   if (opts.wandMode === 'part') {
     // on ne déborde pas sur le fond (sauf si on a cliqué le fond lui-même)
-    if (bg[seed]) return grow(w, h, [seed], partOk);
-    return grow(w, h, [seed], (i, j) => !bg[j] && partOk(i, j));
+    const part = bg[seed] ? grow(w, h, [seed], partOk) : grow(w, h, [seed], (i, j) => !bg[j] && partOk(i, j));
+    return fillHoles(K.rim ? addRims(part) : part);
+  }
+  // Fine bordure plus sombre de la même teinte (le bord rouge d'une flamme) : elle fait partie de la zone.
+  // Un bloc épais (des cheveux bruns au-dessus de la peau) reste une autre partie ; un contour très sombre aussi.
+  function addRims(sel) {
+    for (let pass = 0; pass < 2; pass++) {
+      // couleur moyenne de la sélection
+      let sl = 0, sh = 0, scc = 0, sn = 0;
+      for (let i = 0; i < n; i++) if (sel[i] && op[i]) { sl += L[i]; sh += HH[i]; scc += CC[i]; sn++; }
+      if (!sn) return sel;
+      const contact = new Map();
+      for (let i = 0; i < n; i++) {
+        if (!sel[i]) continue;
+        const x = i % w, y = (i - x) / w;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const X = x + dx, Y = y + dy;
+          if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+          const j = Y * w + X;
+          if (sel[j] || !op[j] || bg[j]) continue;
+          contact.set(lab[j], (contact.get(lab[j]) || 0) + 1);
+        }
+      }
+      let added = 0;
+      for (const [id, k] of contact) {
+        const c = comps[id], j = c.mem[0];
+        if (c.mem.length > 1.8 * k + 2) continue; // trop épais : une autre partie
+        // même famille de teinte, plus sombre, mais pas un contour presque noir ou terne
+        let best = 9;
+        for (const q of c.mem) {
+          const x = q % w, y = (q - x) / w;
+          for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+            const X = x + dx, Y = y + dy;
+            if (X < 0 || Y < 0 || X >= w || Y >= h || !sel[Y * w + X]) continue;
+            const i = Y * w + X;
+            let dh = Math.abs(HH[i] - HH[q]); if (dh > Math.PI) dh = 2 * Math.PI - dh;
+            const lr = Math.log(Math.max(L[i], 0.05) / Math.max(L[q], 0.05));
+            if (CC[q] > 0.06 && CC[i] > 0.04 && dh < 0.75 && lr > 0 && lr < (K.rimMax ?? 0.68)) best = Math.min(best, lr);
+          }
+        }
+        if (best < 9) { for (const q of c.mem) sel[q] = 1; added++; }
+        void j;
+      }
+      if (!added) break;
+    }
+    return sel;
+  }
+  // Petits trous enfermés dans la zone (les pois d'un champignon) : on les bouche
+  function fillHoles(sel) {
+    const out = new Uint8Array(n);
+    const st = [];
+    for (let x = 0; x < w; x++) for (const y of [0, h - 1]) { const i = y * w + x; if (!sel[i] && !out[i]) { out[i] = 1; st.push(i); } }
+    for (let y = 0; y < h; y++) for (const x of [0, w - 1]) { const i = y * w + x; if (!sel[i] && !out[i]) { out[i] = 1; st.push(i); } }
+    while (st.length) { const i = st.pop(), x = i % w, y = (i - x) / w; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (sel[j] || out[j]) continue; out[j] = 1; st.push(j); } }
+    // les trous : non sélectionnés et non reliés à l'extérieur ; on ne bouche que les petits
+    const seen = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if (sel[i] || out[i] || seen[i]) continue;
+      const hole = [i]; seen[i] = 1;
+      for (let k = 0; k < hole.length; k++) { const q = hole[k], x = q % w, y = (q - x) / w; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const X = x + dx, Y = y + dy; if (X < 0 || Y < 0 || X >= w || Y >= h) continue; const j = Y * w + X; if (sel[j] || seen[j]) continue; seen[j] = 1; hole.push(j); } }
+      if (hole.length <= 6) for (const q of hole) sel[q] = 1;
+    }
+    return sel;
   }
   if (bg[seed]) {
     // le pixel cliqué fait partie du fond : on prend juste la partie cliquée, avec un conseil
@@ -786,9 +920,29 @@ export function wandRegion(x, y, opts = app, K = {}) {
   }
   // l'objet : les zones qui ne sont pas du fond, reliées entre elles (on enjambe un trou d'1 pixel :
   // une tête et un corps séparés par une ligne de fond restent le même personnage)
+  // relie les zones de l'objet (8 voisins) ; on enjambe un trou d'1 pixel seulement s'il est transparent
+  // (sur un calque à part, une tête et un corps séparés restent le même personnage)
+  function growObj(okPix) {
+    const out = new Uint8Array(n), st = [seed];
+    out[seed] = 1;
+    while (st.length) {
+      const i = st.pop(), x = i % w, y = (i - x) / w;
+      for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+        if (!dx && !dy) continue;
+        const X = x + dx, Y = y + dy;
+        if (X < 0 || Y < 0 || X >= w || Y >= h) continue;
+        const j = Y * w + X;
+        if (out[j] || !okPix(j)) continue;
+        if (Math.abs(dx) === 2 || Math.abs(dy) === 2) { const mx = x + Math.trunc(dx / 2), my = y + Math.trunc(dy / 2); if (op[my * w + mx]) continue; }
+        out[j] = 1;
+        st.push(j);
+      }
+    }
+    return out;
+  }
   const R2 = [];
   for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) if (dx || dy) R2.push([dx, dy]);
-  const obj = grow(w, h, [seed], (_, j) => !bg[j], R2);
+  const obj = growObj((j) => !bg[j]);
   // Nettoyage : une zone sombre et terne, couleur proche du décor, qui ne touche l'objet que par un ou
   // deux pixels (la brique du mur contre la pointe d'une flamme) n'en fait pas partie
   const palAll = [...palF, ...palT].slice(0, 64), palIdx = new Map();
@@ -812,13 +966,145 @@ export function wandRegion(x, y, opts = app, K = {}) {
         if (obj[q] && !bg[q]) touch++;
       }
     }
-    if (c.mem.length >= 8 && per && touch <= 2 && touch / per < 0.15 && nearPal(c.mem[0])) {
+    if (K.thin && c.mem.length >= 8 && per && touch <= (K.thinTouch ?? 2) && touch / per < 0.15 && nearPal(c.mem[0])) {
       for (const j of c.mem) bg[j] = 1;
       dropped = true;
+      if (K.why) K.why[c.id] = 'contact fin';
     }
   }
-  return dropped ? grow(w, h, [seed], (_, j) => !bg[j], R2) : obj;
+  const first = dropped ? growObj((j) => !bg[j]) : obj;
+  if (K.noCut) return first;
+  return hugOutline(graphCut(first));
+
+  // Contour : une couleur qu'on trouve presque uniquement collée autour de l'objet en fait partie
+  // (un contour vert très sombre sur une forêt sombre). Le mortier d'un mur, présent partout, n'est pas pris.
+  function hugOutline(sel) {
+    for (let pass = 0; pass < 2; pass++) {
+      const tot = new Map(), hug = new Map(), cand = [];
+      for (let i = 0; i < n; i++) {
+        if (!op[i]) continue;
+        tot.set(C32[i], (tot.get(C32[i]) || 0) + 1);
+        if (sel[i]) continue;
+        const x = i % w, y = (i - x) / w;
+        let near = false;
+        for (let dy = -1; dy <= 1 && !near; dy++) for (let dx = -1; dx <= 1; dx++) {
+          const X = x + dx, Y = y + dy;
+          if (X >= 0 && Y >= 0 && X < w && Y < h && sel[Y * w + X]) { near = true; break; }
+        }
+        if (near) { hug.set(C32[i], (hug.get(C32[i]) || 0) + 1); cand.push(i); }
+      }
+      let added = 0;
+      for (const i of cand) {
+        const c = C32[i], k = hug.get(c);
+        if (k >= 3 && k / tot.get(c) >= 0.6) { sel[i] = 1; added++; }
+      }
+      if (!added) break;
+    }
+    return sel;
+  }
+
+  // ---------------------------------------------------------------- coupe de graphe (façon GrabCut)
+  // Nœuds = les zones. Chaque zone « vote » objet ou décor selon ses couleurs (une couleur très présente
+  // dans le décor tire vers le décor) ; couper entre deux zones voisines coûte cher si elles se
+  // ressemblent, peu s'il y a un contour ou un changement net de couleur. On garde la coupe la moins chère.
+  function graphCut(init) {
+    const NC = comps.length, seedC = lab[seed];
+    // liens entre zones voisines : somme des ressemblances le long de leur frontière
+    const nbr = new Map(); // clé a*NC+b (a<b) → poids
+    const sig = K.sigma ?? Math.max(0.03, thr * 0.8), lam = K.lambda ?? 1.6;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      for (const j of [x + 1 < w ? i + 1 : -1, y + 1 < h ? i + w : -1]) {
+        if (j < 0 || lab[i] === lab[j]) continue;
+        const a = Math.min(lab[i], lab[j]), b = Math.max(lab[i], lab[j]), d = Math.min(3, dist(i, j));
+        const k = a * NC + b;
+        nbr.set(k, (nbr.get(k) || 0) + lam * Math.exp(-(d * d) / (2 * sig * sig)));
+      }
+    }
+    // zones forcées : le décor sûr (transparent, couches du fond qui touchent 2 bords) et la zone cliquée
+    const hardBg = new Uint8Array(NC);
+    for (const c of comps) if (!c.op || bgSet.has(c.id)) hardBg[c.id] = 1;
+    let fgC = new Uint8Array(NC);
+    for (let i = 0; i < n; i++) if (init[i]) fgC[lab[i]] = 1;
+    fgC[seedC] = 1;
+    for (let it = 0; it < 3; it++) {
+      // modèles de couleurs (histogrammes des couleurs exactes) de l'objet et du décor
+      const hf = new Map(), hb = new Map();
+      let nf = 0, nb2 = 0;
+      for (let i = 0; i < n; i++) { if (!op[i]) continue; const m = fgC[lab[i]] ? hf : hb; m.set(C32[i], (m.get(C32[i]) || 0) + 1); fgC[lab[i]] ? nf++ : nb2++; }
+      if (nb2 < 30) break; // le décor est (presque) transparent : la première estimation suffit
+      const K2 = new Set([...hf.keys(), ...hb.keys()]).size + 1, al = K.alpha ?? 0.1;
+      const pf = (c) => ((hf.get(c) || 0) + al) / (nf + al * K2), pb = (c) => ((hb.get(c) || 0) + al) / (nb2 + al * K2);
+      // capacités : source = objet, puits = décor
+      const S = NC, T = NC + 1, G = new Map();
+      const add = (u, v, cap) => { if (cap <= 0) return; (G.get(u) || G.set(u, new Map()).get(u)).set(v, ((G.get(u)?.get(v)) || 0) + cap); if (!G.get(v)) G.set(v, new Map()); if (!G.get(v).has(u)) G.get(v).set(u, 0); };
+      const INF = 1e12;
+      for (const c of comps) {
+        if (!c.op) { add(c.id, T, INF); continue; }
+        let df = 0, db = 0;
+        for (const i of c.mem) { df -= Math.log(pf(C32[i])); db -= Math.log(pb(C32[i])); }
+        // une zone qui touche le bord de l'image est plus souvent du décor
+        df += (K.border ?? 1.5) * c.contact;
+        if (c.id === seedC) add(S, c.id, INF);
+        else if (hardBg[c.id]) add(c.id, T, INF);
+        // être « objet » coûte df, être « décor » coûte db
+        if (db > df) add(S, c.id, db - df); else add(c.id, T, df - db);
+      }
+      for (const [k, wgt] of nbr) { const a = Math.floor(k / NC), b = k % NC; add(a, b, wgt); add(b, a, wgt); }
+      const side = maxflowSourceSide(G, S, T);
+      const next = new Uint8Array(NC);
+      for (let c = 0; c < NC; c++) if (side.has(c)) next[c] = 1;
+      let same = true;
+      for (let c = 0; c < NC; c++) if (next[c] !== fgC[c]) { same = false; break; }
+      fgC = next;
+      if (same) break;
+    }
+    return growObj((j) => !!fgC[lab[j]]);
+  }
 }
+/** Flot maximum (Dinic) : renvoie les nœuds encore atteignables depuis la source (côté « objet ») */
+function maxflowSourceSide(G, S, T) {
+  const level = new Map();
+  const bfs = () => {
+    level.clear();
+    level.set(S, 0);
+    const q = [S];
+    for (let h = 0; h < q.length; h++) {
+      const u = q[h];
+      for (const [v, c] of G.get(u) || []) if (c > 1e-9 && !level.has(v)) { level.set(v, level.get(u) + 1); q.push(v); }
+    }
+    return level.has(T);
+  };
+  const dfs = (u, f, it) => {
+    if (u === T) return f;
+    const edges = it.get(u);
+    while (edges.length) {
+      const v = edges[edges.length - 1], c = G.get(u).get(v);
+      if (c > 1e-9 && level.get(v) === level.get(u) + 1) {
+        const r = dfs(v, Math.min(f, c), it);
+        if (r > 0) {
+          G.get(u).set(v, c - r);
+          G.get(v).set(u, G.get(v).get(u) + r);
+          return r;
+        }
+      }
+      edges.pop();
+    }
+    return 0;
+  };
+  let guard = 0;
+  while (bfs() && guard++ < 200) {
+    const it = new Map();
+    for (const [u, m] of G) it.set(u, [...m.keys()]);
+    let f, g2 = 0;
+    while ((f = dfs(S, Infinity, it)) > 0 && g2++ < 100000) {}
+  }
+  // côté source : atteignable dans le graphe résiduel
+  const seen = new Set([S]), q = [S];
+  for (let h = 0; h < q.length; h++) for (const [v, c] of G.get(q[h]) || []) if (c > 1e-9 && !seen.has(v)) { seen.add(v); q.push(v); }
+  return seen;
+}
+
 function wandClick(x, y, e) {
   commitFloating();
   if (x < 0 || y < 0 || x >= W() || y >= H()) {
