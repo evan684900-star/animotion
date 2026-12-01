@@ -171,12 +171,21 @@ export async function savePreset(src = 'selection') {
     { name: 'kind', label: 'Type', type: 'select', value: src === 'selection' ? 'element' : 'fond', options: [['fond', 'Fond : s’ajoute sur un nouveau calque tout en bas'], ['element', 'Élément (personnage, objet) : à placer où tu veux']] },
   ], 'Enregistrer');
   if (!r) return;
+  const p = storePreset(data, r.name, r.kind);
+  if (p) toast(`« ${p.name} » est dans les presets : un clic pour le remettre`, 'ok');
+}
+function storePreset(data, name, kind) {
   const list = getPresets();
-  list.unshift({ id: newId(), name: (r.name || 'Preset').trim().slice(0, 40), kind: r.kind, created: Date.now(), ...data });
-  if (savePresets(list)) {
-    toast(`« ${list[0].name} » est dans les presets : un clic pour le remettre`, 'ok');
-    refreshUI();
-  }
+  const p = { id: newId(), name: (name || 'Preset').trim().slice(0, 40), kind: kind === 'element' ? 'element' : 'fond', created: Date.now(), ...data };
+  list.unshift(p);
+  if (!savePresets(list)) return null;
+  refreshUI();
+  return p;
+}
+/** Sans fenêtre (pour Claude) : enregistre et renvoie le preset, ou null s'il n'y a rien à enregistrer */
+export function createPreset(src, name, kind) {
+  const data = capture(src);
+  return data ? storePreset(data, name, kind || (src === 'selection' ? 'element' : 'fond')) : null;
 }
 
 // ------------------------------------------------------------------ insertion
@@ -341,6 +350,14 @@ export async function deletePreset(id) {
   if (!p) return;
   if (!(await confirmDialog('Supprimer le preset', `« ${p.name} » sera supprimé de la bibliothèque.`, 'Supprimer', true))) return;
   if (savePresets(list.filter((x) => x.id !== id))) refreshUI();
+}
+/** Sans confirmation (pour Claude) */
+export function removePreset(id) {
+  const list = getPresets(), p = list.find((x) => x.id === id);
+  if (!p) return false;
+  savePresets(list.filter((x) => x.id !== id));
+  refreshUI();
+  return true;
 }
 export function movePreset(id, dir) {
   const list = getPresets(), i = list.findIndex((x) => x.id === id), j = i + dir;

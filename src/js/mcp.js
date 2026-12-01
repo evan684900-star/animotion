@@ -7,7 +7,13 @@ import { Doc, normalizeShape, newId } from './doc.js';
 import { structural, pushHistory, celEntry, undo, redo } from './history.js';
 import { compositeFrame } from './render.js';
 import { requestRender } from './view.js';
-import { commitFloating, TOOL_DEFS, setTool } from './tools.js';
+import { commitFloating, TOOL_DEFS, setTool, inBrush, PIXEL_BRUSHES, wandRegion, setSelectionArray } from './tools.js';
+import * as Tl from './tools.js';
+import * as P from './presets.js';
+import { montageTools } from './mcp-montage.js';
+import { VECTOR_BRUSHES } from './render.js';
+import { scaleNearest, loadImage, bytesToDataURL, mimeFromName } from './util.js';
+import { readPath } from './platform.js';
 import { ghostOn, clickOn, animateSteps, moveTo, docToScreen } from './ghost.js';
 import { bbox, shapePath } from './render.js';
 import { renderAdjust } from './imageedit.js';
@@ -25,7 +31,7 @@ const need = (cond, msg) => {
 const text = (t) => ({ content: [{ type: 'text', text: typeof t === 'string' ? t : JSON.stringify(t, null, 1) }] });
 const onStart = () => !document.getElementById('startScreen').classList.contains('hidden');
 const requireDoc = () => {
-  need(!hooks.montage?.isOpen(), 'L’utilisateur est dans le mode Montage (montage vidéo) : les outils de dessin ne s’y appliquent pas. Demande-lui de revenir à l’accueil, ou crée/ouvre une animation avec new_project ou open_animo (le montage sera fermé).');
+  need(!hooks.montage?.isOpen(), 'L’utilisateur est dans le mode Montage (montage vidéo) : utilise les actions montage_* (montage_state, montage_add, montage_update…). Les outils de dessin ne s’y appliquent pas : pour dessiner, demande-lui de revenir à l’accueil, ou crée/ouvre une animation avec new_project ou open_animo (le montage sera fermé).');
   need(app.doc && !onStart(), 'Aucun projet ouvert : utilise new_project ou open_animo.');
 };
 const requireMode = (m) => need(app.doc.mode === m, m === 'pixel'
@@ -76,7 +82,7 @@ function summary() {
   const d = app.doc;
   if (hooks.montage?.isOpen()) {
     const i = hooks.montage.info();
-    return { projet: null, ecran: 'montage', montage: { nom: hooks.montage.name(), largeur: i.width, hauteur: i.height, clips: i.clips, duree_s: +i.duration.toFixed(2), modifie: hooks.montage.dirty() }, conseil: 'L’utilisateur fait un montage vidéo. Pour dessiner, crée ou ouvre une animation avec new_project ou open_animo (le montage sera fermé).' };
+    return { projet: null, ecran: 'montage', montage: { nom: hooks.montage.name(), largeur: i.width, hauteur: i.height, clips: i.clips, duree_s: +i.duration.toFixed(2), modifie: hooks.montage.dirty() }, conseil: 'L’utilisateur fait un montage vidéo : utilise montage_state pour le détail et les actions montage_* pour le modifier. Pour dessiner, crée ou ouvre une animation avec new_project ou open_animo (le montage sera fermé).' };
   }
   if (!d || onStart()) return { projet: null, ecran: 'accueil', conseil: 'Crée un projet avec new_project ou open_animo.' };
   return {
@@ -97,7 +103,25 @@ function summary() {
     palette: app.palette,
     pelure_oignon: app.onion,
     grille: { affichee: app.showGrid, grande_grille: app.gridMajor, magnetisme: app.grid.snap },
+    selection_dessin: selInfo(),
+    reglages_dessin: {
+      outil: app.tool, symetrie_horizontale: app.symH, symetrie_verticale: app.symV, mode_tuile: app.tile || 'non',
+      pixel_perfect: app.pixelPerfect, forme_crayon_pixel: app.pixelBrush, style_pinceau: app.vectorBrush,
+      taille: d.mode === 'pixel' ? app.pixelSize : app.vectorSize,
+      baguette: { mode: app.wandMode, sensibilite: app.wandTol, tous_les_calques: app.wandAll },
+    },
+    presets: P.getPresets().map((p) => ({ nom: p.name, type: p.scene ? 'scene' : p.kind, info: P.presetInfo(p) || undefined })),
   };
+}
+function selInfo() {
+  if (app.mode === 'pixel') {
+    const f = app.floating, s = f ? { x: f.x, y: f.y, w: f.canvas.width, h: f.canvas.height, mask: f.mask } : app.sel;
+    if (!s) return null;
+    let n = s.w * s.h;
+    if (s.mask) { const dd = ctx2d(s.mask).getImageData(0, 0, s.w, s.h).data; n = 0; for (let i = 3; i < dd.length; i += 4) if (dd[i] > 127) n++; }
+    return { x: s.x, y: s.y, largeur: s.w, hauteur: s.h, pixels: n, forme_libre: !!s.mask, en_main: !!f };
+  }
+  return app.vsel.size ? { formes: [...app.vsel] } : null;
 }
 
 async function documentsPath(file) {
@@ -130,6 +154,7 @@ async function paintOps(fi, li, ops, { clear = false, tool = 'pencil' } = {}) {
   const c = ctx2d(d.getCel(l.id, f.id));
   const before = c.getImageData(0, 0, d.width, d.height);
   if (clear) c.clearRect(0, 0, d.width, d.height);
+  ops = applyDrawSettings(ops);
   const inside = ops.filter(([x, y]) => x >= 0 && y >= 0 && x < d.width && y < d.height);
   const steps = inside.map(([x, y, col]) => ({
     x: x + 0.5, y: y + 0.5,
@@ -147,6 +172,20 @@ async function paintOps(fi, li, ops, { clear = false, tool = 'pencil' } = {}) {
   requestRender();
   refreshUI();
   return inside.length;
+}
+
+/** Pixel : comme pour l'utilisateur, la symétrie et le mode tuile s'appliquent aussi aux dessins de Claude */
+function applyDrawSettings(ops) {
+  const d = app.doc, W = d.width, H = d.height, out = [];
+  const tx = app.tile.includes('x'), ty = app.tile.includes('y');
+  const wrap = ([x, y, c]) => [tx ? ((x % W) + W) % W : x, ty ? ((y % H) + H) % H : y, c];
+  for (const o of ops) {
+    out.push(wrap(o));
+    if (app.symH) out.push(wrap([W - 1 - o[0], o[1], o[2]]));
+    if (app.symV) out.push(wrap([o[0], H - 1 - o[1], o[2]]));
+    if (app.symH && app.symV) out.push(wrap([W - 1 - o[0], H - 1 - o[1], o[2]]));
+  }
+  return out;
 }
 
 /** Dessin : ajoute des formes, en les « traçant » avec la souris fantôme */
@@ -181,7 +220,7 @@ function lineOps(x0, y0, x1, y1, col, size = 1) {
   const dx = Math.abs(x1 - x0), sx = x0 < x1 ? 1 : -1, dy = -Math.abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
   for (;;) {
-    for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) out.push([x0 - o + a, y0 - o + b, col]);
+    for (let a = 0; a < s; a++) for (let b = 0; b < s; b++) if (s === 1 || inBrush(app.pixelBrush || 'square', s, a, b, x0 - o + a, y0 - o + b)) out.push([x0 - o + a, y0 - o + b, col]);
     if (x0 === x1 && y0 === y1) break;
     const e2 = 2 * err;
     if (e2 >= dy) { err += dy; x0 += sx; }
@@ -550,7 +589,16 @@ const TOOLS = {
     return text(`Contenu décalé de (${dx}, ${dy}) sur ${list.length} frame(s).`);
   },
 
-  transform({ action, frame, layer }) {
+  transform({ action, frame, layer, selection }) {
+    if (selection) {
+      requireDoc();
+      need(selInfo(), 'Rien n’est sélectionné.');
+      need(['flipH', 'flipV', 'rotCW', 'rotCCW'].includes(action), 'action : flipH, flipV, rotCW ou rotCCW.');
+      editableLayer(app.layerIndex);
+      Tl.transform(action);
+      requestRender(); refreshUI();
+      return text({ selection: selInfo() });
+    }
     requireDoc();
     need(['flipH', 'flipV', 'rotCW', 'rotCCW'].includes(action), 'action : flipH, flipV, rotCW ou rotCCW.');
     const d = app.doc, fi = frameIdx(frame), li = layerIdx(layer), l = editableLayer(li), f = d.frames[fi];
@@ -743,6 +791,190 @@ const TOOLS = {
     return text('Rétabli.');
   },
 
+  // ======================================================== sélections, réglages, presets
+  select_area({ x = 0, y = 0, w, h, mode = 'replace', frame, layer }) {
+    requireDoc();
+    const d = app.doc, fi = frameIdx(frame), li = layerIdx(layer);
+    show(fi, li);
+    w = w ?? d.width - x; h = h ?? d.height - y;
+    if (d.mode === 'pixel') {
+      const arr = new Uint8Array(d.width * d.height);
+      for (let j = Math.max(0, y); j < Math.min(d.height, y + h); j++) for (let i = Math.max(0, x); i < Math.min(d.width, x + w); i++) arr[j * d.width + i] = 1;
+      setSelectionArray(arr, mode);
+      if (app.tool !== 'wand' && app.tool !== 'pointer') setTool('select');
+      return text({ selection: selInfo() });
+    }
+    // dessin : les formes qui touchent le rectangle
+    const cel = d.getCel(d.layers[li].id, d.frames[fi].id);
+    const hit = cel.shapes.filter((sh) => { const b = bbox(sh); return b.x < x + w && b.x + b.w > x && b.y < y + h && b.y + b.h > y; }).map((sh) => sh.id);
+    if (mode === 'replace') app.vsel = new Set(hit);
+    else if (mode === 'add') hit.forEach((id) => app.vsel.add(id));
+    else hit.forEach((id) => app.vsel.delete(id));
+    setTool('pointer');
+    requestRender(); refreshUI();
+    return text({ selection: selInfo() });
+  },
+
+  magic_wand({ x, y, mode: wandMode = 'object', tolerance = 30, contiguous = true, all_layers = false, combine = 'replace', frame, layer }) {
+    requireDoc();
+    requireMode('pixel');
+    const d = app.doc, fi = frameIdx(frame), li = layerIdx(layer);
+    need(x >= 0 && y >= 0 && x < d.width && y < d.height, 'Point hors du dessin.');
+    show(fi, li);
+    const m = { object: 'object', objet: 'object', part: 'part', partie: 'part', color: 'color', couleur: 'color' }[wandMode];
+    need(m, "mode : 'object' (tout l'objet), 'part' (une partie avec ses ombres) ou 'color' (même couleur).");
+    const reg = wandRegion(Math.floor(x), Math.floor(y), { ...app, wandMode: m, wandTol: Math.max(0, Math.min(100, tolerance)), wandContig: contiguous !== false, wandAll: !!all_layers });
+    setSelectionArray(reg, combine);
+    setTool('wand');
+    return text({ selection: selInfo(), conseil: 'Utilise move_selection, resize_selection, transform (selection: true), selection_action ou save_preset (source: selection).' });
+  },
+
+  move_selection({ dx = 0, dy = 0, x, y }) {
+    requireDoc();
+    const s0 = selInfo();
+    need(s0, 'Rien n’est sélectionné : utilise select_area ou magic_wand.');
+    if (x !== undefined || y !== undefined) { dx = (x ?? s0.x) - s0.x; dy = (y ?? s0.y) - s0.y; }
+    editableLayer(app.layerIndex);
+    Tl.nudge(Math.round(dx), Math.round(dy));
+    requestRender(); refreshUI();
+    return text({ selection: selInfo(), conseil: app.mode === 'pixel' ? 'La sélection est « en main » : elle se pose avec selection_action commit (ou toute autre action de dessin).' : undefined });
+  },
+
+  resize_selection({ width, height, keep_ratio = false }) {
+    requireDoc();
+    const s0 = selInfo();
+    need(s0, 'Rien n’est sélectionné.');
+    editableLayer(app.layerIndex);
+    if (app.mode === 'pixel') {
+      Tl.nudge(0, 0); // prend la sélection en main
+      const f = app.floating;
+      let w = Math.round(width ?? f.canvas.width), h = Math.round(height ?? f.canvas.height);
+      if (keep_ratio && width && !height) h = Math.round((f.canvas.height * w) / f.canvas.width);
+      if (keep_ratio && height && !width) w = Math.round((f.canvas.width * h) / f.canvas.height);
+      need(w >= 1 && h >= 1 && w <= 4096 && h <= 4096, 'Taille invalide.');
+      f.src ||= f.canvas;
+      if (f.mask) f.maskSrc ||= f.mask;
+      f.canvas = scaleNearest(f.src, w, h);
+      if (f.maskSrc) f.mask = scaleNearest(f.maskSrc, w, h);
+      app.sel = { x: f.x, y: f.y, w, h, mask: f.mask || null };
+    } else {
+      const d = app.doc, cel = d.getCel(curLayer().id, d.frames[app.frameIndex].id), sel = cel.shapes.filter((sh) => app.vsel.has(sh.id));
+      const before = structuredClone(cel.shapes);
+      let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      for (const sh of sel) { const b = bbox(sh); x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+      const kx = width ? width / Math.max(1, x1 - x0) : height && keep_ratio ? height / Math.max(1, y1 - y0) : 1;
+      const ky = height ? height / Math.max(1, y1 - y0) : keep_ratio ? kx : 1;
+      for (const sh of sel) { sh.pts = sh.pts.map(([px, py]) => [x0 + (px - x0) * kx, y0 + (py - y0) * ky]); if (sh.width) sh.width *= Math.sqrt(kx * ky); }
+      pushHistory(celEntry(curLayer().id, d.frames[app.frameIndex].id, before, structuredClone(cel.shapes)));
+    }
+    requestRender(); refreshUI();
+    return text({ selection: selInfo() });
+  },
+
+  selection_action({ action, x, y }) {
+    requireDoc();
+    const a = String(action || '');
+    const fn = {
+      copy: () => Tl.copySel(true), cut: () => Tl.cutSel(), delete: () => Tl.deleteSel(), deselect: () => Tl.deselect(),
+      select_all: () => Tl.selectAll(), commit: () => { commitFloating(); requestRender(); },
+      duplicate: () => { need(Tl.copySel(true), 'Rien n’est sélectionné.'); Tl.paste(); },
+      paste: () => { need(app.clipboard, 'Le presse-papiers est vide (copy ou cut d’abord).'); Tl.paste(); },
+    }[a];
+    need(fn, "action : copy, cut, paste, duplicate, delete, select_all, deselect ou commit (poser la sélection en main).");
+    if (['cut', 'delete', 'paste', 'duplicate'].includes(a)) editableLayer(app.layerIndex);
+    fn();
+    if ((a === 'paste' || a === 'duplicate') && (x !== undefined || y !== undefined)) {
+      const s0 = selInfo();
+      if (s0) Tl.nudge(Math.round((x ?? s0.x) - s0.x), Math.round((y ?? s0.y) - s0.y));
+    }
+    refreshUI();
+    return text({ fait: a, selection: selInfo() });
+  },
+
+  set_drawing_options({ symmetry_h, symmetry_v, pixel_perfect, tile, pixel_brush, vector_brush, size, tool, wand_mode, wand_tolerance }) {
+    requireDoc();
+    const save = (k, v) => { try { localStorage.setItem('animotion.' + k, v); } catch {} };
+    if (symmetry_h !== undefined) { app.symH = !!symmetry_h; save('symH', app.symH ? '1' : '0'); }
+    if (symmetry_v !== undefined) { app.symV = !!symmetry_v; save('symV', app.symV ? '1' : '0'); }
+    if (pixel_perfect !== undefined) { app.pixelPerfect = !!pixel_perfect; save('pixelPerfect', app.pixelPerfect ? '1' : '0'); }
+    if (tile !== undefined) {
+      const t = { none: '', non: '', false: '', '': '', x: 'x', y: 'y', xy: 'xy', both: 'xy', true: 'xy' }[String(tile)];
+      need(t !== undefined, "tile : 'none', 'x', 'y' ou 'xy'.");
+      app.tile = app.mode === 'pixel' ? t : '';
+    }
+    if (pixel_brush !== undefined) { need(PIXEL_BRUSHES.some((b) => b[0] === pixel_brush), 'pixel_brush : ' + PIXEL_BRUSHES.map((b) => b[0]).join(', ')); app.pixelBrush = pixel_brush; save('pixelBrush', pixel_brush); }
+    if (vector_brush !== undefined) { need(VECTOR_BRUSHES.some((b) => b[0] === vector_brush), 'vector_brush : ' + VECTOR_BRUSHES.map((b) => b[0]).join(', ')); app.vectorBrush = vector_brush; save('vectorBrush', vector_brush); }
+    if (size !== undefined) A.setSize(size);
+    if (wand_mode !== undefined) app.wandMode = { object: 'object', part: 'part', color: 'color' }[wand_mode] || app.wandMode;
+    if (wand_tolerance !== undefined) app.wandTol = Math.max(0, Math.min(100, +wand_tolerance));
+    if (tool !== undefined) { need(TOOL_DEFS[tool], 'tool : ' + Object.keys(TOOL_DEFS).join(', ')); setTool(tool); }
+    requestRender(); refreshUI();
+    return text(summary().reglages_dessin);
+  },
+
+  duplicate_layer({ layer }) {
+    requireDoc();
+    show(app.frameIndex, layerIdx(layer));
+    A.duplicateLayer();
+    return text({ calque: app.layerIndex, nom: curLayer().name });
+  },
+
+  async import_image({ path, x, y, width, height, frame, layer }) {
+    requireDoc();
+    need(path, 'path : chemin de l’image (png, jpg, gif, webp…).');
+    const d = app.doc, fi = frameIdx(frame), li = layerIdx(layer), l = editableLayer(li), f = d.frames[fi];
+    let file;
+    try { file = await readPath(path); } catch (e) { throw new UserError('Fichier illisible : ' + (e.message || e)); }
+    const url = await bytesToDataURL(file.bytes, mimeFromName(file.name));
+    const img = await loadImage(url);
+    let w = width || img.width, h = height || img.height;
+    if (width && !height) h = Math.round((img.height * width) / img.width);
+    if (height && !width) w = Math.round((img.width * height) / img.height);
+    const px = x ?? Math.round((d.width - w) / 2), py = y ?? Math.round((d.height - h) / 2);
+    show(fi, li);
+    if (d.mode === 'pixel') {
+      const c = ctx2d(d.getCel(l.id, f.id)), before = c.getImageData(0, 0, d.width, d.height);
+      c.imageSmoothingEnabled = false;
+      c.drawImage(img, px, py, w, h);
+      pushHistory(celEntry(l.id, f.id, before, c.getImageData(0, 0, d.width, d.height)));
+      d.updateFlag(l.id, f.id);
+    } else {
+      const cel = d.getCel(l.id, f.id), before = structuredClone(cel.shapes);
+      cel.shapes.push({ id: newId(), img: url, iw: img.width, ih: img.height, pts: [[px, py], [px + w, py], [px + w, py + h], [px, py + h]] });
+      pushHistory(celEntry(l.id, f.id, before, structuredClone(cel.shapes)));
+    }
+    requestRender(); refreshUI();
+    return text({ image: file.name, x: px, y: py, largeur: w, hauteur: h });
+  },
+
+  list_presets() {
+    return text(P.getPresets().map((p) => ({ id: p.id, nom: p.name, type: p.scene ? 'scene' : p.kind === 'fond' ? 'fond' : 'element', mode: p.mode, taille: `${p.w}×${p.h}`, info: P.presetInfo(p) || undefined })));
+  },
+
+  save_preset({ source = 'selection', name, kind }) {
+    requireDoc();
+    need(['selection', 'layer', 'frame'].includes(source), "source : 'selection', 'layer' (le calque actuel) ou 'frame' (toute l’image : tous les calques et toutes les frames).");
+    const p = P.createPreset(source, name || (source === 'selection' ? 'Élément' : 'Scène'), kind);
+    need(p, source === 'selection' ? 'Rien n’est sélectionné.' : 'Il n’y a rien à enregistrer.');
+    return text({ preset: p.name, id: p.id, type: p.scene ? 'scene' : p.kind, info: P.presetInfo(p) || undefined });
+  },
+
+  async insert_preset({ preset, where = 'layer', all_frames }) {
+    requireDoc();
+    const list = P.getPresets(), p = list.find((x) => x.id === preset) || list.find((x) => x.name.toLowerCase() === String(preset || '').toLowerCase());
+    need(p, `Preset « ${preset} » introuvable. Presets : ${list.map((x) => x.name).join(', ') || 'aucun'}.`);
+    need(['layer', 'here'].includes(where), "where : 'layer' (nouveaux calques) ou 'here' (dans le calque actuel).");
+    await P.insertPreset(p, where, all_frames ?? null);
+    return text({ ajoute: p.name, calques: app.doc.layers.map((l, i) => `${i}: ${l.name}`), frames: app.doc.frames.length, selection: selInfo() });
+  },
+
+  delete_preset({ preset }) {
+    const list = P.getPresets(), p = list.find((x) => x.id === preset) || list.find((x) => x.name.toLowerCase() === String(preset || '').toLowerCase());
+    need(p, `Preset « ${preset} » introuvable.`);
+    P.removePreset(p.id);
+    return text({ supprime: p.name, restants: P.getPresets().length });
+  },
+
   set_view({ zoom }) {
     requireDoc();
     if (zoom === 'fit' || zoom === undefined) fitView();
@@ -750,6 +982,12 @@ const TOOLS = {
     return text({ zoom: app.zoom });
   },
 };
+
+// montage vidéo : actions dans mcp-montage.js
+Object.assign(TOOLS, montageTools({ need, text, guardDirty, documentsPath }));
+
+// ces actions travaillent sur la sélection « en main » : on ne la pose pas avant
+const KEEP_FLOATING = new Set(['get_state', 'get_frame_image', 'read_frame', 'move_selection', 'resize_selection', 'selection_action', 'transform', 'save_preset', 'list_presets', 'set_drawing_options']);
 
 // boutons « cliqués » par la souris fantôme avant certaines actions
 const GHOST_CLICK = {
@@ -780,24 +1018,28 @@ function badge(tool) {
   badgeTimer = setTimeout(() => b.classList.remove('show'), 4000);
 }
 
+/** Exécute une action de Claude et renvoie la réponse MCP (aussi utilisée par les tests) */
+export async function runTool(tool, args) {
+  try {
+    const fn = TOOLS[tool];
+    need(fn, `Outil inconnu : ${tool}`);
+    if (!KEEP_FLOATING.has(tool)) {
+      commitFloating();
+      if (tool !== 'play' && tool !== 'montage_play') A.stopPlay();
+    }
+    badge(tool);
+    if (ghostOn() && GHOST_CLICK[tool]) await clickOn(GHOST_CLICK[tool]);
+    return await fn(args || {});
+  } catch (e) {
+    return { content: [{ type: 'text', text: e instanceof UserError ? e.message : 'Erreur : ' + (e.message || e) }], isError: true };
+  }
+}
+
 export function initMcp() {
   if (!isTauri || !T.event) return;
   T.event.listen('mcp-call', async (ev) => {
     const { id, tool, args } = ev.payload || {};
-    let res;
-    try {
-      const fn = TOOLS[tool];
-      need(fn, `Outil inconnu : ${tool}`);
-      if (tool !== 'get_state' && tool !== 'get_frame_image' && tool !== 'read_frame') {
-        commitFloating();
-        if (tool !== 'play') A.stopPlay();
-      }
-      badge(tool);
-      if (ghostOn() && GHOST_CLICK[tool]) await clickOn(GHOST_CLICK[tool]);
-      res = await fn(args || {});
-    } catch (e) {
-      res = { content: [{ type: 'text', text: e instanceof UserError ? e.message : 'Erreur : ' + (e.message || e) }], isError: true };
-    }
+    const res = await runTool(tool, args);
     try {
       await T.core.invoke('mcp_reply', { id, payload: JSON.stringify(res) });
     } catch {}

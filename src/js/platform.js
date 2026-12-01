@@ -38,6 +38,12 @@ export async function saveFile(bytes, defaultName, filters, existingPath = null)
 }
 
 export async function readPath(path) {
+  if (!isTauri) {
+    // version navigateur (et tests) : on lit l'adresse
+    const r = await fetch(path);
+    if (!r.ok) throw new Error(`${r.status} ${path}`);
+    return { path, name: baseName(path), bytes: new Uint8Array(await r.arrayBuffer()) };
+  }
   const buf = await T.core.invoke('read_file', { path });
   return { path, name: baseName(path), bytes: new Uint8Array(buf) };
 }

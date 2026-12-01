@@ -121,8 +121,14 @@ export async function showMontageExport() {
   }
 }
 
+// chemin imposé (Claude) : pas de fenêtre « Enregistrer sous »
+let forcedPath = null;
+export async function exportToPath(path, fn) {
+  forcedPath = path;
+  try { return await fn(); } finally { forcedPath = null; }
+}
 async function save(bytes, name, label, ext, extra = '') {
-  const path = await saveFile(bytes, name, [{ name: label, extensions: [ext] }]);
+  const path = await saveFile(bytes, name, [{ name: label, extensions: [ext] }], forcedPath);
   if (path) toast(`Exporté : ${name}${extra}`, 'ok', extra ? 6000 : 2600);
   return path;
 }

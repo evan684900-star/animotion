@@ -662,6 +662,14 @@ function grow(w, h, seeds, ok, diag = false, out = new Uint8Array(w * h)) {
 }
 let lastWandHint = '';
 export const wandHint = () => lastWandHint;
+/** Sélection depuis l'extérieur (Claude) : tableau W×H, mode 'replace' | 'add' | 'subtract' */
+export function setSelectionArray(arr, mode = 'replace') {
+  commitFloating();
+  app.sel = combineSel(arr, { shiftKey: mode === 'add', altKey: mode === 'subtract' });
+  refreshUI();
+  requestRender();
+  return app.sel;
+}
 export function wandRegion(x, y, opts = app, K = {}) {
   const w = W(), h = H(), n = w * h, seed = y * w + x;
   lastWandHint = '';

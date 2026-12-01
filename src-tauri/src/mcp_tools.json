@@ -1,925 +1,1807 @@
 [
-  {
-    "name": "get_state",
-    "description": "Décrit le projet ouvert dans Animotion : mode (pixel ou vector), taille, fps, calques (index 0 = calque du bas), frames (index à partir de 0), calque et frame sélectionnés, couleurs, état d'enregistrement. À appeler en premier.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {}
-    }
-  },
-  {
-    "name": "new_project",
-    "description": "Crée un nouveau projet vide. mode 'pixel' = pixel art sur grille, 'vector' = dessin vectoriel. Refuse si le projet ouvert a des modifications non enregistrées, sauf discard_changes: true (à n'utiliser que si l'utilisateur l'a demandé).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "mode": {
-          "type": "string",
-          "enum": [
-            "pixel",
-            "vector"
-          ]
-        },
-        "width": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 4096
-        },
-        "height": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 4096
-        },
-        "fps": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 60
-        },
-        "discard_changes": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "mode",
-        "width",
-        "height"
-      ]
-    }
-  },
-  {
-    "name": "open_animo",
-    "description": "Ouvre une animation complète décrite en JSON au format .animo (le moyen le plus rapide de créer toute une animation d'un coup). Format : {app:'animotion', mode:'pixel'|'vector', width, height, fps, palette:{'#':'#ff0000'}, layers:[{id,name}], frames:[{id, duration?}], cels:{'idCalque:idFrame': {rows:['..##..'], x?, y?, palette?} (pixel) ou [formes] (vector)}}. Les clés de cels acceptent aussi les index ('0:0'). Formes vector : {type:'rect',x,y,w,h} | {type:'circle',cx,cy,r} | {type:'ellipse',cx,cy,rx,ry} | {type:'line',x1,y1,x2,y2} | {type:'path',pts:[[x,y],...],smooth?,closed?} avec fill, stroke, strokeWidth. Même règle que new_project pour discard_changes.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "animo": {
-          "type": "object",
-          "description": "Le projet .animo (objet JSON)"
-        },
-        "name": {
-          "type": "string",
-          "description": "Nom du projet"
-        },
-        "discard_changes": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "animo"
-      ]
-    }
-  },
-  {
-    "name": "draw_pixels",
-    "description": "Mode pixel : dessine des pixels sur une frame et un calque. rows = lignes de texte, un caractère = un pixel ; '.', ' ', '_', '-' et '0' sont transparents (laissent le pixel inchangé, sauf clear). palette associe chaque caractère à une couleur CSS ('transparent' efface). x, y = position du coin haut-gauche. clear: true vide d'abord la cel. Annulable par l'utilisateur (Ctrl+Z).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "rows": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "palette": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "string"
-          }
-        },
-        "x": {
-          "type": "integer"
-        },
-        "y": {
-          "type": "integer"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Index (0 = bas), nom ou id du calque (défaut : calque sélectionné)"
-        },
-        "clear": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "rows",
-        "palette"
-      ]
-    }
-  },
-  {
-    "name": "draw_shapes",
-    "description": "Mode vector : ajoute des formes sur une frame et un calque. Formes : {type:'rect',x,y,w,h} | {type:'circle',cx,cy,r} | {type:'ellipse',cx,cy,rx,ry} | {type:'line',x1,y1,x2,y2} | {type:'path',pts:[[x,y],...],smooth?,closed?}, avec fill (couleur ou absent), stroke (couleur), strokeWidth. clear: true vide d'abord la cel.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "shapes": {
-          "type": "array",
-          "items": {
-            "type": "object"
-          }
-        },
-        "frame": {
-          "type": "integer"
-        },
-        "layer": {
-          "description": "Index (0 = bas), nom ou id du calque"
-        },
-        "clear": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "shapes"
-      ]
-    }
-  },
-  {
-    "name": "read_frame",
-    "description": "Lit le contenu d'une cel (une frame d'un calque). Mode pixel : renvoie des lignes de texte + la palette des caractères (zone x,y,w,h facultative, 128×128 max). Mode vector : renvoie la liste des formes. Utile pour modifier précisément un dessin existant.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer"
-        },
-        "layer": {
-          "description": "Index, nom ou id du calque"
-        },
-        "x": {
-          "type": "integer"
-        },
-        "y": {
-          "type": "integer"
-        },
-        "w": {
-          "type": "integer"
-        },
-        "h": {
-          "type": "integer"
-        }
-      }
-    }
-  },
-  {
-    "name": "get_frame_image",
-    "description": "Renvoie une image PNG de la frame (tous les calques visibles), agrandie pour être bien visible. Sert à vérifier visuellement le résultat.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer"
-        },
-        "scale": {
-          "type": "number"
-        }
-      }
-    }
-  },
-  {
-    "name": "add_frames",
-    "description": "Ajoute des frames après la frame 'after' (défaut : la frame sélectionnée). duplicate: true copie le contenu de la frame 'after' (pratique pour animer par petites modifications). duration en ms (facultatif). Renvoie les index des nouvelles frames.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "count": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 200
-        },
-        "after": {
-          "type": "integer"
-        },
-        "duplicate": {
-          "type": "boolean"
-        },
-        "duration": {
-          "type": "integer"
-        }
-      }
-    }
-  },
-  {
-    "name": "delete_frame",
-    "description": "Supprime une frame (index). Il reste toujours au moins une frame.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "frame"
-      ]
-    }
-  },
-  {
-    "name": "add_layer",
-    "description": "Ajoute un calque au-dessus du calque sélectionné (ou tout en haut avec on_top: true). Renvoie son index et son id.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string"
-        },
-        "on_top": {
-          "type": "boolean"
-        }
-      }
-    }
-  },
-  {
-    "name": "clear_cel",
-    "description": "Vide une cel (frame + calque).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer"
-        },
-        "layer": {}
-      }
-    }
-  },
-  {
-    "name": "select",
-    "description": "Sélectionne la frame et/ou le calque affichés dans l'appli.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer"
-        },
-        "layer": {}
-      }
-    }
-  },
-  {
-    "name": "set_timing",
-    "description": "Change les images par seconde (fps) et/ou la durée d'une frame précise (frame + duration en ms ; duration 0 = automatique).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "fps": {
-          "type": "integer"
-        },
-        "frame": {
-          "type": "integer"
-        },
-        "duration": {
-          "type": "integer"
-        }
-      }
-    }
-  },
-  {
-    "name": "play",
-    "description": "Lance (playing: true) ou arrête (false) la lecture de l'animation dans l'appli.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "playing": {
-          "type": "boolean"
-        }
-      },
-      "required": [
-        "playing"
-      ]
-    }
-  },
-  {
-    "name": "undo",
-    "description": "Annule les dernières actions (steps, défaut 1).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "steps": {
-          "type": "integer"
-        }
-      }
-    }
-  },
-  {
-    "name": "save_project",
-    "description": "Enregistre le projet en .animo. Sans path : là où il était déjà enregistré, sinon dans Documents\\Animotion. Renvoie le chemin.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "path": {
-          "type": "string"
-        },
-        "name": {
-          "type": "string"
-        }
-      }
-    }
-  },
-  {
-    "name": "export",
-    "description": "Exporte l'animation : format 'gif', 'png' (frame sélectionnée), 'sequence' (zip de PNG), 'spritesheet', 'webm' ou 'mp4'. Sans path : dans Documents\\Animotion. scale = agrandissement (pixel art : 1 à 32). Renvoie le chemin du fichier.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "format": {
-          "type": "string",
-          "enum": [
-            "gif",
-            "png",
-            "sequence",
-            "spritesheet",
-            "webm",
-            "mp4"
-          ]
-        },
-        "path": {
-          "type": "string"
-        },
-        "scale": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "format"
-      ]
-    }
-  },
-  {
-    "name": "draw_line",
-    "description": "Trace une ligne (pixel : pixels nets d'épaisseur size ; dessin : trait vectoriel d'épaisseur size).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "x1": {
-          "type": "number"
-        },
-        "y1": {
-          "type": "number"
-        },
-        "x2": {
-          "type": "number"
-        },
-        "y2": {
-          "type": "number"
-        },
-        "color": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "size": {
-          "type": "number",
-          "description": "Épaisseur (défaut 1)"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "x1",
-        "y1",
-        "x2",
-        "y2"
-      ]
-    }
-  },
-  {
-    "name": "draw_rect",
-    "description": "Dessine un rectangle (x, y = coin haut-gauche). color = contour, fill = remplissage (facultatif), size = épaisseur du contour.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "w": {
-          "type": "number"
-        },
-        "h": {
-          "type": "number"
-        },
-        "color": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "fill": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "size": {
-          "type": "number"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "x",
-        "y",
-        "w",
-        "h"
-      ]
-    }
-  },
-  {
-    "name": "draw_ellipse",
-    "description": "Dessine une ellipse ou un cercle inscrit dans le rectangle x, y, w, h. color = contour, fill = remplissage.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "w": {
-          "type": "number"
-        },
-        "h": {
-          "type": "number"
-        },
-        "color": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "fill": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "size": {
-          "type": "number"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "x",
-        "y",
-        "w",
-        "h"
-      ]
-    }
-  },
-  {
-    "name": "fill",
-    "description": "Pot de peinture. Pixel : remplit la zone de même couleur autour du point (x, y). Dessin : colorie la forme sous le point.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "color": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "x",
-        "y",
-        "color"
-      ]
-    }
-  },
-  {
-    "name": "erase_area",
-    "description": "Efface une zone rectangulaire (pixel) ou les formes qui la touchent (dessin). Sans w/h : toute la cel.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "x": {
-          "type": "number"
-        },
-        "y": {
-          "type": "number"
-        },
-        "w": {
-          "type": "number"
-        },
-        "h": {
-          "type": "number"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      }
-    }
-  },
-  {
-    "name": "move_content",
-    "description": "Décale tout le dessin d'une cel de dx, dy (all_frames: true = sur toutes les frames du calque). Pratique pour animer un déplacement.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "dx": {
-          "type": "number"
-        },
-        "dy": {
-          "type": "number"
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        },
-        "all_frames": {
-          "type": "boolean"
-        }
-      }
-    }
-  },
-  {
-    "name": "transform",
-    "description": "Retourne ou fait pivoter le dessin d'une cel : flipH (miroir horizontal), flipV, rotCW (90° horaire), rotCCW.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "action": {
-          "type": "string",
-          "enum": [
-            "flipH",
-            "flipV",
-            "rotCW",
-            "rotCCW"
-          ]
-        },
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "action"
-      ]
-    }
-  },
-  {
-    "name": "copy_cel",
-    "description": "Copie le contenu d'une cel vers une autre (remplace la destination). to_layer par défaut = from_layer.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "from_frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "to_frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "from_layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        },
-        "to_layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "from_frame",
-        "to_frame"
-      ]
-    }
-  },
-  {
-    "name": "move_frame",
-    "description": "Déplace une frame à une autre position dans la timeline.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "to": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "frame",
-        "to"
-      ]
-    }
-  },
-  {
-    "name": "set_layer",
-    "description": "Modifie un calque : name, visible, locked, opacity (0 à 1).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        },
-        "name": {
-          "type": "string"
-        },
-        "visible": {
-          "type": "boolean"
-        },
-        "locked": {
-          "type": "boolean"
-        },
-        "opacity": {
-          "type": "number"
-        }
-      },
-      "required": [
-        "layer"
-      ]
-    }
-  },
-  {
-    "name": "delete_layer",
-    "description": "Supprime un calque (il en reste toujours au moins un).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "layer"
-      ]
-    }
-  },
-  {
-    "name": "move_layer",
-    "description": "Change l'ordre d'un calque : to = nouvel index (0 = tout en bas).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        },
-        "to": {
-          "type": "integer"
-        }
-      },
-      "required": [
-        "layer",
-        "to"
-      ]
-    }
-  },
-  {
-    "name": "merge_down",
-    "description": "Fusionne un calque avec celui du dessous.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "layer"
-      ]
-    }
-  },
-  {
-    "name": "set_colors",
-    "description": "Change la couleur principale et/ou secondaire de l'utilisateur.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "primary": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        },
-        "secondary": {
-          "type": "string",
-          "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
-        }
-      }
-    }
-  },
-  {
-    "name": "set_palette",
-    "description": "Remplace la palette : colors = liste de couleurs (#rrggbb), ou preset = nom de palette ('Animotion', 'PICO-8', 'Game Boy', 'Sweetie 16', 'Nuit bleue', 'Niveaux de gris', 'Noir & blanc').",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "colors": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
-        },
-        "name": {
-          "type": "string"
-        },
-        "preset": {
-          "type": "string"
-        }
-      }
-    }
-  },
-  {
-    "name": "set_onion",
-    "description": "Pelure d'oignon (affiche en transparence les frames voisines) : enabled, before, after (0 à 5).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "enabled": {
-          "type": "boolean"
-        },
-        "before": {
-          "type": "integer"
-        },
-        "after": {
-          "type": "integer"
-        }
-      }
-    }
-  },
-  {
-    "name": "set_grid",
-    "description": "Grille : show, major (pixel : grande grille tous les N px), step (dessin : pas, 0 = auto), style ('lines'|'dots'), snap (magnétisme en mode dessin).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "show": {
-          "type": "boolean"
-        },
-        "major": {
-          "type": "integer"
-        },
-        "step": {
-          "type": "integer"
-        },
-        "style": {
-          "type": "string",
-          "enum": [
-            "lines",
-            "dots"
-          ]
-        },
-        "snap": {
-          "type": "boolean"
-        }
-      }
-    }
-  },
-  {
-    "name": "resize_canvas",
-    "description": "Change la taille du canevas (anchor : 'center' ou 'topleft').",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "width": {
-          "type": "integer"
-        },
-        "height": {
-          "type": "integer"
-        },
-        "anchor": {
-          "type": "string",
-          "enum": [
-            "center",
-            "topleft"
-          ]
-        }
-      },
-      "required": [
-        "width",
-        "height"
-      ]
-    }
-  },
-  {
-    "name": "adjust_image",
-    "description": "Retouche une cel (pixel) ou ses images importées (dessin) : brightness, contrast, saturate (en %, 100 = normal), hue (degrés), blur (px), grayscale, sepia, invert, flipH, flipV, palette (pixel : ramène les couleurs à la palette).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "frame": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        },
-        "brightness": {
-          "type": "number"
-        },
-        "contrast": {
-          "type": "number"
-        },
-        "saturate": {
-          "type": "number"
-        },
-        "hue": {
-          "type": "number"
-        },
-        "blur": {
-          "type": "number"
-        },
-        "grayscale": {
-          "type": "boolean"
-        },
-        "sepia": {
-          "type": "boolean"
-        },
-        "invert": {
-          "type": "boolean"
-        },
-        "flipH": {
-          "type": "boolean"
-        },
-        "flipV": {
-          "type": "boolean"
-        },
-        "palette": {
-          "type": "boolean"
-        }
-      }
-    }
-  },
-  {
-    "name": "tween",
-    "description": "Mode dessin : crée count frames intermédiaires entre la frame from et la frame to (insérées juste après from). La forme n° k de from glisse vers la forme n° k de to (même nombre de points requis). Idéal pour animer un mouvement fluide à partir de deux poses.",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "from": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "to": {
-          "type": "integer",
-          "description": "Index de frame (défaut : frame sélectionnée)"
-        },
-        "count": {
-          "type": "integer"
-        },
-        "layer": {
-          "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
-        }
-      },
-      "required": [
-        "from",
-        "to"
-      ]
-    }
-  },
-  {
-    "name": "redo",
-    "description": "Rétablit les dernières actions annulées (steps, défaut 1).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "steps": {
-          "type": "integer"
-        }
-      }
-    }
-  },
-  {
-    "name": "set_view",
-    "description": "Zoom de la vue : 'fit' pour ajuster à l'écran, ou un facteur (ex. 8).",
-    "inputSchema": {
-      "type": "object",
-      "properties": {
-        "zoom": {}
-      }
-    }
+ {
+  "name": "get_state",
+  "description": "Décrit le projet ouvert dans Animotion : mode (pixel ou vector), taille, fps, calques (index 0 = calque du bas), frames (index à partir de 0), calque et frame sélectionnés, couleurs, état d'enregistrement. À appeler en premier. Contient aussi la sélection, les réglages de dessin (symétrie, mode tuile, pixel perfect, formes de pinceau, baguette) et la liste des presets.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
   }
+ },
+ {
+  "name": "new_project",
+  "description": "Crée un nouveau projet vide. mode 'pixel' = pixel art sur grille, 'vector' = dessin vectoriel. Refuse si le projet ouvert a des modifications non enregistrées, sauf discard_changes: true (à n'utiliser que si l'utilisateur l'a demandé).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "mode": {
+     "type": "string",
+     "enum": [
+      "pixel",
+      "vector"
+     ]
+    },
+    "width": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 4096
+    },
+    "height": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 4096
+    },
+    "fps": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 60
+    },
+    "discard_changes": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "mode",
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "name": "open_animo",
+  "description": "Ouvre une animation complète décrite en JSON au format .animo (le moyen le plus rapide de créer toute une animation d'un coup). Format : {app:'animotion', mode:'pixel'|'vector', width, height, fps, palette:{'#':'#ff0000'}, layers:[{id,name}], frames:[{id, duration?}], cels:{'idCalque:idFrame': {rows:['..##..'], x?, y?, palette?} (pixel) ou [formes] (vector)}}. Les clés de cels acceptent aussi les index ('0:0'). Formes vector : {type:'rect',x,y,w,h} | {type:'circle',cx,cy,r} | {type:'ellipse',cx,cy,rx,ry} | {type:'line',x1,y1,x2,y2} | {type:'path',pts:[[x,y],...],smooth?,closed?} avec fill, stroke, strokeWidth. Même règle que new_project pour discard_changes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "animo": {
+     "type": "object",
+     "description": "Le projet .animo (objet JSON)"
+    },
+    "name": {
+     "type": "string",
+     "description": "Nom du projet"
+    },
+    "discard_changes": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "animo"
+   ]
+  }
+ },
+ {
+  "name": "draw_pixels",
+  "description": "Mode pixel : dessine des pixels sur une frame et un calque. rows = lignes de texte, un caractère = un pixel ; '.', ' ', '_', '-' et '0' sont transparents (laissent le pixel inchangé, sauf clear). palette associe chaque caractère à une couleur CSS ('transparent' efface). x, y = position du coin haut-gauche. clear: true vide d'abord la cel. Annulable par l'utilisateur (Ctrl+Z).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "rows": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "palette": {
+     "type": "object",
+     "additionalProperties": {
+      "type": "string"
+     }
+    },
+    "x": {
+     "type": "integer"
+    },
+    "y": {
+     "type": "integer"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Index (0 = bas), nom ou id du calque (défaut : calque sélectionné)"
+    },
+    "clear": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "rows",
+    "palette"
+   ]
+  }
+ },
+ {
+  "name": "draw_shapes",
+  "description": "Mode vector : ajoute des formes sur une frame et un calque. Formes : {type:'rect',x,y,w,h} | {type:'circle',cx,cy,r} | {type:'ellipse',cx,cy,rx,ry} | {type:'line',x1,y1,x2,y2} | {type:'path',pts:[[x,y],...],smooth?,closed?}, avec fill (couleur ou absent), stroke (couleur), strokeWidth. clear: true vide d'abord la cel.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "shapes": {
+     "type": "array",
+     "items": {
+      "type": "object"
+     }
+    },
+    "frame": {
+     "type": "integer"
+    },
+    "layer": {
+     "description": "Index (0 = bas), nom ou id du calque"
+    },
+    "clear": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "shapes"
+   ]
+  }
+ },
+ {
+  "name": "read_frame",
+  "description": "Lit le contenu d'une cel (une frame d'un calque). Mode pixel : renvoie des lignes de texte + la palette des caractères (zone x,y,w,h facultative, 128×128 max). Mode vector : renvoie la liste des formes. Utile pour modifier précisément un dessin existant.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer"
+    },
+    "layer": {
+     "description": "Index, nom ou id du calque"
+    },
+    "x": {
+     "type": "integer"
+    },
+    "y": {
+     "type": "integer"
+    },
+    "w": {
+     "type": "integer"
+    },
+    "h": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "get_frame_image",
+  "description": "Renvoie une image PNG de la frame (tous les calques visibles), agrandie pour être bien visible. Sert à vérifier visuellement le résultat.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer"
+    },
+    "scale": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ {
+  "name": "add_frames",
+  "description": "Ajoute des frames après la frame 'after' (défaut : la frame sélectionnée). duplicate: true copie le contenu de la frame 'after' (pratique pour animer par petites modifications). duration en ms (facultatif). Renvoie les index des nouvelles frames.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "count": {
+     "type": "integer",
+     "minimum": 1,
+     "maximum": 200
+    },
+    "after": {
+     "type": "integer"
+    },
+    "duplicate": {
+     "type": "boolean"
+    },
+    "duration": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "delete_frame",
+  "description": "Supprime une frame (index). Il reste toujours au moins une frame.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "frame"
+   ]
+  }
+ },
+ {
+  "name": "add_layer",
+  "description": "Ajoute un calque au-dessus du calque sélectionné (ou tout en haut avec on_top: true). Renvoie son index et son id.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string"
+    },
+    "on_top": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "clear_cel",
+  "description": "Vide une cel (frame + calque).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer"
+    },
+    "layer": {}
+   }
+  }
+ },
+ {
+  "name": "select",
+  "description": "Sélectionne la frame et/ou le calque affichés dans l'appli.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer"
+    },
+    "layer": {}
+   }
+  }
+ },
+ {
+  "name": "set_timing",
+  "description": "Change les images par seconde (fps) et/ou la durée d'une frame précise (frame + duration en ms ; duration 0 = automatique).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "fps": {
+     "type": "integer"
+    },
+    "frame": {
+     "type": "integer"
+    },
+    "duration": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "play",
+  "description": "Lance (playing: true) ou arrête (false) la lecture de l'animation dans l'appli.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "playing": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "playing"
+   ]
+  }
+ },
+ {
+  "name": "undo",
+  "description": "Annule les dernières actions (steps, défaut 1).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "steps": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "save_project",
+  "description": "Enregistre le projet en .animo. Sans path : là où il était déjà enregistré, sinon dans Documents\\Animotion. Renvoie le chemin.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "export",
+  "description": "Exporte l'animation : format 'gif', 'png' (frame sélectionnée), 'sequence' (zip de PNG), 'spritesheet', 'webm' ou 'mp4'. Sans path : dans Documents\\Animotion. scale = agrandissement (pixel art : 1 à 32). Renvoie le chemin du fichier.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "gif",
+      "png",
+      "sequence",
+      "spritesheet",
+      "webm",
+      "mp4"
+     ]
+    },
+    "path": {
+     "type": "string"
+    },
+    "scale": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "format"
+   ]
+  }
+ },
+ {
+  "name": "draw_line",
+  "description": "Trace une ligne (pixel : pixels nets d'épaisseur size ; dessin : trait vectoriel d'épaisseur size).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x1": {
+     "type": "number"
+    },
+    "y1": {
+     "type": "number"
+    },
+    "x2": {
+     "type": "number"
+    },
+    "y2": {
+     "type": "number"
+    },
+    "color": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "size": {
+     "type": "number",
+     "description": "Épaisseur (défaut 1)"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "x1",
+    "y1",
+    "x2",
+    "y2"
+   ]
+  }
+ },
+ {
+  "name": "draw_rect",
+  "description": "Dessine un rectangle (x, y = coin haut-gauche). color = contour, fill = remplissage (facultatif), size = épaisseur du contour.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "color": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "fill": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "size": {
+     "type": "number"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  }
+ },
+ {
+  "name": "draw_ellipse",
+  "description": "Dessine une ellipse ou un cercle inscrit dans le rectangle x, y, w, h. color = contour, fill = remplissage.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "color": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "fill": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "size": {
+     "type": "number"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "w",
+    "h"
+   ]
+  }
+ },
+ {
+  "name": "fill",
+  "description": "Pot de peinture. Pixel : remplit la zone de même couleur autour du point (x, y). Dessin : colorie la forme sous le point.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "color": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "x",
+    "y",
+    "color"
+   ]
+  }
+ },
+ {
+  "name": "erase_area",
+  "description": "Efface une zone rectangulaire (pixel) ou les formes qui la touchent (dessin). Sans w/h : toute la cel.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number"
+    },
+    "h": {
+     "type": "number"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   }
+  }
+ },
+ {
+  "name": "move_content",
+  "description": "Décale tout le dessin d'une cel de dx, dy (all_frames: true = sur toutes les frames du calque). Pratique pour animer un déplacement.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "dx": {
+     "type": "number"
+    },
+    "dy": {
+     "type": "number"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    },
+    "all_frames": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "transform",
+  "description": "Retourne ou fait pivoter le dessin d'une cel : flipH (miroir horizontal), flipV, rotCW (90° horaire), rotCCW. Avec selection: true, n'agit que sur la sélection.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "flipH",
+      "flipV",
+      "rotCW",
+      "rotCCW"
+     ]
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    },
+    "selection": {
+     "type": "boolean",
+     "description": "true = n'agit que sur la sélection (au lieu de tout le dessin de la cel)"
+    }
+   },
+   "required": [
+    "action"
+   ]
+  }
+ },
+ {
+  "name": "copy_cel",
+  "description": "Copie le contenu d'une cel vers une autre (remplace la destination). to_layer par défaut = from_layer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "from_frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "to_frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "from_layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    },
+    "to_layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "from_frame",
+    "to_frame"
+   ]
+  }
+ },
+ {
+  "name": "move_frame",
+  "description": "Déplace une frame à une autre position dans la timeline.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "to": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "frame",
+    "to"
+   ]
+  }
+ },
+ {
+  "name": "set_layer",
+  "description": "Modifie un calque : name, visible, locked, opacity (0 à 1).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    },
+    "name": {
+     "type": "string"
+    },
+    "visible": {
+     "type": "boolean"
+    },
+    "locked": {
+     "type": "boolean"
+    },
+    "opacity": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "layer"
+   ]
+  }
+ },
+ {
+  "name": "delete_layer",
+  "description": "Supprime un calque (il en reste toujours au moins un).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "layer"
+   ]
+  }
+ },
+ {
+  "name": "move_layer",
+  "description": "Change l'ordre d'un calque : to = nouvel index (0 = tout en bas).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    },
+    "to": {
+     "type": "integer"
+    }
+   },
+   "required": [
+    "layer",
+    "to"
+   ]
+  }
+ },
+ {
+  "name": "merge_down",
+  "description": "Fusionne un calque avec celui du dessous.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "layer"
+   ]
+  }
+ },
+ {
+  "name": "set_colors",
+  "description": "Change la couleur principale et/ou secondaire de l'utilisateur.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "primary": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    },
+    "secondary": {
+     "type": "string",
+     "description": "Couleur CSS (ex. '#ff004d'), ou 'transparent' pour effacer"
+    }
+   }
+  }
+ },
+ {
+  "name": "set_palette",
+  "description": "Remplace la palette : colors = liste de couleurs (#rrggbb), ou preset = nom de palette ('Animotion', 'PICO-8', 'Game Boy', 'Sweetie 16', 'Nuit bleue', 'Niveaux de gris', 'Noir & blanc').",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "colors": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "name": {
+     "type": "string"
+    },
+    "preset": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "set_onion",
+  "description": "Pelure d'oignon (affiche en transparence les frames voisines) : enabled, before, after (0 à 5).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "enabled": {
+     "type": "boolean"
+    },
+    "before": {
+     "type": "integer"
+    },
+    "after": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "set_grid",
+  "description": "Grille : show, major (pixel : grande grille tous les N px), step (dessin : pas, 0 = auto), style ('lines'|'dots'), snap (magnétisme en mode dessin).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "show": {
+     "type": "boolean"
+    },
+    "major": {
+     "type": "integer"
+    },
+    "step": {
+     "type": "integer"
+    },
+    "style": {
+     "type": "string",
+     "enum": [
+      "lines",
+      "dots"
+     ]
+    },
+    "snap": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "resize_canvas",
+  "description": "Change la taille du canevas (anchor : 'center' ou 'topleft').",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "anchor": {
+     "type": "string",
+     "enum": [
+      "center",
+      "topleft"
+     ]
+    }
+   },
+   "required": [
+    "width",
+    "height"
+   ]
+  }
+ },
+ {
+  "name": "adjust_image",
+  "description": "Retouche une cel (pixel) ou ses images importées (dessin) : brightness, contrast, saturate (en %, 100 = normal), hue (degrés), blur (px), grayscale, sepia, invert, flipH, flipV, palette (pixel : ramène les couleurs à la palette).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    },
+    "brightness": {
+     "type": "number"
+    },
+    "contrast": {
+     "type": "number"
+    },
+    "saturate": {
+     "type": "number"
+    },
+    "hue": {
+     "type": "number"
+    },
+    "blur": {
+     "type": "number"
+    },
+    "grayscale": {
+     "type": "boolean"
+    },
+    "sepia": {
+     "type": "boolean"
+    },
+    "invert": {
+     "type": "boolean"
+    },
+    "flipH": {
+     "type": "boolean"
+    },
+    "flipV": {
+     "type": "boolean"
+    },
+    "palette": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "tween",
+  "description": "Mode dessin : crée count frames intermédiaires entre la frame from et la frame to (insérées juste après from). La forme n° k de from glisse vers la forme n° k de to (même nombre de points requis). Idéal pour animer un mouvement fluide à partir de deux poses.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "from": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "to": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "count": {
+     "type": "integer"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "from",
+    "to"
+   ]
+  }
+ },
+ {
+  "name": "redo",
+  "description": "Rétablit les dernières actions annulées (steps, défaut 1).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "steps": {
+     "type": "integer"
+    }
+   }
+  }
+ },
+ {
+  "name": "set_view",
+  "description": "Zoom de la vue : 'fit' pour ajuster à l'écran, ou un facteur (ex. 8).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "zoom": {}
+   }
+  }
+ },
+ {
+  "name": "select_area",
+  "description": "Sélectionne un rectangle. Pixel : zone de pixels ; dessin : les formes qui touchent le rectangle. mode : 'replace' (défaut), 'add' ou 'subtract'.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "w": {
+     "type": "number",
+     "description": "Largeur (défaut : jusqu'au bord)"
+    },
+    "h": {
+     "type": "number"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract"
+     ]
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   }
+  }
+ },
+ {
+  "name": "magic_wand",
+  "description": "Pixel : baguette magique au point (x, y). mode 'object' = tout l'objet ou personnage cliqué (repère le décor), 'part' = une partie avec ses ombres (s'arrête aux contours), 'color' = la même couleur. combine : 'replace', 'add', 'subtract'. Ensuite : move_selection, resize_selection, transform (selection: true), selection_action, save_preset.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "mode": {
+     "type": "string",
+     "enum": [
+      "object",
+      "part",
+      "color"
+     ]
+    },
+    "tolerance": {
+     "type": "number",
+     "description": "Sensibilité 0 à 100 (défaut 30)"
+    },
+    "contiguous": {
+     "type": "boolean",
+     "description": "Mode color : zone d'un seul tenant (défaut true) ou la couleur partout"
+    },
+    "all_layers": {
+     "type": "boolean",
+     "description": "Analyser tous les calques visibles (défaut : le calque seul)"
+    },
+    "combine": {
+     "type": "string",
+     "enum": [
+      "replace",
+      "add",
+      "subtract"
+     ]
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "x",
+    "y"
+   ]
+  }
+ },
+ {
+  "name": "move_selection",
+  "description": "Déplace la sélection : de dx, dy, ou vers la position x, y (coin haut-gauche). Pixel : la sélection est prise « en main » (les pixels bougent), elle se pose à la prochaine action de dessin ou avec selection_action commit.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "dx": {
+     "type": "number"
+    },
+    "dy": {
+     "type": "number"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ {
+  "name": "resize_selection",
+  "description": "Redimensionne la sélection (pixel : agrandissement net, pixel par pixel ; dessin : les formes). keep_ratio : garder les proportions si une seule dimension est donnée.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "number"
+    },
+    "height": {
+     "type": "number"
+    },
+    "keep_ratio": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "selection_action",
+  "description": "Action sur la sélection : copy, cut, paste (x, y facultatifs = où coller), duplicate (copie collée, x, y facultatifs), delete, select_all, deselect, commit (poser la sélection en main).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "copy",
+      "cut",
+      "paste",
+      "duplicate",
+      "delete",
+      "select_all",
+      "deselect",
+      "commit"
+     ]
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "action"
+   ]
+  }
+ },
+ {
+  "name": "set_drawing_options",
+  "description": "Réglages de dessin (ils s'appliquent aussi aux dessins de Claude en pixel art) : symétrie en direct, pixel perfect, mode tuile (le dessin se répète et se raccorde sur les bords), forme du crayon pixel, style du pinceau vectoriel, taille, outil actif, baguette.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "symmetry_h": {
+     "type": "boolean",
+     "description": "Symétrie gauche/droite"
+    },
+    "symmetry_v": {
+     "type": "boolean",
+     "description": "Symétrie haut/bas"
+    },
+    "pixel_perfect": {
+     "type": "boolean"
+    },
+    "tile": {
+     "type": "string",
+     "enum": [
+      "none",
+      "x",
+      "y",
+      "xy"
+     ]
+    },
+    "pixel_brush": {
+     "type": "string",
+     "enum": [
+      "square",
+      "round",
+      "diamond",
+      "cross",
+      "slash",
+      "backslash",
+      "hline",
+      "vline",
+      "dither",
+      "spray"
+     ]
+    },
+    "vector_brush": {
+     "type": "string",
+     "enum": [
+      "round",
+      "square",
+      "calli",
+      "dash",
+      "dots",
+      "marker",
+      "neon",
+      "double"
+     ]
+    },
+    "size": {
+     "type": "number"
+    },
+    "tool": {
+     "type": "string",
+     "enum": [
+      "pointer",
+      "hand",
+      "pencil",
+      "brush",
+      "eraser",
+      "bucket",
+      "picker",
+      "line",
+      "rect",
+      "ellipse",
+      "select",
+      "wand"
+     ]
+    },
+    "wand_mode": {
+     "type": "string",
+     "enum": [
+      "object",
+      "part",
+      "color"
+     ]
+    },
+    "wand_tolerance": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ {
+  "name": "duplicate_layer",
+  "description": "Duplique un calque (toutes ses frames) juste au-dessus.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   }
+  }
+ },
+ {
+  "name": "import_image",
+  "description": "Importe une image (png, jpg, gif, webp…) depuis un chemin du PC dans une cel. Sans x/y : centrée. width/height : taille voulue (une seule = proportions gardées).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "x": {
+     "type": "number"
+    },
+    "y": {
+     "type": "number"
+    },
+    "width": {
+     "type": "number"
+    },
+    "height": {
+     "type": "number"
+    },
+    "frame": {
+     "type": "integer",
+     "description": "Index de frame (défaut : frame sélectionnée)"
+    },
+    "layer": {
+     "description": "Calque : index (0 = bas), nom ou id (défaut : calque sélectionné)"
+    }
+   },
+   "required": [
+    "path"
+   ]
+  }
+ },
+ {
+  "name": "list_presets",
+  "description": "Liste les presets de l'utilisateur (bibliothèque de fonds, éléments et scènes réutilisables).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  }
+ },
+ {
+  "name": "save_preset",
+  "description": "Enregistre dans les presets : source 'selection' (ce qui est sélectionné), 'layer' (le calque actuel, frame actuelle) ou 'frame' (toute l'image : tous les calques séparés et toutes les frames, comme un mini-projet). kind : 'fond' (s'ajoute en dessous) ou 'element' (au-dessus).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "source": {
+     "type": "string",
+     "enum": [
+      "selection",
+      "layer",
+      "frame"
+     ]
+    },
+    "name": {
+     "type": "string"
+    },
+    "kind": {
+     "type": "string",
+     "enum": [
+      "fond",
+      "element"
+     ]
+    }
+   },
+   "required": [
+    "name"
+   ]
+  }
+ },
+ {
+  "name": "insert_preset",
+  "description": "Ajoute un preset (nom ou id) dans le projet. where : 'layer' (nouveaux calques : en dessous pour un fond, au-dessus pour un élément) ou 'here' (dans le calque actuel). all_frames (scène d'une seule image) : la poser sur toutes les frames (défaut pour un fond) ou seulement la frame actuelle.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "preset": {
+     "type": "string"
+    },
+    "where": {
+     "type": "string",
+     "enum": [
+      "layer",
+      "here"
+     ]
+    },
+    "all_frames": {
+     "type": "boolean"
+    }
+   },
+   "required": [
+    "preset"
+   ]
+  }
+ },
+ {
+  "name": "delete_preset",
+  "description": "Supprime un preset (nom ou id). Demande d'abord à l'utilisateur s'il est d'accord.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "preset": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "preset"
+   ]
+  }
+ },
+ {
+  "name": "montage_open",
+  "description": "Ouvre le mode Montage (montage vidéo multipiste) : nouveau montage (width, height, fps ; défaut 1920×1080, 30 i/s) ou un fichier .animo de montage (path).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "width": {
+     "type": "integer"
+    },
+    "height": {
+     "type": "integer"
+    },
+    "fps": {
+     "type": "integer"
+    },
+    "path": {
+     "type": "string"
+    },
+    "discard_changes": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_state",
+  "description": "Décrit le montage ouvert : taille, durée, lignes, médias importés, clips (id, ligne, début, durée, texte, filtre, transition, animations…).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  }
+ },
+ {
+  "name": "montage_import",
+  "description": "Importe des fichiers du PC dans le montage (vidéos, images, GIF, sons, projets .animo). add_to_timeline : les placer aussi sur la timeline (line, start facultatifs).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "paths": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "add_to_timeline": {
+     "type": "boolean"
+    },
+    "line": {
+     "type": "integer"
+    },
+    "start": {
+     "type": "number"
+    }
+   },
+   "required": [
+    "paths"
+   ]
+  }
+ },
+ {
+  "name": "montage_add",
+  "description": "Ajoute un clip au montage. kind : 'media' (media = id ou nom d'un média importé), 'text' (text, preset : montage_list text_presets), 'shape' (shape, color), 'sticker' (emoji ou autocollant animé), 'color' (fond de couleur), 'effect' (effect : montage_list effects, s'applique à tout ce qui est en dessous), 'sfx' (bruitage : montage_list sfx). Accepte aussi tous les réglages de montage_update.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "kind": {
+     "type": "string",
+     "enum": [
+      "media",
+      "text",
+      "shape",
+      "sticker",
+      "color",
+      "effect",
+      "sfx"
+     ]
+    },
+    "media": {
+     "type": "string"
+    },
+    "text": {
+     "type": "string"
+    },
+    "preset": {
+     "type": "string"
+    },
+    "shape": {
+     "type": "string"
+    },
+    "sticker": {
+     "description": "Emoji, nom ou index d'autocollant animé"
+    },
+    "effect": {
+     "type": "string"
+    },
+    "sfx": {
+     "type": "string"
+    },
+    "start": {
+     "type": "number",
+     "description": "Début en secondes"
+    },
+    "duration": {
+     "type": "number",
+     "description": "Durée en secondes"
+    },
+    "line": {
+     "type": "integer",
+     "description": "Ligne de la timeline (1 = tout en bas / arrière-plan ; les suivantes passent devant)"
+    },
+    "transform": {
+     "type": "object",
+     "description": "{x, y (0 à 1, 0,5 = centre), scale (1 = taille normale), rotation (degrés), opacity (0 à 1), flipH, flipV}"
+    },
+    "filter": {
+     "type": "object",
+     "description": "{name (montage_list filters), amount 0 à 100}"
+    },
+    "transition": {
+     "type": "object",
+     "description": "Transition d'entrée depuis le clip précédent de la même ligne : {type (montage_list transitions), duration}"
+    },
+    "animIn": {
+     "type": "object",
+     "description": "Animation d'entrée {type (montage_list animations), duration}"
+    },
+    "animOut": {
+     "type": "object",
+     "description": "Animation de sortie {type, duration}"
+    },
+    "animLoop": {
+     "type": "object",
+     "description": "Animation en boucle {type (montage_list loops), speed}"
+    },
+    "motion": {
+     "type": "object",
+     "description": "Mouvement de caméra du début à la fin : {enabled, ease, to: {x, y, scale, rotation, opacity}}"
+    },
+    "adjust": {
+     "type": "object",
+     "description": "{brightness, contrast, saturate (100 = normal), hue, blur, grayscale, sepia, invert}"
+    },
+    "grade": {
+     "type": "object",
+     "description": "Étalonnage (de -100 à 100) : {exposure, highlights, shadows, whites, blacks, temperature, tint, vibrance, sharpen, clarity, grain, vignette, aberration}"
+    },
+    "chroma": {
+     "type": "object",
+     "description": "Fond vert : {enabled, color, tolerance, softness}"
+    },
+    "crop": {
+     "type": "object",
+     "description": "Recadrage en % : {l, r, t, b}"
+    },
+    "speed": {
+     "type": "number",
+     "description": "Vitesse (1 = normale, 0,5 = ralenti, 2 = accéléré)"
+    },
+    "volume": {
+     "type": "number",
+     "description": "0 à 2 (1 = normal)"
+    },
+    "muted": {
+     "type": "boolean"
+    },
+    "fadeIn": {
+     "type": "number",
+     "description": "Fondu du son en entrée (s)"
+    },
+    "fadeOut": {
+     "type": "number"
+    },
+    "fit": {
+     "type": "string",
+     "enum": [
+      "contain",
+      "cover",
+      "stretch"
+     ]
+    },
+    "blend": {
+     "type": "string",
+     "description": "Mode de fusion canvas (source-over, multiply, screen, overlay, lighter…)"
+    },
+    "color": {
+     "type": "string",
+     "description": "Couleur (forme, fond de couleur)"
+    },
+    "name": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "kind"
+   ]
+  }
+ },
+ {
+  "name": "montage_update",
+  "description": "Modifie un ou plusieurs clips (clip = id, ou clips = liste d'ids) : position dans le temps, ligne, transformation, texte, filtre, transition, animations, mouvement, vitesse, son, étalonnage… Les objets sont fusionnés (seuls les champs donnés changent).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "clip": {
+     "type": "string"
+    },
+    "clips": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "start": {
+     "type": "number",
+     "description": "Début en secondes"
+    },
+    "duration": {
+     "type": "number",
+     "description": "Durée en secondes"
+    },
+    "line": {
+     "type": "integer",
+     "description": "Ligne de la timeline (1 = tout en bas / arrière-plan ; les suivantes passent devant)"
+    },
+    "transform": {
+     "type": "object",
+     "description": "{x, y (0 à 1, 0,5 = centre), scale (1 = taille normale), rotation (degrés), opacity (0 à 1), flipH, flipV}"
+    },
+    "text": {
+     "type": "object",
+     "description": "Texte : {content, font, size, color, bold, italic, align, spacing, outline, outlineColor, outlineWidth, shadow, glow, bg, bgColor, bgOpacity, typewriter}"
+    },
+    "filter": {
+     "type": "object",
+     "description": "{name (montage_list filters), amount 0 à 100}"
+    },
+    "transition": {
+     "type": "object",
+     "description": "Transition d'entrée depuis le clip précédent de la même ligne : {type (montage_list transitions), duration}"
+    },
+    "animIn": {
+     "type": "object",
+     "description": "Animation d'entrée {type (montage_list animations), duration}"
+    },
+    "animOut": {
+     "type": "object",
+     "description": "Animation de sortie {type, duration}"
+    },
+    "animLoop": {
+     "type": "object",
+     "description": "Animation en boucle {type (montage_list loops), speed}"
+    },
+    "motion": {
+     "type": "object",
+     "description": "Mouvement de caméra du début à la fin : {enabled, ease, to: {x, y, scale, rotation, opacity}}"
+    },
+    "effect": {
+     "type": "object",
+     "description": "Clip effet : {type (montage_list effects), intensity 0 à 1}"
+    },
+    "adjust": {
+     "type": "object",
+     "description": "{brightness, contrast, saturate (100 = normal), hue, blur, grayscale, sepia, invert}"
+    },
+    "grade": {
+     "type": "object",
+     "description": "Étalonnage (de -100 à 100) : {exposure, highlights, shadows, whites, blacks, temperature, tint, vibrance, sharpen, clarity, grain, vignette, aberration}"
+    },
+    "chroma": {
+     "type": "object",
+     "description": "Fond vert : {enabled, color, tolerance, softness}"
+    },
+    "crop": {
+     "type": "object",
+     "description": "Recadrage en % : {l, r, t, b}"
+    },
+    "speed": {
+     "type": "number",
+     "description": "Vitesse (1 = normale, 0,5 = ralenti, 2 = accéléré)"
+    },
+    "volume": {
+     "type": "number",
+     "description": "0 à 2 (1 = normal)"
+    },
+    "muted": {
+     "type": "boolean"
+    },
+    "fadeIn": {
+     "type": "number",
+     "description": "Fondu du son en entrée (s)"
+    },
+    "fadeOut": {
+     "type": "number"
+    },
+    "fit": {
+     "type": "string",
+     "enum": [
+      "contain",
+      "cover",
+      "stretch"
+     ]
+    },
+    "blend": {
+     "type": "string",
+     "description": "Mode de fusion canvas (source-over, multiply, screen, overlay, lighter…)"
+    },
+    "color": {
+     "type": "string",
+     "description": "Couleur (forme, fond de couleur)"
+    },
+    "name": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_edit",
+  "description": "Actions d'édition : split (couper au temps time), delete (ripple : resserrer), duplicate, extract_audio (son d'une vidéo sur sa propre ligne), freeze_frame (figer l'image d'une vidéo, duration s), transitions_all (type + duration sur toutes les coupes), marker (au temps time), add_line, audio (key : normalize, denoise, beats, vocals, karaoke ou une voix : montage_list voices).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "action": {
+     "type": "string",
+     "enum": [
+      "split",
+      "delete",
+      "duplicate",
+      "extract_audio",
+      "freeze_frame",
+      "transitions_all",
+      "marker",
+      "add_line",
+      "audio"
+     ]
+    },
+    "clip": {
+     "type": "string"
+    },
+    "clips": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "time": {
+     "type": "number"
+    },
+    "ripple": {
+     "type": "boolean"
+    },
+    "type": {
+     "type": "string"
+    },
+    "duration": {
+     "type": "number"
+    },
+    "key": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "action"
+   ]
+  }
+ },
+ {
+  "name": "montage_list",
+  "description": "Liste ce qui est disponible : effects, transitions, filters, animations, loops, text_presets, stickers, sfx, voices, shapes. Sans what : le nombre de chaque.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "what": {
+     "type": "string",
+     "enum": [
+      "effects",
+      "transitions",
+      "filters",
+      "animations",
+      "loops",
+      "text_presets",
+      "stickers",
+      "sfx",
+      "voices",
+      "shapes"
+     ]
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_frame_image",
+  "description": "Renvoie une image PNG du montage à l'instant time (secondes), pour vérifier le résultat.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "time": {
+     "type": "number"
+    },
+    "scale": {
+     "type": "number",
+     "description": "0,1 à 1 (défaut : ~960 px de large)"
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_play",
+  "description": "Lecture du montage : playing true/false, time = placer la tête de lecture (secondes).",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "playing": {
+     "type": "boolean"
+    },
+    "time": {
+     "type": "number"
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_undo",
+  "description": "Annule (ou rétablit avec redo: true) les dernières modifications du montage.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "steps": {
+     "type": "integer"
+    },
+    "redo": {
+     "type": "boolean"
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_save",
+  "description": "Enregistre le montage (.animo). Sans path : là où il était, sinon dans Documents\\Animotion.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "path": {
+     "type": "string"
+    },
+    "name": {
+     "type": "string"
+    }
+   }
+  }
+ },
+ {
+  "name": "montage_export",
+  "description": "Exporte le montage : mp4 ou webm (rapide, par la carte graphique), gif, ou png (image de la tête de lecture ou de time). Sans path : Documents\\Animotion. from/to : passage en secondes.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "format": {
+     "type": "string",
+     "enum": [
+      "mp4",
+      "webm",
+      "gif",
+      "png"
+     ]
+    },
+    "path": {
+     "type": "string"
+    },
+    "from": {
+     "type": "number"
+    },
+    "to": {
+     "type": "number"
+    },
+    "fps": {
+     "type": "integer"
+    },
+    "quality": {
+     "type": "string",
+     "enum": [
+      "basse",
+      "normale",
+      "haute",
+      "max"
+     ]
+    },
+    "scale": {
+     "type": "number"
+    },
+    "sound": {
+     "type": "boolean"
+    },
+    "gif_width": {
+     "type": "integer"
+    },
+    "gif_fps": {
+     "type": "integer"
+    },
+    "time": {
+     "type": "number"
+    }
+   }
+  }
+ }
 ]

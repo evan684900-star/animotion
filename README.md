@@ -41,7 +41,14 @@ Avec **Claude Desktop**, Claude peut piloter Animotion en direct : créer un pro
 2. Quitte complètement Claude Desktop, puis relance-le.
 3. Demande par exemple : *« crée un slime de 16×16 qui saute en 6 frames et exporte un GIF »*.
 
-Pendant qu'il travaille, une **souris fantôme « Claude »** clique sur les vrais boutons et dessine sous tes yeux (réglable dans Aide › Claude : actions visibles ou non, vitesse rapide, normale ou lente). Claude dispose de 39 actions : dessin (pixels, formes, lignes, rectangles, ellipses, pot de peinture, gomme), animation (frames, interpolation entre deux poses, déplacement, miroir, rotation, copie de cels), calques, couleurs et palettes, grille, pelure d'oignon, taille du canevas, retouche d'image, export…
+Pendant qu'il travaille, une **souris fantôme « Claude »** clique sur les vrais boutons et dessine sous tes yeux (réglable dans Aide › Claude : actions visibles ou non, vitesse rapide, normale ou lente). Claude dispose de 63 actions :
+
+- **Dessin** : pixels, formes, lignes, rectangles, ellipses, pot de peinture, gomme, import d'image ; réglages (symétrie en direct, mode tuile, pixel perfect, formes de crayon et styles de pinceau)
+- **Sélections** : rectangle, baguette magique (objet, partie, couleur), déplacer, redimensionner, retourner, copier, coller, dupliquer
+- **Animation** : frames, interpolation entre deux poses, déplacement, miroir, rotation, copie de cels, calques
+- **Presets** : lister, enregistrer (sélection, calque ou scène complète), ajouter, supprimer
+- **Montage vidéo** : ouvrir, importer des médias, ajouter des clips (texte, formes, autocollants, effets, bruitages), tout régler (position, filtres, transitions, animations, étalonnage, vitesse, son), couper, dupliquer, outils audio, aperçu d'une image, export MP4/WebM/GIF
+- Couleurs et palettes, grille, pelure d'oignon, taille du canevas, retouche d'image, export…
 
 Comment ça marche : Claude Desktop lance `Animotion.exe --mcp`, un pont sans fenêtre qui parle le protocole MCP. Ce pont transmet chaque action à la fenêtre Animotion ouverte (et l'ouvre si besoin) par une connexion locale (127.0.0.1) protégée par un jeton secret. Tout ce que fait Claude s'annule avec Ctrl+Z, et il ne peut pas écraser un projet non enregistré sans ton accord. Les exports vont dans `Documents\Animotion`.
 
