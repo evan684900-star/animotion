@@ -20,6 +20,10 @@ const INSTRUCTIONS: &str = "Animotion est un logiciel d'animation image par imag
 Appelle get_state d'abord. Les frames et calques sont numérotés à partir de 0 (calque 0 = tout en bas). \
 Pour créer une animation entière, open_animo est le plus rapide ; pour dessiner pas à pas, utilise draw_pixels, draw_shapes, draw_line, draw_rect, draw_ellipse, fill, erase_area. \
 Pour animer : add_frames (duplicate: true) puis move_content / transform / retouches, copy_cel pour réutiliser un dessin, et tween (mode dessin) pour générer les frames intermédiaires entre deux poses. \
+Pour retravailler une partie du dessin : magic_wand (mode object = tout le personnage) ou select_area, puis move_selection, resize_selection, transform (selection: true), selection_action. \
+set_drawing_options règle la symétrie, le mode tuile (textures qui se répètent), le pixel perfect et les pinceaux ; tes dessins pixel respectent ces réglages. \
+Les presets (list_presets, save_preset, insert_preset) sont la bibliothèque de fonds, d'éléments et de scènes de l'utilisateur. \
+Montage vidéo : montage_open, montage_import, montage_add (texte, formes, autocollants, effets, bruitages), montage_update (position, filtres, transitions, animations, étalonnage…), montage_edit, montage_list pour les noms disponibles, montage_frame_image pour vérifier, montage_export. \
 L'utilisateur voit tes actions en direct (souris fantôme) : travaille par étapes lisibles. \
 Vérifie ton travail avec get_frame_image. Ne jette jamais le travail non enregistré de l'utilisateur sans son accord (discard_changes). \
 Tout ce que tu fais est annulable par l'utilisateur avec Ctrl+Z.";
