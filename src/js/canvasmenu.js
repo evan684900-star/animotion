@@ -10,7 +10,7 @@ const hasSel = () => (app.mode === 'pixel' ? !!(app.floating || app.sel) : app.v
 
 /** Sous-menu « Ajouter un preset » : les fonds et les éléments enregistrés, avec leur miniature */
 export function presetSubmenu() {
-  return P.getPresets().map((p) => ({ label: p.name + (p.kind === 'fond' ? ' (fond)' : ''), img: p.thumb, act: () => P.insertPreset(p, 'layer') }));
+  return P.getPresets().map((p) => ({ label: p.name + (p.scene ? ` (${P.presetInfo(p)})` : p.kind === 'fond' ? ' (fond)' : ''), img: p.thumb, act: () => P.insertPreset(p, 'layer') }));
 }
 
 export function openCanvasMenu(e) {
@@ -24,7 +24,7 @@ export function openCanvasMenu(e) {
     '-',
     { label: 'Enregistrer dans les presets…', icon: 'star', disabled: !sel, act: () => P.savePreset('selection') },
     { label: 'Enregistrer le calque dans les presets…', icon: 'layers', act: () => P.savePreset('layer') },
-    { label: 'Enregistrer toute l’image (fond)…', icon: 'image', act: () => P.savePreset('frame') },
+    { label: 'Enregistrer toute l’image (tous les calques)…', icon: 'image', act: () => P.savePreset('frame') },
     { label: 'Ajouter un preset', icon: 'plus', items: presetSubmenu(), empty: 'Aucun preset pour l’instant' },
     '-',
     { label: 'Miroir horizontal', icon: 'flipH', kbd: 'Maj+H', act: () => Tl.transform('flipH') },
