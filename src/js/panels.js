@@ -127,7 +127,7 @@ function renderPanel() {
       ? 'Glisse pour sélectionner une zone, déplace-la, et tire les poignées blanches pour la redimensionner (Maj : garder les proportions)'
       : 'Clique un trait (Maj : plusieurs) ou encadre-les, déplace-les, et tire les poignées blanches pour les redimensionner (Maj : proportions)',
     hand: 'Attrape la toile pour déplacer la vue (aussi : Espace + glisser, ou clic molette)',
-    wand: 'Clique une zone pour la sélectionner · Maj+clic : ajouter · Alt+clic : retirer. Ensuite : Pointeur (V) pour la déplacer ou la redimensionner',
+    wand: 'Clique une zone pour la sélectionner, puis glisse-la pour la déplacer · Maj+clic : ajouter · Alt+clic : retirer · Pointeur (V) pour la redimensionner',
     select: app.mode === 'pixel'
       ? 'Glisse pour sélectionner, puis glisse la sélection pour la déplacer. Flèches : décaler d’1 px'
       : 'Clique un trait pour le sélectionner (Maj : plusieurs), déplace-le, ou tire ses points blancs pour le remodeler',

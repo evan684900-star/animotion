@@ -291,7 +291,29 @@ function pixelDown(p, e) {
     return h ? pixelResize(h) : pixelSelectDown(x, y, e);
   }
   if (tool === 'select') return pixelSelectDown(x, y, e);
-  if (tool === 'wand') return wandClick(x, y, e);
+  if (tool === 'wand') {
+    // glisser dans la sélection la déplace ; un simple clic fait une nouvelle sélection
+    const mod = e.shiftKey || e.altKey || e.ctrlKey;
+    const inside = app.floating ? inRect(x, y, floatRect(app.floating)) : app.sel && inSel(x, y, app.sel);
+    if (!mod && inside && editable()) {
+      let drag = null;
+      return {
+        move(q) {
+          if (!drag) {
+            if (Math.floor(q.x) === x && Math.floor(q.y) === y) return;
+            if (!app.floating) lift();
+            drag = dragFloating(x, y);
+          }
+          drag.move(q);
+        },
+        up() {
+          if (!drag) wandClick(x, y, e);
+          refreshUI();
+        },
+      };
+    }
+    return wandClick(x, y, e);
+  }
   if (!editable()) return null;
   const ctx = celCtx();
   const before = ctx.getImageData(0, 0, W(), H());
@@ -1698,6 +1720,11 @@ function drawHandles(ctx, X, Y, accent) {
 /** Curseur de la souris selon l'outil et ce qu'il y a sous la souris */
 export function cursorAt(p) {
   if (app.tool === 'hand') return 'grab';
+  if (app.mode === 'pixel' && (app.tool === 'wand' || app.tool === 'select')) {
+    // au-dessus de la sélection : on peut la déplacer
+    const inside = app.floating ? inRect(p.x, p.y, floatRect(app.floating)) : app.sel && inSel(p.x, p.y, app.sel);
+    return inside ? 'move' : 'crosshair';
+  }
   if (app.tool !== 'pointer') return 'crosshair';
   const h = handleAt(p);
   if (h) return CURSORS[h.id];
