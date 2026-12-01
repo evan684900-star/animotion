@@ -11,9 +11,37 @@ import { compositeFrame, drawShape, bbox, getImage } from './render.js';
 import { toast, form, confirmDialog } from './dialogs.js';
 import { makeCanvas, ctx2d, loadImage } from './util.js';
 
+// Rangement : une petite base IndexedDB (bien plus de place que le stockage local, utile pour les
+// scènes à plusieurs calques et plusieurs frames). On garde une copie en mémoire pour l'affichage.
 const KEY = 'presets';
-export const getPresets = () => store(KEY) || [];
+let cache = store(KEY) || [];
+let db = null;
+const openDb = () => new Promise((ok, ko) => {
+  const r = indexedDB.open('animotion', 1);
+  r.onupgradeneeded = () => r.result.createObjectStore('kv');
+  r.onsuccess = () => ok(r.result);
+  r.onerror = () => ko(r.error);
+});
+export const presetsReady = (async () => {
+  try {
+    db = await openDb();
+    const saved = await new Promise((ok) => { const q = db.transaction('kv').objectStore('kv').get(KEY); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); });
+    if (Array.isArray(saved)) cache = saved;
+    else if (cache.length) await writeDb(cache); // anciens presets (stockage local) → base
+    try { localStorage.removeItem('animotion.' + KEY); } catch {}
+    refreshUI();
+  } catch { db = null; }
+})();
+function writeDb(list) {
+  return new Promise((ok, ko) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(list, KEY); t.oncomplete = () => ok(true); t.onerror = () => ko(t.error); });
+}
+export const getPresets = () => cache;
 function savePresets(list) {
+  cache = list;
+  if (db) {
+    writeDb(list).catch(() => toast('Impossible d’enregistrer les presets (plus de place sur le disque ?)', 'error', 6000));
+    return true;
+  }
   try {
     localStorage.setItem('animotion.' + KEY, JSON.stringify(list));
     return true;
@@ -70,8 +98,40 @@ export function canCapture(src) {
   if (src === 'selection') return app.mode === 'pixel' ? !!(app.floating || app.sel) : selectedShapes().length > 0;
   return true;
 }
+/** Toute l'image : un mini-projet avec tous ses calques (séparés) et toutes ses frames */
+function captureScene() {
+  const d = app.doc, F = d.frames.length;
+  if (d.mode === 'pixel') {
+    // rectangle commun à tous les calques et toutes les frames (les calques restent alignés)
+    let box = null;
+    for (const l of d.layers) for (const f of d.frames) {
+      if (!d.hasContent(l.id, f.id)) continue;
+      const b = contentBox(d.getCel(l.id, f.id));
+      if (!b) continue;
+      box = box ? { x0: Math.min(box.x0, b.x), y0: Math.min(box.y0, b.y), x1: Math.max(box.x1, b.x + b.w), y1: Math.max(box.y1, b.y + b.h) } : { x0: b.x, y0: b.y, x1: b.x + b.w, y1: b.y + b.h };
+    }
+    if (!box) return null;
+    const b = { x: box.x0, y: box.y0, w: box.x1 - box.x0, h: box.y1 - box.y0 };
+    const layers = d.layers.map((l) => ({
+      name: l.name, opacity: l.opacity, visible: l.visible,
+      cels: d.frames.map((f) => (d.hasContent(l.id, f.id) ? crop(d.getCel(l.id, f.id), b).toDataURL() : null)),
+    })).filter((l) => l.cels.some(Boolean));
+    const thumb = thumbOf(crop(compositeFrame(d, app.frameIndex, 1), b));
+    return { mode: 'pixel', scene: { layers, frames: F, durations: d.frames.map((f) => f.duration) }, ...b, docW: d.width, docH: d.height, thumb };
+  }
+  const all = [];
+  const layers = d.layers.map((l) => ({
+    name: l.name, opacity: l.opacity, visible: l.visible,
+    cels: d.frames.map((f) => { const sh = d.cels.get(d.key(l.id, f.id))?.shapes || []; all.push(...sh); return sh.length ? structuredClone(sh) : null; }),
+  })).filter((l) => l.cels.some(Boolean));
+  if (!all.length) return null;
+  const b = shapesBox(all);
+  const cur = d.layers.filter((l) => l.visible).flatMap((l) => d.cels.get(d.key(l.id, curFrame().id))?.shapes || []);
+  return { mode: 'vector', scene: { layers, frames: F, durations: d.frames.map((f) => f.duration) }, ...b, docW: d.width, docH: d.height, thumb: thumbOf(rasterize(cur.length ? cur : all, b, Math.min(2, 96 / Math.max(b.w, b.h)))) };
+}
 function capture(src) {
   const d = app.doc;
+  if (src === 'frame') return captureScene();
   if (d.mode === 'pixel') {
     let c, b;
     if (src === 'selection') {
@@ -100,7 +160,7 @@ function capture(src) {
   return { mode: 'vector', shapes, ...b, docW: d.width, docH: d.height, thumb: thumbOf(rasterize(shapes, b, Math.min(2, 96 / Math.max(b.w, b.h)))) };
 }
 
-const SRC_LABEL = { selection: 'la sélection', layer: 'le calque', frame: 'toute l’image' };
+const SRC_LABEL = { selection: 'la sélection', layer: 'le calque', frame: 'toute l’image (tous les calques et toutes les frames)' };
 /** Enregistre la sélection, le calque ou toute l'image dans les presets (demande un nom et un type) */
 export async function savePreset(src = 'selection') {
   const data = capture(src);
@@ -124,10 +184,11 @@ export async function savePreset(src = 'selection') {
  * Remet un preset dans le dessin.
  * how : 'layer' (nouveau calque : tout en bas pour un fond, au-dessus pour un élément) | 'here' (calque actuel)
  */
-export async function insertPreset(p, how = 'layer') {
+export async function insertPreset(p, how = 'layer', allFrames = null) {
   const d = app.doc;
   if (!d) return;
   commitFloating();
+  if (p.scene) return insertScene(p, how, allFrames);
   if (how === 'here' && curLayer().locked) return toast('Ce calque est verrouillé', 'warn');
   const asFond = p.kind === 'fond';
   // même position que dans le dessin d'origine si la taille est la même, sinon centré (fond : en haut à gauche)
@@ -187,6 +248,79 @@ export async function insertPreset(p, how = 'layer') {
   toast(asFond ? `Fond « ${p.name} » ajouté sur son calque` : `« ${p.name} » ajouté : déplace-le avec le Pointeur`, 'ok');
 }
 
+/** Description courte d'un preset (pour les menus et les cartes) */
+export function presetInfo(p) {
+  if (!p.scene) return '';
+  const L = p.scene.layers.length, F = p.scene.frames;
+  return `${L} calque${L > 1 ? 's' : ''}${F > 1 ? ` · ${F} frames` : ''}`;
+}
+
+/**
+ * Une scène (mini-projet) : chaque calque est recréé dans le projet.
+ * Une seule frame : sur toutes les frames (fond) ou la frame actuelle (élément), sauf choix contraire ;
+ * plusieurs frames : à partir de la frame actuelle, en ajoutant des frames si besoin.
+ * how 'here' : tout est fusionné dans le calque actuel.
+ */
+async function insertScene(p, how, allFrames) {
+  const d = app.doc, sc = p.scene, F = sc.frames, asFond = p.kind === 'fond';
+  if (how === 'here' && curLayer().locked) return toast('Ce calque est verrouillé', 'warn');
+  const same = p.docW === d.width && p.docH === d.height;
+  const px0 = same ? p.x : asFond ? 0 : Math.round((d.width - p.w) / 2), py0 = same ? p.y : asFond ? 0 : Math.round((d.height - p.h) / 2);
+  // images prêtes à poser : cels[calque][frame] = image (pixel) ou traits (vectoriel)
+  const cels = await Promise.all(sc.layers.map((l) => Promise.all(l.cels.map(async (c) => {
+    if (!c) return null;
+    if (p.mode === 'pixel') return d.mode === 'pixel' ? loadImage(c) : c;
+    if (d.mode === 'vector') return c;
+    await Promise.all(c.filter((s) => s.img).map((s) => new Promise((ok) => { const im = getImage(s.img); im.complete ? ok() : (im.onload = im.onerror = ok); })));
+    return rasterize(c, p);
+  }))));
+  const cur = app.frameIndex;
+  const spread = F === 1 && (allFrames ?? asFond);
+  const made = [];
+  structural(() => {
+    // frames visées
+    let targets;
+    if (F === 1) targets = spread ? d.frames.map((_, i) => i) : [cur];
+    else {
+      while (d.frames.length < cur + F) d.frames.push(d.makeFrame(sc.durations?.[d.frames.length - cur] ?? null));
+      targets = Array.from({ length: F }, (_, k) => cur + k);
+    }
+    // calques : du bas vers le haut, en bas du projet pour un fond, au-dessus du calque actuel sinon
+    const base = app.layerIndex;
+    const layers = how === 'here' ? sc.layers.map(() => curLayer()) : sc.layers.map((l, i) => {
+      const nl = { ...d.makeLayer(`${p.name} · ${l.name}`), opacity: l.opacity ?? 1, visible: l.visible !== false };
+      d.layers.splice(asFond ? i : base + 1 + i, 0, nl);
+      made.push(nl);
+      return nl;
+    });
+    if (how !== 'here') app.layerIndex = asFond ? base + sc.layers.length : base + sc.layers.length;
+    sc.layers.forEach((l, li) => {
+      const L = layers[li];
+      targets.forEach((fi, k) => {
+        const src = cels[li][F === 1 ? 0 : k];
+        if (!src) return;
+        const fr = d.frames[fi];
+        if (d.mode === 'pixel') {
+          const c = ctx2d(d.getCel(L.id, fr.id));
+          c.imageSmoothingEnabled = false;
+          c.drawImage(src, px0, py0);
+          d.updateFlag(L.id, fr.id);
+        } else {
+          const cel = d.getCel(L.id, fr.id);
+          if (p.mode === 'vector') {
+            const dx = px0 - p.x, dy = py0 - p.y;
+            cel.shapes.push(...structuredClone(src).map((s) => ({ ...s, id: newId(), pts: s.pts.map(([x, y]) => [x + dx, y + dy]) })));
+          } else cel.shapes.push({ id: newId(), img: src, iw: p.w, ih: p.h, pts: [[px0, py0], [px0 + p.w, py0], [px0 + p.w, py0 + p.h], [px0, py0 + p.h]] });
+        }
+      });
+    });
+  });
+  requestRender();
+  refreshUI();
+  const where = F > 1 ? `sur ${F} frames à partir de la frame ${cur + 1}` : spread ? 'sur toutes les frames' : 'sur cette frame';
+  toast(`« ${p.name} » ajouté : ${how === 'here' ? 'dans le calque actuel' : `${made.length} calque${made.length > 1 ? 's' : ''}`}, ${where}`, 'ok', 5000);
+}
+
 // ------------------------------------------------------------------ gestion
 export async function renamePreset(id) {
   const list = getPresets(), p = list.find((x) => x.id === id);
@@ -218,6 +352,23 @@ export function movePreset(id, dir) {
 /** Menu clic droit d'un preset */
 export function presetMenuItems(p) {
   const fond = p.kind === 'fond';
+  if (p.scene) {
+    const F = p.scene.frames;
+    return [
+      ...(F === 1 ? [
+        { label: 'Ajouter sur toutes les frames', icon: 'layers', act: () => insertPreset(p, 'layer', true) },
+        { label: 'Ajouter sur la frame actuelle', icon: 'layerAdd', act: () => insertPreset(p, 'layer', false) },
+      ] : [{ label: `Ajouter (${F} frames, à partir d’ici)`, icon: 'film', act: () => insertPreset(p, 'layer') }]),
+      { label: 'Fusionner dans le calque actuel', icon: 'paste', act: () => insertPreset(p, 'here') },
+      '-',
+      { label: 'Renommer…', icon: 'rename', act: () => renamePreset(p.id) },
+      { label: fond ? 'Placer au-dessus (élément)' : 'Placer en dessous (fond)', icon: fond ? 'smile' : 'image', act: () => toggleKind(p.id) },
+      { label: 'Déplacer vers la gauche', icon: 'left', act: () => movePreset(p.id, -1) },
+      { label: 'Déplacer vers la droite', icon: 'right', act: () => movePreset(p.id, 1) },
+      '-',
+      { label: 'Supprimer', icon: 'trash', danger: true, act: () => deletePreset(p.id) },
+    ];
+  }
   return [
     { label: fond ? 'Ajouter le fond (nouveau calque en bas)' : 'Ajouter sur un nouveau calque', icon: 'layerAdd', act: () => insertPreset(p, 'layer') },
     { label: 'Coller dans le calque actuel', icon: 'paste', act: () => insertPreset(p, 'here') },

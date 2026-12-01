@@ -298,7 +298,7 @@ function groups(tab) {
           B('star', 'Sélection', () => P.savePreset('selection'), { tip: 'Enregistrer la sélection dans les presets (un personnage, un objet…)' }),
           N(() => {
             const mk = (ic, label, src, tip) => { const b = el('button', 'rbtn-mini', icon(ic, 14) + ' ' + label); b.title = tip; b.onclick = () => P.savePreset(src); return b; };
-            return stack(mk('layers', 'Ce calque', 'layer', 'Enregistrer tout le calque actuel'), mk('image', 'Toute l’image', 'frame', 'Enregistrer l’image entière (tous les calques visibles), parfait pour un fond'));
+            return stack(mk('layers', 'Ce calque', 'layer', 'Enregistrer tout le calque actuel'), mk('image', 'Toute l’image', 'frame', 'Enregistrer tout le dessin comme un mini-projet : tous les calques et toutes les frames, à glisser dans un autre projet'));
           }),
           N(() => {
             const box = el('div', 'preset-list');
@@ -306,8 +306,8 @@ function groups(tab) {
             if (!list.length) box.appendChild(el('span', 'muted preset-empty', 'Enregistre un fond ou un personnage (clic droit sur le dessin › Enregistrer dans les presets) : il apparaîtra ici, prêt à être remis d’un clic.'));
             for (const p of list) {
               const b = el('button', 'preset-card ' + p.kind);
-              b.innerHTML = `<span class="pth"><img src="${p.thumb}" alt=""></span><span class="pname">${escapeHtml(p.name)}</span><span class="pkind">${P.KIND_LABEL[p.kind]}</span>`;
-              b.title = `${p.name} — clic : ${p.kind === 'fond' ? 'ajouter le fond sur un calque en bas' : 'ajouter sur un nouveau calque'} · clic droit : plus d’options`;
+              b.innerHTML = `<span class="pth"><img src="${p.thumb}" alt=""></span><span class="pname">${escapeHtml(p.name)}</span><span class="pkind">${p.scene ? 'Scène' : P.KIND_LABEL[p.kind]}</span>`;
+              b.title = `${p.name}${p.scene ? ' (' + P.presetInfo(p) + ')' : ''} — clic : ${p.scene ? 'ajouter ses calques au projet' : p.kind === 'fond' ? 'ajouter le fond sur un calque en bas' : 'ajouter sur un nouveau calque'} · clic droit : plus d’options`;
               b.onclick = () => P.insertPreset(p, 'layer');
               b.oncontextmenu = (e) => { e.preventDefault(); showMenu(e.clientX, e.clientY, P.presetMenuItems(p), p.name); };
               box.appendChild(b);
