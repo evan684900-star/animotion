@@ -23,6 +23,7 @@ Pour animer : add_frames (duplicate: true) puis move_content / transform / retou
 Pour retravailler une partie du dessin : magic_wand (mode object = tout le personnage) ou select_area, puis move_selection, resize_selection, transform (selection: true), selection_action. \
 set_drawing_options règle la symétrie, le mode tuile (textures qui se répètent), le pixel perfect et les pinceaux ; tes dessins pixel respectent ces réglages. \
 Les presets (list_presets, save_preset, insert_preset) sont la bibliothèque de fonds, d'éléments et de scènes de l'utilisateur. \
+Pour des animations procédurales en pixel art (feu, pluie, particules, plasma, texte qui défile…), animate_code est très efficace. \
 Montage vidéo : montage_open, montage_import, montage_add (texte, formes, autocollants, effets, bruitages), montage_update (position, filtres, transitions, animations, étalonnage…), montage_edit, montage_list pour les noms disponibles, montage_frame_image pour vérifier, montage_export. \
 L'utilisateur voit tes actions en direct (souris fantôme) : travaille par étapes lisibles. \
 Vérifie ton travail avec get_frame_image. Ne jette jamais le travail non enregistré de l'utilisateur sans son accord (discard_changes). \

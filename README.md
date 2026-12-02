@@ -33,6 +33,21 @@ Sur un autre PC, la clé peut changer de lettre (`E:` → `F:`) : les montages r
 - Change la taille de toute l'interface avec Affichage › Plus petit / Plus grand (Ctrl+Maj+ / Ctrl+Maj−).
 - Replie le ruban avec Ctrl+F1, et masque le panneau ou la timeline depuis l'onglet Affichage.
 
+## Animer avec du code (pixel art) 🧑‍💻
+
+Animation › **Animer en code** : écris quelques lignes, l'aperçu s'anime en direct pendant que tu tapes, puis « Créer l'animation » la pose sur de nouveaux calques, à la place du calque actuel ou dans un nouveau projet (Ctrl+Z pour annuler).
+
+```js
+frames(16)                       // nombre de frames
+fps(16)
+fond('#1d2b53')
+const h = abs(sin(t * PI))       // t va de 0 à 1 : boucle parfaite
+disque(W / 2, H - 10 - h * 20, 5, 'rouge')
+texte('BOING', 2, 2, hsl(f * 20))
+```
+
+Le code est lancé une fois par frame avec `f` (numéro de frame), `t` (0 → 1), `n`, `W`, `H`, `mem` (mémoire entre les frames) et `palette`. Il y a des formes (`px`, `rect`, `cadre`, `ligne`, `disque`, `cercle`, `ellipse`, `remplir`), une police pixel (`texte`), des sprites en texte (`sprite`), plusieurs calques (`calque('nom')`), le tramage, du bruit et un hasard reproductible. Les noms anglais marchent aussi, et dix exemples sont inclus (feu de camp, pluie, slime, explosion, plasma…). Le code tourne isolé de l'appli et s'arrête tout seul s'il boucle à l'infini.
+
 ## Claude pilote Animotion (MCP)
 
 Avec **Claude Desktop**, Claude peut piloter Animotion en direct : créer un projet, dessiner, ajouter des frames, regarder le résultat et exporter.
@@ -41,11 +56,12 @@ Avec **Claude Desktop**, Claude peut piloter Animotion en direct : créer un pro
 2. Quitte complètement Claude Desktop, puis relance-le.
 3. Demande par exemple : *« crée un slime de 16×16 qui saute en 6 frames et exporte un GIF »*.
 
-Pendant qu'il travaille, une **souris fantôme « Claude »** clique sur les vrais boutons et dessine sous tes yeux (réglable dans Aide › Claude : actions visibles ou non, vitesse rapide, normale ou lente). Claude dispose de 63 actions :
+Pendant qu'il travaille, une **souris fantôme « Claude »** clique sur les vrais boutons et dessine sous tes yeux (réglable dans Aide › Claude : actions visibles ou non, vitesse rapide, normale ou lente). Claude dispose de 64 actions :
 
 - **Dessin** : pixels, formes, lignes, rectangles, ellipses, pot de peinture, gomme, import d'image ; réglages (symétrie en direct, mode tuile, pixel perfect, formes de crayon et styles de pinceau)
 - **Sélections** : rectangle, baguette magique (objet, partie, couleur), déplacer, redimensionner, retourner, copier, coller, dupliquer
 - **Animation** : frames, interpolation entre deux poses, déplacement, miroir, rotation, copie de cels, calques
+- **Animation par le code** (pixel art) : un script qui dessine chaque frame (feu, pluie, particules, texte qui défile…)
 - **Presets** : lister, enregistrer (sélection, calque ou scène complète), ajouter, supprimer
 - **Montage vidéo** : ouvrir, importer des médias, ajouter des clips (texte, formes, autocollants, effets, bruitages), tout régler (position, filtres, transitions, animations, étalonnage, vitesse, son), couper, dupliquer, outils audio, aperçu d'une image, export MP4/WebM/GIF
 - Couleurs et palettes, grille, pelure d'oignon, taille du canevas, retouche d'image, export…

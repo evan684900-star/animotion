@@ -1803,5 +1803,48 @@
     }
    }
   }
+ },
+ {
+  "name": "animate_code",
+  "description": "Pixel art : anime avec du code JavaScript. Le code est lancé une fois par frame (variables f = numéro de frame, n = nombre de frames, t = f/n de 0 à 1 pour boucler, W, H, mem = mémoire gardée entre les frames, palette). Réglages : frames(n), fps(n), taille(l,h) (nouveau projet), calque('nom') (plusieurs calques), graine(n). Dessin (coordonnées en pixels) : px(x,y,c), rect(x,y,l,h,c), cadre(x,y,l,h,c), ligne(x1,y1,x2,y2,c), disque(x,y,r,c), cercle(x,y,r,c), ellipse(x,y,rx,ry,c,plein), remplir(x,y,c), texte('txt',x,y,c,taille) (police 3×5), largeurTexte(s), sprite(['.##.','#..#'], x, y, {'#':c}, {miroir, echelle}), efface(c), fond(c), lit(x,y). Couleurs : '#rrggbb[aa]', nom ('rouge'…), numéro de palette, 'transparent' ; hsl(h,s,l), rgb(r,g,b,a), mel(c1,c2,k), trame(x,y,niveau) (tramage). Maths : hasard(a,b), hasardEntier(a,b), choix(liste) (reproductibles), bruit(x,y) (0 à 1), ondule(t,ampleur), lerp, limite, distance, sin, cos, abs, floor, round, min, max, sqrt, PI, TAU ; log(...) pour déboguer. Noms anglais acceptés (rect, line, circle, disc, fill, text, clear…). target : 'layers' (nouveaux calques au-dessus, défaut), 'replace' (le calque actuel), 'project' (nouveau projet). dry_run : essayer sans rien changer.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "code": {
+     "type": "string",
+     "description": "Le script (une frame par exécution)"
+    },
+    "target": {
+     "type": "string",
+     "enum": [
+      "layers",
+      "replace",
+      "project"
+     ]
+    },
+    "from": {
+     "type": "string",
+     "enum": [
+      "current",
+      "first"
+     ],
+     "description": "À partir de la frame actuelle (défaut) ou de la première"
+    },
+    "set_fps": {
+     "type": "boolean",
+     "description": "Appliquer fps(...) du code au projet (défaut true)"
+    },
+    "dry_run": {
+     "type": "boolean"
+    },
+    "discard_changes": {
+     "type": "boolean",
+     "description": "target project : abandonner le projet non enregistré (seulement avec l'accord de l'utilisateur)"
+    }
+   },
+   "required": [
+    "code"
+   ]
+  }
  }
 ]

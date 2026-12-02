@@ -11,6 +11,8 @@ import { commitFloating, TOOL_DEFS, setTool, inBrush, PIXEL_BRUSHES, wandRegion,
 import * as Tl from './tools.js';
 import * as P from './presets.js';
 import { montageTools } from './mcp-montage.js';
+import { runCode, applyCodeResult } from './codeanim.js';
+import { API_DOC } from './codeanim-engine.js';
 import { VECTOR_BRUSHES } from './render.js';
 import { scaleNearest, loadImage, bytesToDataURL, mimeFromName } from './util.js';
 import { readPath } from './platform.js';
@@ -789,6 +791,21 @@ const TOOLS = {
     requireDoc();
     for (let i = 0; i < Math.max(1, Math.min(50, steps)); i++) redo();
     return text('Rétabli.');
+  },
+
+  // ======================================================== animation par le code (pixel art)
+  async animate_code({ code, target = 'layers', from = 'current', set_fps = true, dry_run = false, discard_changes }) {
+    need(code, 'code : le script JavaScript (voir la description de l’outil).');
+    if (target !== 'project') { requireDoc(); requireMode('pixel'); }
+    need(['layers', 'replace', 'project'].includes(target), "target : 'layers', 'replace' ou 'project'.");
+    const r = await runCode(code);
+    if (r.error) return { content: [{ type: 'text', text: `Erreur${r.error.line ? ` ligne ${r.error.line}` : ''} : ${r.error.message}${r.logs?.length ? '\nlog : ' + r.logs.join('\n') : ''}` }], isError: true };
+    const info = { frames: r.n, taille: `${r.W}×${r.H}`, fps: r.fps, calques: r.order, log: r.logs?.length ? r.logs : undefined };
+    if (dry_run) return text({ essai: info });
+    if (target === 'project' || !app.doc || onStart()) guardDirty(discard_changes);
+    const done = await applyCodeResult(r, { dest: target, from, setFps: set_fps });
+    need(done, 'Annulé (projet non enregistré ?).');
+    return text({ ...info, ajoute: done, conseil: 'Vérifie avec get_frame_image.' });
   },
 
   // ======================================================== sélections, réglages, presets

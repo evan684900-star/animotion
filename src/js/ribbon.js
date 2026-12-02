@@ -29,6 +29,7 @@ import { discordSettings, setDiscord, discordAvailable } from './discord.js';
 import { showMcpSetup } from './mcp.js';
 import { ghostSettings, setGhost } from './ghost.js';
 import * as P from './presets.js';
+import { showCodeAnimator } from './codeanim.js';
 import { showMenu } from './ctxmenu.js';
 import { showExportDialog } from './exportdialog.js';
 import { showImageAdjust } from './imageedit.js';
@@ -266,6 +267,7 @@ function groups(tab) {
           B('left', 'Déplacer ←', () => A.moveFrame(-1), { disabled: app.frameIndex === 0 }),
           B('right', 'Déplacer →', () => A.moveFrame(1), { disabled: app.frameIndex >= app.doc.frames.length - 1 }),
         ] },
+        ...(app.mode === 'pixel' ? [{ title: 'Code', items: [B('code', 'Animer en code', showCodeAnimator, { tip: 'Écris quelques lignes de code et l’animation se dessine toute seule (exemples inclus)' })] }] : []),
         { title: 'Lecture', items: [
           B('first', 'Début', () => A.setFrame(0)), B('prev', 'Préc.', () => A.setFrame(app.frameIndex - 1), { tip: ',' }),
           B(app.playing ? 'pause' : 'play', app.playing ? 'Pause' : 'Lecture', A.togglePlay, { active: app.playing, tip: 'Entrée' }),
