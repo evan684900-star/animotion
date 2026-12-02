@@ -8,7 +8,7 @@ export function closeMenu() {
   root?.remove();
   root = null;
   document.removeEventListener('pointerdown', outside, true);
-  document.removeEventListener('keydown', onKey, true);
+  window.removeEventListener('keydown', onKey, true);
   window.removeEventListener('blur', closeMenu);
   window.removeEventListener('resize', closeMenu);
 }
@@ -18,7 +18,7 @@ function outside(e) {
 function onKey(e) {
   if (e.key === 'Escape') {
     e.preventDefault();
-    e.stopPropagation();
+    e.stopImmediatePropagation();
     closeMenu();
   }
 }
@@ -36,7 +36,7 @@ export function showMenu(x, y, items, title = '') {
   place(m, x, y);
   setTimeout(() => {
     document.addEventListener('pointerdown', outside, true);
-    document.addEventListener('keydown', onKey, true);
+    window.addEventListener('keydown', onKey, true); // avant les fenêtres : Échap ferme seulement le menu
     window.addEventListener('blur', closeMenu);
     window.addEventListener('resize', closeMenu);
   });

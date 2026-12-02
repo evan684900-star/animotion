@@ -36,8 +36,11 @@ function writeDb(list) {
   return new Promise((ok, ko) => { const t = db.transaction('kv', 'readwrite'); t.objectStore('kv').put(list, KEY); t.oncomplete = () => ok(true); t.onerror = () => ko(t.error); });
 }
 export const getPresets = () => cache;
+/** Pour se tenir au courant des changements (la bibliothèque ouverte se redessine) */
+export const presetListeners = new Set();
 function savePresets(list) {
   cache = list;
+  setTimeout(() => presetListeners.forEach((fn) => fn()));
   if (db) {
     writeDb(list).catch(() => toast('Impossible d’enregistrer les presets (plus de place sur le disque ?)', 'error', 6000));
     return true;

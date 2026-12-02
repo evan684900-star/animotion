@@ -30,6 +30,7 @@ import { showMcpSetup } from './mcp.js';
 import { ghostSettings, setGhost } from './ghost.js';
 import * as P from './presets.js';
 import { showCodeAnimator } from './codeanim.js';
+import { presetStrip } from './presetlib.js';
 import { showMenu } from './ctxmenu.js';
 import { showExportDialog } from './exportdialog.js';
 import { showImageAdjust } from './imageedit.js';
@@ -302,20 +303,7 @@ function groups(tab) {
             const mk = (ic, label, src, tip) => { const b = el('button', 'rbtn-mini', icon(ic, 14) + ' ' + label); b.title = tip; b.onclick = () => P.savePreset(src); return b; };
             return stack(mk('layers', 'Ce calque', 'layer', 'Enregistrer tout le calque actuel'), mk('image', 'Toute l’image', 'frame', 'Enregistrer tout le dessin comme un mini-projet : tous les calques et toutes les frames, à glisser dans un autre projet'));
           }),
-          N(() => {
-            const box = el('div', 'preset-list');
-            const list = P.getPresets();
-            if (!list.length) box.appendChild(el('span', 'muted preset-empty', 'Enregistre un fond ou un personnage (clic droit sur le dessin › Enregistrer dans les presets) : il apparaîtra ici, prêt à être remis d’un clic.'));
-            for (const p of list) {
-              const b = el('button', 'preset-card ' + p.kind);
-              b.innerHTML = `<span class="pth"><img src="${p.thumb}" alt=""></span><span class="pname">${escapeHtml(p.name)}</span><span class="pkind">${p.scene ? 'Scène' : P.KIND_LABEL[p.kind]}</span>`;
-              b.title = `${p.name}${p.scene ? ' (' + P.presetInfo(p) + ')' : ''} — clic : ${p.scene ? 'ajouter ses calques au projet' : p.kind === 'fond' ? 'ajouter le fond sur un calque en bas' : 'ajouter sur un nouveau calque'} · clic droit : plus d’options`;
-              b.onclick = () => P.insertPreset(p, 'layer');
-              b.oncontextmenu = (e) => { e.preventDefault(); showMenu(e.clientX, e.clientY, P.presetMenuItems(p), p.name); };
-              box.appendChild(b);
-            }
-            return box;
-          }),
+          N(presetStrip),
         ] },
         { title: 'Canevas', items: [
           B('resize', 'Taille…', () => A.resizeCanvasDialog()),
