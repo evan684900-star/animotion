@@ -1753,20 +1753,32 @@ function resizeRect(h, q, keepRatio, pixel) {
   return { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
 }
 
+/**
+ * Pixel art : tirer une poignée agrandit ou réduit la ZONE sélectionnée (on attrape plus ou moins de pixels),
+ * sans changer la taille du dessin. Une sélection de forme libre garde sa forme : on ajoute ou on coupe
+ * seulement la partie gagnée ou perdue par le cadre.
+ */
 function pixelResize(h) {
-  if (!app.floating) {
-    if (!selEditable()) return null;
-    lift();
-  }
-  const f = app.floating;
-  h.b = floatRect(f);
+  if (app.floating) commitFloating();
+  const s0 = app.sel;
+  if (!s0) return null;
+  const old = s0.mask ? selToArray(s0) : null, w = W();
+  h.b = { x: s0.x, y: s0.y, w: s0.w, h: s0.h };
   return {
     move(q, ev) {
       const r = resizeRect(h, q, ev.shiftKey, true);
-      f.x = r.x;
-      f.y = r.y;
-      if (r.w !== f.canvas.width || r.h !== f.canvas.height) scaleFloat(f, r.w, r.h);
-      app.sel = floatSel(f);
+      const x0 = clamp(r.x, 0, W()), y0 = clamp(r.y, 0, H()), x1 = clamp(r.x + r.w, 0, W()), y1 = clamp(r.y + r.h, 0, H());
+      if (x1 <= x0 || y1 <= y0) return;
+      if (!old) {
+        app.sel = { x: x0, y: y0, w: x1 - x0, h: y1 - y0 };
+        return;
+      }
+      const a = new Uint8Array(w * H()), b = h.b;
+      for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+        const inOld = x >= b.x && y >= b.y && x < b.x + b.w && y < b.y + b.h;
+        a[y * w + x] = inOld ? old[y * w + x] : 1;
+      }
+      app.sel = selFromArray(a) || app.sel;
     },
     up: () => refreshUI(),
   };
