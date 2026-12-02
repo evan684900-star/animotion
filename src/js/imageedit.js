@@ -60,6 +60,7 @@ function toPalette(x, w, h) {
 /** Ce qu'on va modifier : la sélection, l'image sélectionnée ou toute la frame du calque */
 async function findTarget() {
   const d = app.doc, l = curLayer(), f = curFrame();
+  if (app.allLayers && d.mode === 'pixel') throw new Error('Choisis un calque précis (pas « Tout ») pour modifier l’image');
   if (l.locked) throw new Error('Ce calque est verrouillé');
   if (d.mode === 'pixel') {
     if (app.floating) return { kind: 'floating', label: 'la sélection', src: cloneCanvas(app.floating.src || app.floating.canvas) };

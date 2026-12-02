@@ -158,7 +158,7 @@ export function drawFrame(ctx, doc, fi, T, extra) {
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     const cel = doc.cels.get(doc.key(layer.id, frame.id));
-    const hasExtra = extra && extra.layerId === layer.id;
+    const hasExtra = extra && (extra.layerId === layer.id || !!extra.layers?.has(layer.id));
     if (!cel && !hasExtra) continue;
     let target = ctx;
     if (layer.opacity < 1) {
@@ -173,7 +173,7 @@ export function drawFrame(ctx, doc, fi, T, extra) {
       if (doc.mode === 'pixel') target.drawImage(cel, 0, 0);
       else for (const s of cel.shapes) drawShape(target, s);
     }
-    if (hasExtra) extra.draw(target);
+    if (hasExtra) extra.draw(target, layer.id);
     if (target !== ctx) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);

@@ -247,14 +247,16 @@
  },
  {
   "name": "select",
-  "description": "Sélectionne la frame et/ou le calque affichés dans l'appli.",
+  "description": "Sélectionne la frame et/ou le calque affichés dans l'appli. layer: \"tout\" (pixel art) active le calque « Tout » : les sélections, déplacements, redimensionnements, retournements et suppressions agissent alors sur tous les calques visibles et non verrouillés à la fois.",
   "inputSchema": {
    "type": "object",
    "properties": {
     "frame": {
      "type": "integer"
     },
-    "layer": {}
+    "layer": {
+     "description": "Calque : index (0 = bas), nom, id, ou \"tout\" pour tous les calques"
+    }
    }
   }
  },

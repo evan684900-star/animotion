@@ -103,9 +103,30 @@ function render() {
   table.appendChild(thead);
 
   const tbody = el('tbody');
+  if (d.mode === 'pixel' && (d.layers.length > 1 || app.allLayers)) {
+    // calque « Tout » : pour déplacer une zone sans savoir sur quel calque elle est
+    const tr = el('tr', 'all-row' + (app.allLayers ? ' cur' : ''));
+    const name = el('td', 'lname');
+    const inner = el('div', 'lname-inner');
+    const ic = el('span', 'all-ic', icon('layers', 14));
+    const label = el('span', 'lname-text', 'Tout');
+    inner.append(ic, label, el('span', 'lop', 'tous les calques'));
+    name.appendChild(inner);
+    name.title = 'Sélectionner et déplacer sur tous les calques visibles à la fois (les calques verrouillés ne bougent pas)';
+    name.onclick = () => A.setAllLayers(true);
+    tr.appendChild(name);
+    d.frames.forEach((f, fi2) => {
+      const has = d.layers.some((l) => l.visible && d.hasContent(l.id, f.id));
+      const td = el('td', 'cell' + (fi2 === app.frameIndex ? ' col' : '') + (has ? ' has' : ''));
+      td.onclick = () => { A.setAllLayers(true); A.setFrame(fi2); };
+      tr.appendChild(td);
+    });
+    tr.appendChild(el('td', 'cell pad'));
+    tbody.appendChild(tr);
+  }
   for (let li = d.layers.length - 1; li >= 0; li--) {
     const l = d.layers[li];
-    const tr = el('tr', li === app.layerIndex ? 'cur' : '');
+    const tr = el('tr', li === app.layerIndex ? (app.allLayers && d.mode === 'pixel' ? 'cur-soft' : 'cur') : '');
     const name = el('td', 'lname');
     const eye = btn(l.visible ? 'eye' : 'eyeOff', 'Afficher / masquer', (e) => {
       e.stopPropagation();

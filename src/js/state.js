@@ -51,6 +51,7 @@ export const app = {
   fileName: 'Sans titre',
   dirty: false,
   sel: null, // sélection pixel {x,y,w,h}
+  allLayers: false, // calque « Tout » : la sélection agit sur tous les calques
   floating: null, // pixels flottants {canvas,x,y,before,layerId,frameId}
   clipboard: null,
   vsel: new Set(), // ids des formes vectorielles sélectionnées

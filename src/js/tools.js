@@ -59,6 +59,41 @@ function editable() {
   return true;
 }
 
+// --- Calque « Tout » : la sélection agit sur tous les calques visibles et non verrouillés à la fois
+export const multiOn = () => app.mode === 'pixel' && !!app.allLayers;
+const multiLayers = () => app.doc.layers.filter((l) => l.visible && !l.locked);
+function selEditable() {
+  if (!multiOn()) return editable();
+  if (!multiLayers().length) {
+    toast('Tous les calques sont masqués ou verrouillés', 'warn');
+    return false;
+  }
+  return true;
+}
+/** Une seule entrée d'historique pour plusieurs cels modifiées ensemble */
+function commitMulti(list, frameId) {
+  const d = app.doc;
+  const items = list.map(({ layerId, before }) => ({ layerId, before, after: celCtx(layerId, frameId).getImageData(0, 0, W(), H()) }));
+  if (!items.length) return;
+  pushHistory({
+    undo: () => items.forEach((it) => d.setCelData(it.layerId, frameId, it.before)),
+    redo: () => items.forEach((it) => d.setCelData(it.layerId, frameId, it.after)),
+  });
+  items.forEach((it) => d.updateFlag(it.layerId, frameId));
+  refreshUI();
+}
+/** Redimensionne les pixels flottants (toujours depuis l'image d'origine pour ne rien abîmer) */
+export function scaleFloat(f, w, h) {
+  f.src ||= f.canvas;
+  if (f.mask) f.maskSrc ||= f.mask;
+  f.canvas = scaleNearest(f.src, w, h);
+  if (f.maskSrc) f.mask = scaleNearest(f.maskSrc, w, h);
+  for (const p of f.parts || []) {
+    p.src ||= p.canvas;
+    p.canvas = scaleNearest(p.src, w, h);
+  }
+}
+
 // ---------------------------------------------------------------- Gestes
 let active = null;
 export function pointerDown(e) {
@@ -295,7 +330,7 @@ function pixelDown(p, e) {
     // glisser dans la sélection la déplace ; un simple clic fait une nouvelle sélection
     const mod = e.shiftKey || e.altKey || e.ctrlKey;
     const inside = app.floating ? inRect(x, y, floatRect(app.floating)) : app.sel && inSel(x, y, app.sel);
-    if (!mod && inside && editable()) {
+    if (!mod && inside && selEditable()) {
       let drag = null;
       return {
         move(q) {
@@ -476,7 +511,7 @@ function pixelSelectDown(x, y, e) {
   const mod = e && (e.shiftKey || e.altKey || e.ctrlKey);
   if (!mod && app.floating && inRect(x, y, floatRect(app.floating))) return dragFloating(x, y);
   if (!mod && app.sel && !app.floating && inSel(x, y, app.sel)) {
-    if (!editable()) return null;
+    if (!selEditable()) return null;
     lift();
     return dragFloating(x, y);
   }
@@ -517,6 +552,21 @@ function dragFloating(x, y) {
 
 function lift() {
   const s = app.sel;
+  if (multiOn()) {
+    const d = app.doc, fr = curFrame(), comp = makeCanvas(s.w, s.h), cx = ctx2d(comp), parts = [];
+    for (const l of multiLayers()) {
+      if (!d.cels.has(d.key(l.id, fr.id))) continue;
+      const ctx = celCtx(l.id, fr.id);
+      const before = ctx.getImageData(0, 0, W(), H());
+      const c = selCrop(ctx.canvas, s);
+      selClear(ctx, s);
+      parts.push({ layerId: l.id, canvas: c, before });
+      cx.globalAlpha = l.opacity;
+      cx.drawImage(c, 0, 0);
+    }
+    app.floating = { canvas: comp, x: s.x, y: s.y, before: null, parts, layerId: curLayer().id, frameId: fr.id, mask: s.mask || null };
+    return;
+  }
   const ctx = celCtx();
   const before = ctx.getImageData(0, 0, W(), H());
   const c = selCrop(ctx.canvas, s);
@@ -528,10 +578,17 @@ export function commitFloating() {
   const f = app.floating;
   if (!f) return;
   app.floating = null;
-  if (!app.doc.layers.some((l) => l.id === f.layerId) || !app.doc.frames.some((fr) => fr.id === f.frameId)) return;
-  const ctx = celCtx(f.layerId, f.frameId);
-  ctx.drawImage(f.canvas, f.x, f.y);
-  commitPixel(f.before, f.layerId, f.frameId);
+  if (!app.doc.frames.some((fr) => fr.id === f.frameId)) return;
+  if (f.parts) {
+    const parts = f.parts.filter((p) => app.doc.layers.some((l) => l.id === p.layerId));
+    for (const p of parts) celCtx(p.layerId, f.frameId).drawImage(p.canvas, f.x, f.y);
+    commitMulti(parts, f.frameId);
+  } else {
+    if (!app.doc.layers.some((l) => l.id === f.layerId)) return;
+    const ctx = celCtx(f.layerId, f.frameId);
+    ctx.drawImage(f.canvas, f.x, f.y);
+    commitPixel(f.before, f.layerId, f.frameId);
+  }
   const r = floatRect(f);
   const x0 = clamp(r.x, 0, W()), y0 = clamp(r.y, 0, H());
   const x1 = clamp(r.x + r.w, 0, W()), y1 = clamp(r.y + r.h, 0, H());
@@ -549,6 +606,10 @@ hooks.commitPending = commitFloating;
 export function viewExtra() {
   const f = app.floating;
   if (!f || f.frameId !== curFrame()?.id) return null;
+  if (f.parts) {
+    const by = new Map(f.parts.map((p) => [p.layerId, p]));
+    return { layers: by, draw: (ctx, layerId) => by.has(layerId) && ctx.drawImage(by.get(layerId).canvas, f.x, f.y) };
+  }
   return { layerId: f.layerId, draw: (ctx) => ctx.drawImage(f.canvas, f.x, f.y) };
 }
 
@@ -673,7 +734,7 @@ export function setSelectionArray(arr, mode = 'replace') {
 export function wandRegion(x, y, opts = app, K = {}) {
   const w = W(), h = H(), n = w * h, seed = y * w + x;
   lastWandHint = '';
-  const src = opts.wandAll ? compositeFrame(app.doc, app.frameIndex, 1) : celCtx().canvas;
+  const src = opts.wandAll || (opts.allLayers && opts.mode === 'pixel') ? compositeFrame(app.doc, app.frameIndex, 1) : celCtx().canvas;
   const data = src.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
   const t = clamp(opts.wandTol, 0, 100);
   if (opts.wandMode === 'color') {
@@ -1413,7 +1474,7 @@ export function nudge(dx, dy) {
   if (app.mode === 'pixel') {
     if (!app.sel) return false;
     if (!app.floating) {
-      if (!editable()) return true;
+      if (!selEditable()) return true;
       lift();
     }
     app.floating.x += dx;
@@ -1438,7 +1499,7 @@ export function copySel(silent = false) {
     let c;
     if (app.floating) c = cloneCanvas(app.floating.canvas);
     else if (app.sel) {
-      c = selCrop(celCtx().canvas, app.sel);
+      c = selCrop(multiOn() ? compositeFrame(app.doc, app.frameIndex, 1) : celCtx().canvas, app.sel);
     } else {
       toast('Rien de sélectionné (outil Sélection, touche M)');
       return false;
@@ -1461,8 +1522,19 @@ export function deleteSel() {
     if (app.floating) {
       const f = app.floating;
       app.floating = null;
-      commitPixel(f.before, f.layerId, f.frameId);
+      if (f.parts) commitMulti(f.parts, f.frameId);
+      else commitPixel(f.before, f.layerId, f.frameId);
       app.sel = null;
+    } else if (app.sel && multiOn()) {
+      if (!selEditable()) return;
+      const fr = curFrame(), list = [];
+      for (const l of multiLayers()) {
+        if (!app.doc.cels.has(app.doc.key(l.id, fr.id))) continue;
+        const ctx = celCtx(l.id, fr.id);
+        list.push({ layerId: l.id, before: ctx.getImageData(0, 0, W(), H()) });
+        selClear(ctx, app.sel);
+      }
+      commitMulti(list, fr.id);
     } else if (app.sel) {
       if (!editable()) return;
       const ctx = celCtx();
@@ -1533,7 +1605,7 @@ export function deselect() {
 }
 
 export function transform(kind) {
-  if (!editable()) return;
+  if (app.mode === 'pixel' ? !selEditable() : !editable()) return;
   if (app.mode === 'pixel') {
     if (app.sel && !app.floating) lift();
     const rot = kind === 'rotCW' || kind === 'rotCCW';
@@ -1565,22 +1637,41 @@ export function transform(kind) {
       if (f.maskSrc && f.maskSrc !== f.mask) f.maskSrc = turn(f.maskSrc);
       else delete f.maskSrc;
       if (f.mask) f.mask = turn(f.mask);
+      for (const p of f.parts || []) {
+        if (p.src && p.src !== p.canvas) p.src = turn(p.src);
+        else delete p.src;
+        p.canvas = turn(p.canvas);
+      }
       app.sel = floatSel(f);
     } else {
-      const ctx = celCtx();
-      const before = ctx.getImageData(0, 0, W(), H());
-      const tmp = cloneCanvas(ctx.canvas);
-      ctx.clearRect(0, 0, W(), H());
-      ctx.save();
-      ctx.imageSmoothingEnabled = false;
-      if (rot) {
-        ctx.translate(Math.floor(W() / 2), Math.floor(H() / 2));
-        ctx.rotate(kind === 'rotCW' ? Math.PI / 2 : -Math.PI / 2);
-        ctx.translate(-Math.floor(W() / 2), -Math.floor(H() / 2));
-      } else apply(ctx, W(), H());
-      ctx.drawImage(tmp, 0, 0);
-      ctx.restore();
-      commitPixel(before);
+      const whole = (ctx) => {
+        const tmp = cloneCanvas(ctx.canvas);
+        ctx.clearRect(0, 0, W(), H());
+        ctx.save();
+        ctx.imageSmoothingEnabled = false;
+        if (rot) {
+          ctx.translate(Math.floor(W() / 2), Math.floor(H() / 2));
+          ctx.rotate(kind === 'rotCW' ? Math.PI / 2 : -Math.PI / 2);
+          ctx.translate(-Math.floor(W() / 2), -Math.floor(H() / 2));
+        } else apply(ctx, W(), H());
+        ctx.drawImage(tmp, 0, 0);
+        ctx.restore();
+      };
+      if (multiOn()) {
+        const fr = curFrame(), list = [];
+        for (const l of multiLayers()) {
+          if (!app.doc.cels.has(app.doc.key(l.id, fr.id))) continue;
+          const ctx = celCtx(l.id, fr.id);
+          list.push({ layerId: l.id, before: ctx.getImageData(0, 0, W(), H()) });
+          whole(ctx);
+        }
+        commitMulti(list, fr.id);
+      } else {
+        const ctx = celCtx();
+        const before = ctx.getImageData(0, 0, W(), H());
+        whole(ctx);
+        commitPixel(before);
+      }
     }
     requestRender();
     return;
@@ -1664,22 +1755,17 @@ function resizeRect(h, q, keepRatio, pixel) {
 
 function pixelResize(h) {
   if (!app.floating) {
-    if (!editable()) return null;
+    if (!selEditable()) return null;
     lift();
   }
   const f = app.floating;
-  f.src ||= f.canvas; // on repart toujours de l'image d'origine pour ne pas l'abîmer
-  if (f.mask) f.maskSrc ||= f.mask;
   h.b = floatRect(f);
   return {
     move(q, ev) {
       const r = resizeRect(h, q, ev.shiftKey, true);
       f.x = r.x;
       f.y = r.y;
-      if (r.w !== f.canvas.width || r.h !== f.canvas.height) {
-        f.canvas = scaleNearest(f.src, r.w, r.h);
-        if (f.maskSrc) f.mask = scaleNearest(f.maskSrc, r.w, r.h);
-      }
+      if (r.w !== f.canvas.width || r.h !== f.canvas.height) scaleFloat(f, r.w, r.h);
       app.sel = floatSel(f);
     },
     up: () => refreshUI(),

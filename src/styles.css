@@ -258,6 +258,12 @@ table.tl { border-collapse: separate; border-spacing: 0; }
 .lop { font-size: 10.5px; color: var(--muted); }
 .tl tr.cur .lname { background: var(--panel2); box-shadow: inset 2px 0 var(--accent); }
 .tl tr.cur .lname-text { color: #fff; font-weight: 600; }
+.tl tr.cur-soft .lname { box-shadow: inset 2px 0 rgba(var(--accent-rgb), .35); }
+.tl tr.all-row .lname { border-bottom: 1px dashed var(--border2); }
+.tl tr.all-row .lname-text { font-weight: 600; }
+.tl tr.all-row .all-ic { display: grid; place-items: center; width: 22px; color: var(--accent); }
+.tl tr.all-row .lop { color: var(--muted); font-size: 10.5px; margin-right: 6px; }
+.tl tr.all-row td.cell { opacity: .7; }
 .fnum {
   width: var(--cell-w, 28px); min-width: var(--cell-w, 28px); height: 26px; font-size: 10.5px; color: var(--dim); font-weight: 500;
   border-bottom: 1px solid var(--border2); cursor: pointer;

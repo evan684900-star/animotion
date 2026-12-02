@@ -43,6 +43,11 @@ const requireMode = (m) => need(app.doc.mode === m, m === 'pixel'
 function layerIdx(v) {
   const d = app.doc;
   if (v === undefined || v === null || v === '') return app.layerIndex;
+  if (/^(tout|all|\*)$/i.test(String(v).trim())) {
+    need(d.mode === 'pixel', 'Le calque « Tout » existe seulement en pixel art.');
+    A.setAllLayers(true);
+    return app.layerIndex;
+  }
   if (typeof v === 'number' || /^\d+$/.test(String(v))) {
     const i = +v;
     need(i >= 0 && i < d.layers.length, `Calque ${v} inexistant (index de 0 à ${d.layers.length - 1}).`);
@@ -100,7 +105,7 @@ function summary() {
       index: i, id: f.id, duree_ms: Math.round(d.duration(i)),
       calques_dessines: d.layers.map((l, li) => (d.hasContent(l.id, f.id) ? li : null)).filter((v) => v !== null),
     })),
-    selection: { frame: app.frameIndex, calque: app.layerIndex },
+    selection: { frame: app.frameIndex, calque: app.allLayers ? 'Tout' : app.layerIndex },
     couleurs: { principale: app.color, secondaire: app.color2 },
     palette: app.palette,
     pelure_oignon: app.onion,
@@ -428,8 +433,11 @@ const TOOLS = {
   select({ frame, layer }) {
     requireDoc();
     if (frame !== undefined) A.setFrame(frameIdx(frame));
-    if (layer !== undefined) A.setLayer(layerIdx(layer));
-    return text({ selection: { frame: app.frameIndex, calque: app.layerIndex } });
+    if (layer !== undefined) {
+      const li = layerIdx(layer);
+      if (!/^(tout|all|\*)$/i.test(String(layer).trim())) A.setLayer(li);
+    }
+    return text({ selection: { frame: app.frameIndex, calque: app.allLayers ? 'Tout' : app.layerIndex } });
   },
 
   set_timing({ fps, frame, duration }) {
@@ -851,7 +859,7 @@ const TOOLS = {
     const s0 = selInfo();
     need(s0, 'Rien n’est sélectionné : utilise select_area ou magic_wand.');
     if (x !== undefined || y !== undefined) { dx = (x ?? s0.x) - s0.x; dy = (y ?? s0.y) - s0.y; }
-    editableLayer(app.layerIndex);
+    if (!app.allLayers) editableLayer(app.layerIndex);
     Tl.nudge(Math.round(dx), Math.round(dy));
     requestRender(); refreshUI();
     return text({ selection: selInfo(), conseil: app.mode === 'pixel' ? 'La sélection est « en main » : elle se pose avec selection_action commit (ou toute autre action de dessin).' : undefined });
@@ -861,7 +869,7 @@ const TOOLS = {
     requireDoc();
     const s0 = selInfo();
     need(s0, 'Rien n’est sélectionné.');
-    editableLayer(app.layerIndex);
+    if (!app.allLayers) editableLayer(app.layerIndex);
     if (app.mode === 'pixel') {
       Tl.nudge(0, 0); // prend la sélection en main
       const f = app.floating;
@@ -869,10 +877,7 @@ const TOOLS = {
       if (keep_ratio && width && !height) h = Math.round((f.canvas.height * w) / f.canvas.width);
       if (keep_ratio && height && !width) w = Math.round((f.canvas.width * h) / f.canvas.height);
       need(w >= 1 && h >= 1 && w <= 4096 && h <= 4096, 'Taille invalide.');
-      f.src ||= f.canvas;
-      if (f.mask) f.maskSrc ||= f.mask;
-      f.canvas = scaleNearest(f.src, w, h);
-      if (f.maskSrc) f.mask = scaleNearest(f.maskSrc, w, h);
+      Tl.scaleFloat(f, w, h);
       app.sel = { x: f.x, y: f.y, w, h, mask: f.mask || null };
     } else {
       const d = app.doc, cel = d.getCel(curLayer().id, d.frames[app.frameIndex].id), sel = cel.shapes.filter((sh) => app.vsel.has(sh.id));

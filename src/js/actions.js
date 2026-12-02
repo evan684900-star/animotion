@@ -69,13 +69,26 @@ export function setFrame(i) {
 }
 export function setLayer(i) {
   i = Math.max(0, Math.min(app.doc.layers.length - 1, i));
-  if (i === app.layerIndex) return;
+  if (i === app.layerIndex && !app.allLayers) return;
   commitFloating();
+  app.allLayers = false;
   app.layerIndex = i;
   app.vsel.clear();
   requestRender();
   refreshUI();
 }
+
+/** Calque « Tout » : sélectionner, déplacer, couper… sur tous les calques à la fois */
+export function setAllLayers(on = true) {
+  if (app.mode !== 'pixel' || !!app.allLayers === on) return;
+  commitFloating();
+  app.allLayers = on;
+  app.vsel.clear();
+  if (on && !isSelToolName(app.tool)) setTool('select');
+  requestRender();
+  refreshUI();
+}
+const isSelToolName = (t) => t === 'select' || t === 'pointer' || t === 'wand';
 
 // ------------------------------------------------------------ Calques
 export function addLayer() {
@@ -285,6 +298,7 @@ export function setDoc(doc, meta = {}) {
   app.tool = doc.mode === 'pixel' ? 'pencil' : 'brush';
   app.sel = null;
   app.floating = null;
+  app.allLayers = false;
   app.vsel.clear();
   app.filePath = meta.path || null;
   app.fileName = meta.name || 'Sans titre';

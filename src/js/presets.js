@@ -139,7 +139,7 @@ function capture(src) {
     let c, b;
     if (src === 'selection') {
       if (app.floating) { c = app.floating.canvas; b = { x: app.floating.x, y: app.floating.y, w: c.width, h: c.height }; }
-      else if (app.sel) { c = selCrop(d.getCel(curLayer().id, curFrame().id), app.sel); b = { x: app.sel.x, y: app.sel.y, w: app.sel.w, h: app.sel.h }; }
+      else if (app.sel) { c = selCrop(app.allLayers ? compositeFrame(d, app.frameIndex, 1) : d.getCel(curLayer().id, curFrame().id), app.sel); b = { x: app.sel.x, y: app.sel.y, w: app.sel.w, h: app.sel.h }; }
       else return null;
       const inner = contentBox(c);
       if (!inner) return null;
