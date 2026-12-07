@@ -4,11 +4,21 @@ import { requestRender } from './view.js';
 const undoStack = [];
 const redoStack = [];
 const MAX = 100;
+// Mémoire maximale gardée pour pouvoir annuler : au-delà, on oublie les plus vieilles actions
+// (sinon une longue animation en grande taille finit par faire planter l'appli)
+const BUDGET = 384 * 1024 * 1024;
+const sizeOf = (e) => e.bytes || 0;
+let used = 0;
+function trim() {
+  while (undoStack.length > 1 && (undoStack.length > MAX || used > BUDGET)) used -= sizeOf(undoStack.shift());
+}
 
 export function pushHistory(entry) {
   undoStack.push(entry);
-  if (undoStack.length > MAX) undoStack.shift();
+  used += sizeOf(entry);
+  for (const e of redoStack) used -= sizeOf(e);
   redoStack.length = 0;
+  trim();
   markDirty();
   refreshUI();
 }
@@ -47,13 +57,51 @@ export function redo() {
 export function clearHistory() {
   undoStack.length = 0;
   redoStack.length = 0;
+  used = 0;
+}
+/** Mémoire utilisée par l'historique (octets, approximatif) */
+export const historyBytes = () => used;
+export const historyDepth = () => undoStack.length;
+
+/** Rectangle des pixels qui diffèrent entre deux images de même taille (null si identiques) */
+function diffBox(a, b) {
+  const w = a.width, h = a.height, A = new Uint32Array(a.data.buffer), B = new Uint32Array(b.data.buffer);
+  let y0 = -1, y1 = -1;
+  for (let y = 0; y < h && y0 < 0; y++) for (let x = 0, i = y * w; x < w; x++, i++) if (A[i] !== B[i]) { y0 = y; break; }
+  if (y0 < 0) return null;
+  for (let y = h - 1; y >= y0 && y1 < 0; y--) for (let x = 0, i = y * w; x < w; x++, i++) if (A[i] !== B[i]) { y1 = y; break; }
+  let x0 = w, x1 = -1;
+  for (let y = y0; y <= y1; y++) {
+    const r = y * w;
+    for (let x = 0; x < x0; x++) if (A[r + x] !== B[r + x]) { x0 = x; break; }
+    for (let x = w - 1; x > x1; x--) if (A[r + x] !== B[r + x]) { x1 = x; break; }
+  }
+  return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+function cropData(img, r) {
+  const out = new ImageData(r.w, r.h), S = new Uint32Array(img.data.buffer), D = new Uint32Array(out.data.buffer);
+  for (let j = 0; j < r.h; j++) D.set(S.subarray((r.y + j) * img.width + r.x, (r.y + j) * img.width + r.x + r.w), j * r.w);
+  return out;
 }
 
 // Modification d'une seule cel (dessin)
+// En pixel art, on ne garde que le rectangle qui a changé (pas l'image entière deux fois)
 export function celEntry(layerId, frameId, before, after) {
+  if (before instanceof ImageData && after instanceof ImageData && before.width === after.width && before.height === after.height) {
+    const r = diffBox(before, after) || { x: 0, y: 0, w: 1, h: 1 };
+    const b = cropData(before, r), a = cropData(after, r);
+    const put = (data) => {
+      const d = app.doc;
+      d.getCel(layerId, frameId).getContext('2d', { willReadFrequently: true }).putImageData(data, r.x, r.y);
+      d.updateFlag(layerId, frameId);
+    };
+    return { undo: () => put(b), redo: () => put(a), bytes: 2 * r.w * r.h * 4 };
+  }
+  const bytes = before instanceof ImageData ? before.data.length * 2 : 0;
   return {
     undo: () => app.doc.setCelData(layerId, frameId, before),
     redo: () => app.doc.setCelData(layerId, frameId, after),
+    bytes,
   };
 }
 
@@ -67,13 +115,21 @@ function restore(s) {
   app.frameIndex = s.fi;
 }
 
+/** Mémoire propre à une photo du document : seulement les cels qui ne sont pas partagées avec la précédente */
+function snapBytes(a, b) {
+  const d = app.doc, per = d.mode === 'pixel' ? d.width * d.height * 4 : 2000;
+  let n = 0;
+  for (const [k, c] of b.doc.cels) if (a.doc.cels.get(k) !== c) n++;
+  return 4096 + n * per;
+}
+
 export function structural(fn) {
   hooks.commitPending();
   const before = snap();
   const res = fn();
   if (res === false) return false;
   const after = snap();
-  pushHistory({ undo: () => restore(before), redo: () => restore(after) });
+  pushHistory({ undo: () => restore(before), redo: () => restore(after), bytes: snapBytes(before, after) });
   afterChange();
   return true;
 }

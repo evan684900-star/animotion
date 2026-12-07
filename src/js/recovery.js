@@ -45,7 +45,7 @@ export async function clearRecovery() {
 }
 
 // ---------------------------------------------------------- Sauvegarde de secours
-let timer = null, firstChange = 0, writing = false;
+let timer = null, firstChange = 0, writing = false, backups = 0, pngCache = new WeakMap();
 // le projet actif : le montage s'il est ouvert, sinon le dessin
 const isDirty = () => (montageOpen() ? hooks.montage.dirty() : !!(app.doc && app.dirty));
 const activeName = () => (montageOpen() ? hooks.montage.name() : app.fileName);
@@ -66,7 +66,11 @@ export async function backupNow() {
       });
     } else {
       commitFloating();
-      const bytes = new TextEncoder().encode(JSON.stringify(app.doc.serialize()));
+      // les images déjà encodées sont reprises ; tout est réencodé de temps en temps par sécurité
+      if (++backups % 20 === 0 || pngCache.doc !== app.doc) pngCache = Object.assign(new WeakMap(), { doc: app.doc });
+      const doc = app.doc, data = await doc.serializeAsync(pngCache);
+      if (doc !== app.doc) return; // projet changé pendant l'encodage
+      const bytes = new TextEncoder().encode(JSON.stringify(data));
       await writeStore(bytes, {
         fileName: app.fileName, filePath: app.filePath, mode: app.mode,
         width: app.doc.width, height: app.doc.height, frames: app.doc.frames.length, time: Date.now(),

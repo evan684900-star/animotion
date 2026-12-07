@@ -586,7 +586,7 @@ const TOOLS = {
     const list = all_frames ? d.frames.map((_, i) => i) : [frameIdx(frame)];
     structural(() => {
       for (const fi of list) {
-        const cel = d.cels.get(d.key(l.id, d.frames[fi].id));
+        const cel = d.getCel(l.id, d.frames[fi].id, false);
         if (!cel) continue;
         if (d.mode === 'pixel') {
           const copy = cloneCanvas(cel), c = ctx2d(cel);

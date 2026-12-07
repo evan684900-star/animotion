@@ -14,6 +14,7 @@ export class Doc {
     this.frames = [];
     this.cels = new Map(); // "layerId:frameId" -> canvas (pixel) | {shapes} (vectoriel)
     this.flags = new Map(); // pixel : la cel contient-elle quelque chose ?
+    this.stamps = new Map(); // pixel : numéro de version de chaque cel (change à chaque modification)
   }
 
   static create(mode, w, h, fps) {
@@ -35,10 +36,19 @@ export class Doc {
   newCel() {
     return this.mode === 'pixel' ? makeCanvas(this.width, this.height) : { shapes: [] };
   }
+  /**
+   * Cel prête à être modifiée. Les cels gardées dans l'historique sont partagées (pas recopiées) :
+   * on ne fait une copie qu'au moment où on va vraiment modifier une cel partagée (« copie à l'écriture »).
+   * Avant, chaque ajout de frame recopiait TOUT le projet deux fois : avec beaucoup de grandes frames,
+   * la mémoire explosait et l'appli plantait (écran noir).
+   */
   getCel(l, f, create = true) {
     const k = this.key(l, f);
     let c = this.cels.get(k);
-    if (!c && create) {
+    if (c && c._shared) {
+      c = this.copyCel(c);
+      this.cels.set(k, c);
+    } else if (!c && create) {
       c = this.newCel();
       this.cels.set(k, c);
     }
@@ -62,6 +72,7 @@ export class Doc {
     if (this.mode !== 'pixel') return;
     const k = this.key(l, f);
     const c = this.cels.get(k);
+    this.stamps.set(k, (this.stamps.get(k) || 0) + 1);
     if (!c) return this.flags.delete(k);
     const d = ctx2d(c).getImageData(0, 0, c.width, c.height).data;
     let any = false;
@@ -105,7 +116,7 @@ export class Doc {
       fps: this.fps,
       layers: structuredClone(this.layers),
       frames: structuredClone(this.frames),
-      cels: new Map([...this.cels].map(([k, c]) => [k, this.copyCel(c)])),
+      cels: new Map([...this.cels].map(([k, c]) => ((c._shared = true), [k, c]))),
       flags: new Map(this.flags),
     };
   }
@@ -115,7 +126,7 @@ export class Doc {
     this.fps = s.fps;
     this.layers = structuredClone(s.layers);
     this.frames = structuredClone(s.frames);
-    this.cels = new Map([...s.cels].map(([k, c]) => [k, this.copyCel(c)]));
+    this.cels = new Map(s.cels); // partagées : copiées seulement si on les modifie (getCel)
     this.flags = new Map(s.flags);
   }
 
@@ -128,7 +139,7 @@ export class Doc {
         ctx2d(n).drawImage(c, ox, oy);
         this.cels.set(k, n);
       } else {
-        for (const s of c.shapes) s.pts = s.pts.map(([x, y]) => [x + ox, y + oy]);
+        this.cels.set(k, { shapes: c.shapes.map((s) => ({ ...s, pts: s.pts.map(([x, y]) => [x + ox, y + oy]) })) });
       }
     }
     this.width = w;
@@ -136,11 +147,33 @@ export class Doc {
     this.updateAllFlags();
   }
 
-  serialize() {
+  /**
+   * Comme serialize(), mais sans bloquer l'appli : les images sont encodées en arrière-plan (toBlob),
+   * une à la fois, et celles qui n'ont pas changé depuis la dernière fois sont reprises du cache.
+   */
+  async serializeAsync(cache) {
+    const out = this.serialize(true);
+    const tick = () => new Promise((r) => setTimeout(r));
+    for (const [k, c] of this.cels) {
+      if (this.mode !== 'pixel' || !this.flags.get(k)) continue;
+      const stamp = this.stamps.get(k) || 0, hit = cache?.get(c);
+      if (hit && hit.stamp === stamp) {
+        out.cels[k] = hit.url;
+        continue;
+      }
+      const url = await canvasToDataURL(c);
+      cache?.set(c, { stamp, url });
+      out.cels[k] = url;
+      await tick();
+    }
+    return out;
+  }
+
+  serialize(skipPixels = false) {
     const cels = {};
     for (const [k, c] of this.cels) {
       if (this.mode === 'pixel') {
-        if (this.flags.get(k)) cels[k] = c.toDataURL('image/png');
+        if (this.flags.get(k) && !skipPixels) cels[k] = c.toDataURL('image/png');
       } else if (c.shapes.length) cels[k] = c.shapes;
     }
     return {
@@ -205,6 +238,20 @@ export class Doc {
     d.updateAllFlags();
     return d;
   }
+}
+
+/** PNG en data URL, encodé hors du fil principal quand c'est possible */
+function canvasToDataURL(c) {
+  return new Promise((resolve) => {
+    if (!c.toBlob) return resolve(c.toDataURL('image/png'));
+    c.toBlob((blob) => {
+      if (!blob) return resolve(c.toDataURL('image/png'));
+      const r = new FileReader();
+      r.onload = () => resolve(r.result);
+      r.onerror = () => resolve(c.toDataURL('image/png'));
+      r.readAsDataURL(blob);
+    }, 'image/png');
+  });
 }
 
 // ---------------------------------------------------------- Aides au chargement « écrit à la main »

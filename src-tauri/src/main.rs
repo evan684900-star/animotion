@@ -365,6 +365,33 @@ async fn discord_clear(discord: tauri::State<'_, Discord>) -> Result<(), String>
     Ok(())
 }
 
+/// Si le moteur d'affichage (WebView2) plante — trop de mémoire prise par l'appli ou par un autre logiciel —
+/// la fenêtre restait noire et figée. On recharge l'appli : au démarrage, elle propose de reprendre
+/// la copie de secours du projet.
+#[cfg(windows)]
+fn watch_crashes(wv: tauri::webview::PlatformWebview) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::{
+        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
+    };
+    use webview2_com::ProcessFailedEventHandler;
+    unsafe {
+        let Ok(core) = wv.controller().CoreWebView2() else { return };
+        let handler = ProcessFailedEventHandler::create(Box::new(|webview, args| {
+            let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
+            let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
+            args.ProcessFailedKind(&mut kind)?;
+            // seulement un vrai plantage : une appli qui rame (long export) ne doit pas être rechargée
+            if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
+                eprintln!("Le moteur d'affichage s'est arrêté : rechargement d'Animotion");
+                webview.Reload()?;
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        let _ = core.add_ProcessFailed(&handler, &mut token);
+    }
+}
+
 fn main() {
     // Lancé par Claude Desktop : pont MCP sans fenêtre
     if std::env::args().any(|a| a == "--mcp") {
@@ -406,7 +433,11 @@ fn main() {
             if let Some(p) = portable_root() {
                 win = win.data_directory(p.root.join(PORTABLE_DIRS[4]));
             }
-            win.build()?;
+            let w = win.build()?;
+            #[cfg(windows)]
+            let _ = w.with_webview(watch_crashes);
+            #[cfg(not(windows))]
+            let _ = w;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

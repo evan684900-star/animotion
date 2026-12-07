@@ -23,3 +23,7 @@ lto = true
 opt-level = "s"
 panic = "abort"
 strip = true
+
+[target.'cfg(windows)'.dependencies]
+# même version que celle utilisée par Tauri : pour relancer l'affichage s'il plante
+webview2-com = "0.39"
