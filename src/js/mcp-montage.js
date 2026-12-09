@@ -1,7 +1,7 @@
 // Claude pilote le MONTAGE vidéo (MCP) : ouvrir, importer, placer des clips, les régler, exporter.
 // Les modules du montage sont chargés à la demande (comme dans l'appli).
 import { app, hooks } from './state.js';
-import { readPath } from './platform.js';
+import { readPath, isTauri } from './platform.js';
 
 let MOD = null;
 async function mods() {
@@ -123,7 +123,9 @@ export function montageTools(h) {
       const out = [];
       for (const p of list) {
         try {
-          const f = await readPath(p);
+          // vidéo / son : pas lus en entier, l'appli les lit sur le disque morceau par morceau
+          const name = p.split(/[\\/]/).pop();
+          const f = m.media.streamable(name) && isTauri ? { path: p, name, bytes: null } : await readPath(p);
           let entry;
           if (/\.animo$/i.test(f.name)) entry = await m.media.addAnimation(m.media.parseAnimo(f.bytes), f.name.replace(/\.animo$/i, ''));
           else entry = await m.media.addMedia(f);

@@ -5,6 +5,7 @@ import { makeZip } from './zip.js';
 import { saveFile } from './platform.js';
 import { progress, toast } from './dialogs.js';
 import { commitFloating } from './tools.js';
+import { backupNow } from './recovery.js';
 import { canvasToBytes, makeCanvas, sleep } from './util.js';
 
 export const baseName = () => (app.fileName && app.fileName !== 'Sans titre' ? app.fileName : 'animation').replace(/[\\/:*?"<>|]/g, '_');
@@ -53,6 +54,7 @@ async function save(bytes, name, label, ext) {
 
 async function guarded(title, fn) {
   commitFloating();
+  await backupNow(); // copie de secours à jour avant une opération lourde
   const pr = progress(title);
   try {
     return await fn(pr);

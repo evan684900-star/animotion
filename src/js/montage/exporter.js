@@ -4,6 +4,7 @@ import { renderFrame, hooks } from './engine.js';
 import { audio, syncMedia, settle, pause } from './player.js';
 import { encodeGIF } from '../gif.js';
 import { saveFile } from '../platform.js';
+import { backupNow } from '../recovery.js';
 import { modal, toast, progress } from '../dialogs.js';
 import { el, escapeHtml, makeCanvas, canvasToBytes, sleep } from '../util.js';
 import { store } from '../state.js';
@@ -140,6 +141,7 @@ const etape = (s) => (typeof s === 'string' ? s : s ? `Image ${s.k} / ${s.n} · 
 
 /** Export vidéo : rapide (décodage + encodage par la carte graphique), sinon enregistrement en temps réel */
 export async function exportVideo(o) {
+  await backupNow(); // copie de secours à jour avant une opération lourde
   const p = M.project;
   const W = even(p.width * o.scale), H = even(p.height * o.scale);
   let cancelled = false;

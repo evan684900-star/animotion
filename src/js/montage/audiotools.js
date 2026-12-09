@@ -1,7 +1,8 @@
 // Mode Montage : outils audio (bruitages générés, changeur de voix, normalisation, réduction du bruit,
 // détection du rythme, isolation de la voix / karaoké). Tout est calculé dans l'appli, sans Internet ni IA.
 import { M, makeClip, commit, clipEnd } from './model.js';
-import { addMedia } from './media.js';
+import { addMedia, hasData } from './media.js';
+import { streamPCM } from './audiostream.js';
 import { addMediaClip, trackFor } from './edit.js';
 import { wsola } from './fastexport.js';
 import { toast, progress } from '../dialogs.js';
@@ -63,9 +64,10 @@ export async function addSfx(i) {
 // ---------------------------------------------------------- lire le son d'un clip
 async function clipAudio(c) {
   const rt = M.media.get(c.media);
-  if (!rt?.bytes) throw new Error('média introuvable');
+  if (!hasData(rt)) throw new Error('média introuvable');
   let buf;
-  try { buf = await new OfflineAudioContext(2, 1, SR).decodeAudioData(rt.bytes.slice().buffer); } catch { throw new Error('ce clip n’a pas de son'); }
+  buf = await streamPCM(rt, SR); // lu par morceaux : pas de copie du fichier entier
+  if (!buf) throw new Error('ce clip n’a pas de son');
   const s = Math.max(0, Math.round(c.in * SR)), n = Math.max(1, Math.min(buf.length - s, Math.round(c.duration * c.speed * SR)));
   return { buf, chans: bufChans(buf).map((d) => d.slice(s, s + n)), n };
 }

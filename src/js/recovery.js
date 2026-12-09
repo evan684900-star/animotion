@@ -104,17 +104,35 @@ function ago(t) {
   return 'le ' + new Date(t).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
 }
 
+// La fenêtre a-t-elle été rechargée après un plantage du moteur d'affichage ?
+// sessionStorage survit à un rechargement de la même fenêtre, mais pas à un vrai redémarrage de l'appli.
+let crashed = false;
+try {
+  crashed = sessionStorage.getItem('animotion.running') === '1';
+  sessionStorage.setItem('animotion.running', '1');
+} catch {}
+export const restartedAfterCrash = () => crashed;
+
 /** Renvoie true si un dessin a été récupéré */
 export async function checkRecovery() {
   const meta = await readMeta();
-  if (!meta) return false;
+  if (!meta) {
+    if (crashed) {
+      await modal({
+        title: 'Animotion a redémarré',
+        content: '<p>Animotion a planté et vient de redémarrer tout seul. Malheureusement, aucune copie de secours récente n’a été trouvée : le travail fait depuis le dernier enregistrement est perdu.</p><p>Astuce : <b>Ctrl+S</b> régulièrement, surtout avant d’importer de grosses vidéos.</p>',
+        buttons: [{ label: 'OK', value: true, primary: true }],
+      });
+    }
+    return false;
+  }
   const isMontage = meta.mode === 'montage';
   const what = isMontage
     ? `Montage vidéo · ${meta.width} × ${meta.height} · ${meta.clips || 0} clip${meta.clips > 1 ? 's' : ''}`
     : `${meta.mode === 'pixel' ? 'Pixel art' : 'Dessin'} · ${meta.width} × ${meta.height} · ${meta.frames} frame${meta.frames > 1 ? 's' : ''}`;
   const choice = await modal({
     title: isMontage ? 'Montage récupéré' : 'Dessin récupéré',
-    content: `<p>Animotion ne s’est pas fermé correctement la dernière fois, mais une copie de secours a été retrouvée :</p>
+    content: `<p>${crashed ? 'Animotion a planté et vient de redémarrer tout seul. Ton travail a été sauvé dans une copie de secours :' : 'Animotion ne s’est pas fermé correctement la dernière fois, mais une copie de secours a été retrouvée :'}</p>
       <div class="recover-card">
         <b>${escapeHtml(meta.fileName || 'Sans titre')}</b>
         <span>${what}</span>

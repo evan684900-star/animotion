@@ -1,6 +1,6 @@
 // Mode Montage : bibliothèque (médias, textes, stickers, formes, effets, transitions, filtres, audio)
 import { M, emitChange, selectedClips, commit, fmtTime, clipEnd } from './model.js';
-import { addMedia, addAnimation, ALL_EXT, EXT, kindOf, parseAnimo } from './media.js';
+import { addMedia, addAnimation, ALL_EXT, EXT, kindOf, parseAnimo, streamable } from './media.js';
 import { addMediaClip, addText, addSticker, addShape, addColor, addEffect, applyToSelection, TEXT_PRESETS, cuts, setTransitions, ANIMATED_STICKERS, addAnimatedSticker } from './edit.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, applyFx, applyTransition } from './fx.js';
 import { renderOnline, stopPreview } from './online.js';
@@ -12,7 +12,8 @@ import { el, escapeHtml, makeCanvas } from '../util.js';
 import { icon } from '../icons.js';
 import { renderShape } from './engine.js';
 import { toast, progress } from '../dialogs.js';
-import { app } from '../state.js';
+import { app, hooks } from '../state.js';
+import { backupNow } from '../recovery.js';
 
 const TABS = [
   ['media', 'open', 'Médias'], ['text', 'text', 'Texte'], ['stickers', 'smile', 'Stickers'], ['shapes', 'shapes', 'Formes'],
@@ -41,6 +42,7 @@ export function initLibrary(container) {
 
 export async function importMediaFiles(files) {
   if (!files?.length) return;
+  await backupNow(); // copie de secours à jour avant une opération lourde
   const pr = files.length > 1 || files.some((f) => kindOf(f.name) === 'video') ? progress('Import des médias') : null;
   const added = [];
   let i = 0;
@@ -52,6 +54,7 @@ export async function importMediaFiles(files) {
         if (obj.mode === 'montage') { toast('Ce fichier est un montage : ouvre-le avec Fichier › Ouvrir'); continue; }
         added.push(await addAnimation(obj, f.name.replace(/\.animo$/i, '')));
       } else added.push(await addMedia(f));
+      f.bytes = null; // libère la mémoire tout de suite
     } catch (e) {
       toast(`Impossible d’importer ${f.name} : ${e.message || e}`, 'error', 6000);
     }
@@ -59,6 +62,7 @@ export async function importMediaFiles(files) {
   pr?.close();
   // premier import d'un projet vide : on place directement les médias visuels sur la timeline
   if (added.length && !M.project.clips.length) for (const m of added) addMediaClip(m);
+  if (added.length) hooks.montage?.setDirty(true); // la liste des médias fait partie du projet : copie de secours
   if (added.length) toast(`${added.length} média${added.length > 1 ? 's' : ''} importé${added.length > 1 ? 's' : ''}`, 'ok');
   current = added.some((m) => m.kind === 'audio') && added.every((m) => m.kind === 'audio') ? 'audio' : 'media';
   render();
@@ -66,7 +70,7 @@ export async function importMediaFiles(files) {
 
 async function pickAndImport(kinds) {
   const exts = kinds ? kinds.flatMap((k) => EXT[k]) : ALL_EXT;
-  importMediaFiles(await openFiles([{ name: 'Médias', extensions: exts }]));
+  importMediaFiles(await openFiles([{ name: 'Médias', extensions: exts }], { skipRead: streamable }));
 }
 
 export function render() {

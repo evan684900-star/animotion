@@ -1,7 +1,8 @@
 // Mode Montage : import des médias (vidéo, audio, image, GIF animé, animation Animotion), miniatures, ondes sonores
 import { M, mediaById, emitChange } from './model.js';
 import { newId, Doc } from '../doc.js';
-import { isTauri, readPath, portableReady, portableDir, joinPath } from '../platform.js';
+import { isTauri, readPath, portableReady, portableDir, joinPath, fileUrl, writeBlobToPath } from '../platform.js';
+import { streamPeaks } from './audiostream.js';
 import { makeCanvas, ctx2d, loadImage, parseLooseJSON, bytesToDataURL } from '../util.js';
 import { compositeFrame } from '../render.js';
 
@@ -21,6 +22,8 @@ const MIME = {
 const ext = (name) => (String(name).split('.').pop() || '').toLowerCase();
 export const kindOf = (name) => Object.keys(EXT).find((k) => EXT[k].includes(ext(name))) || null;
 export const ALL_EXT = Object.values(EXT).flat();
+/** Vidéos et sons : lus morceau par morceau sur le disque, jamais chargés en entier en mémoire */
+export const streamable = (name) => ['video', 'audio'].includes(kindOf(name));
 
 const once = (el, ev, ms = 8000) =>
   new Promise((res, rej) => {
@@ -29,17 +32,25 @@ const once = (el, ev, ms = 8000) =>
     el.addEventListener('error', () => { clearTimeout(t); rej(new Error('fichier illisible')); }, { once: true });
   });
 
-/** Ajoute un média au projet à partir de ses octets. file = { name, bytes, path } */
+/**
+ * Ajoute un média au projet. file = { name, path, bytes, blob } : un chemin seul suffit pour une vidéo ou un son
+ * (lus directement sur le disque), un Blob (fichier glissé) est lu à la demande.
+ */
 export async function addMedia(file, extra = {}) {
   const kind = extra.kind || kindOf(file.name);
   if (!kind) throw new Error(`format non pris en charge (${file.name})`);
   const entry = { id: newId(), kind, name: file.name, path: file.path || null, duration: 0, width: 0, height: 0, hasAudio: false, ...extra.entry };
-  const rt = { bytes: file.bytes, thumbs: [] };
+  const rt = { thumbs: [] };
   M.media.set(entry.id, rt);
-  await hydrate(entry, rt, file.bytes, extra.animo);
+  try {
+    await hydrate(entry, rt, file, extra.animo);
+  } catch (e) {
+    M.media.delete(entry.id);
+    throw e;
+  }
   // dans l'appli : on garde une copie des fichiers sans chemin (glisser-déposer, voix off, image figée…)
   if (isTauri && !entry.path && kind !== 'anim') {
-    try { entry.path = await storeCopy(entry, file.bytes); } catch {}
+    try { entry.path = await storeCopy(entry, file.bytes || rt.blob); } catch {}
   }
   M.project.media.push(entry);
   emitChange('media');
@@ -51,17 +62,18 @@ export async function addAnimation(obj, name) {
   return addMedia({ name: name || 'Animation', bytes: null }, { kind: 'anim', animo: obj });
 }
 
-async function storeCopy(entry, bytes) {
+async function storeCopy(entry, data) {
   await portableReady;
   const safe = entry.name.replace(/[\\/:*?"<>|]/g, '_');
   // mode portable : les copies vont sur la clé, sinon dans les données de l'appli sur le PC
   const path = portableDir('Médias du montage') ? joinPath(portableDir('Médias du montage'), `${entry.id}_${safe}`) : await T.path.join(await T.path.appDataDir(), 'montage-medias', `${entry.id}_${safe}`);
-  await T.core.invoke('write_file', bytes, { headers: { 'x-path': encodeURIComponent(path) } });
+  if (data instanceof Blob) await writeBlobToPath(data, path); // gros fichier : écrit par morceaux
+  else await T.core.invoke('write_file', data, { headers: { 'x-path': encodeURIComponent(path) } });
   return path;
 }
 
 /** Prépare un média en mémoire (adresse lisible, taille, durée, miniatures, onde) */
-async function hydrate(entry, rt, bytes, animo) {
+async function hydrate(entry, rt, file, animo) {
   const k = entry.kind;
   if (k === 'anim') {
     const obj = animo || entry.animo;
@@ -82,7 +94,19 @@ async function hydrate(entry, rt, bytes, animo) {
     rt.thumbs = [{ t: 0, c: compositeFrame(doc, 0, doc.mode === 'pixel' ? s : Math.min(1, 96 / doc.width)) }];
     return;
   }
-  rt.url = URL.createObjectURL(new Blob([bytes], { type: MIME[ext(entry.name)] || '' }));
+  // Avant, le fichier entier passait en mémoire et y était recopié 3 ou 4 fois : une vidéo de quelques minutes
+  // suffisait à faire planter l'affichage dès l'import. Maintenant :
+  //  - vidéo / son avec un chemin (appli) : lus directement sur le disque, morceau par morceau ;
+  //  - sinon : gardés dans un Blob (rangé par Chromium hors de la page, sur disque si besoin), lus à la demande.
+  const type = MIME[ext(entry.name)] || '';
+  const { bytes = null, blob = null } = file || {};
+  if ((k === 'video' || k === 'audio') && !bytes && !blob && entry.path && isTauri) {
+    rt.url = fileUrl(entry.path);
+  } else {
+    rt.blob = blob || (bytes ? new Blob([bytes], { type }) : entry.path ? new Blob([(await readPath(entry.path)).bytes], { type }) : null);
+    if (!rt.blob) throw new Error('introuvable');
+    rt.url = URL.createObjectURL(rt.blob);
+  }
   if (k === 'image') {
     rt.img = await loadImage(rt.url);
     entry.width = rt.img.naturalWidth || rt.img.width;
@@ -93,7 +117,7 @@ async function hydrate(entry, rt, bytes, animo) {
   if (k === 'gif') {
     if ('ImageDecoder' in window) {
       try {
-        const dec = new ImageDecoder({ data: bytes, type: 'image/gif' });
+        const dec = new ImageDecoder({ data: bytes || new Uint8Array(await rt.blob.arrayBuffer()), type: 'image/gif' });
         await dec.tracks.ready;
         const n = Math.min(dec.tracks.selectedTrack.frameCount, 400);
         rt.frames = [];
@@ -117,7 +141,7 @@ async function hydrate(entry, rt, bytes, animo) {
     }
     // pas de décodeur d'animation : image fixe
     entry.kind = 'image';
-    return hydrate(entry, rt, bytes);
+    return hydrate(entry, rt, { blob: rt.blob });
   }
   if (k === 'video' || k === 'audio') {
     const el = document.createElement(k);
@@ -140,7 +164,7 @@ async function hydrate(entry, rt, bytes, animo) {
       entry.height = el.videoHeight;
       makeThumbs(entry, rt, el).catch(() => {});
     }
-    makePeaks(entry, rt, bytes).then((ok) => {
+    makePeaks(entry, rt).then((ok) => {
       if (k === 'video') entry.hasAudio = ok;
       emitChange('media');
     });
@@ -169,25 +193,12 @@ async function makeThumbs(entry, rt, el) {
   el.load();
 }
 
-async function makePeaks(entry, rt, bytes) {
-  try {
-    const ac = new OfflineAudioContext(1, 44100, 44100);
-    const buf = await ac.decodeAudioData(bytes.slice().buffer);
-    const rate = 60; // pics par seconde
-    const ch = buf.getChannelData(0);
-    const per = Math.max(1, Math.floor(buf.sampleRate / rate));
-    const data = new Float32Array(Math.ceil(ch.length / per));
-    for (let i = 0; i < data.length; i++) {
-      let m = 0;
-      for (let j = i * per, e = Math.min(ch.length, j + per); j < e; j++) { const v = Math.abs(ch[j]); if (v > m) m = v; }
-      data[i] = m;
-    }
-    rt.peaks = { rate, data };
-    if (!entry.duration) entry.duration = buf.duration;
-    return true;
-  } catch {
-    return false;
-  }
+async function makePeaks(entry, rt) {
+  const p = await streamPeaks(rt); // piste son lue par morceaux : pas de copie du fichier entier
+  if (!p) return false;
+  rt.peaks = { rate: p.rate, data: p.data };
+  if (!entry.duration) entry.duration = p.duration;
+  return true;
 }
 
 // ---------------------------------------------------------- frames d'une animation / d'un GIF
@@ -231,6 +242,11 @@ async function findMoved(path, projectPath) {
   await portableReady;
   if (portableDir('Médias du montage')) tries.push(joinPath(portableDir('Médias du montage'), base));
   for (const p of tries) {
+    // vidéo / son : on vérifie seulement que le fichier est là (sans le lire en entier)
+    if (streamable(base)) {
+      try { if ((await fetch(fileUrl(p), { headers: { Range: 'bytes=0-0' } })).ok) return { path: p, bytes: null }; } catch {}
+      continue;
+    }
     try { return await readPath(p); } catch {}
   }
   return null;
@@ -247,19 +263,20 @@ export async function loadProjectMedia(project, onProgress, projectPath = null) 
         await hydrate(entry, rt, null);
         continue;
       }
-      let bytes = null;
-      if (entry.data) bytes = new Uint8Array(await (await fetch(entry.data)).arrayBuffer());
-      else if (entry.path && isTauri) {
-        try {
-          bytes = (await readPath(entry.path)).bytes;
-        } catch {
-          const f = await findMoved(entry.path, projectPath);
-          if (f) { bytes = f.bytes; entry.path = f.path; }
-        }
+      if (entry.data) {
+        await hydrate(entry, rt, { blob: await (await fetch(entry.data)).blob() });
+        continue;
       }
-      if (!bytes) throw new Error('introuvable');
-      rt.bytes = bytes;
-      await hydrate(entry, rt, bytes);
+      if (!entry.path || !isTauri) throw new Error('introuvable');
+      try {
+        // vidéo / son : rien n'est lu ici, le lecteur va chercher les morceaux sur le disque
+        await hydrate(entry, rt, streamable(entry.name) ? {} : { bytes: (await readPath(entry.path)).bytes });
+      } catch {
+        const f = await findMoved(entry.path, projectPath);
+        if (!f) throw new Error('introuvable');
+        entry.path = f.path;
+        await hydrate(entry, rt, f.bytes ? { bytes: f.bytes } : {});
+      }
     } catch {
       rt.missing = true;
     }
@@ -274,13 +291,24 @@ export async function serializeProject() {
     delete m.data;
     if (m.kind === 'anim' || m.path) continue;
     const rt = M.media.get(m.id);
-    if (rt?.bytes && embedded + rt.bytes.length < 60e6) {
-      m.data = await bytesToDataURL(rt.bytes, MIME[ext(m.name)] || 'application/octet-stream');
-      embedded += rt.bytes.length;
+    if (rt?.blob && embedded + rt.blob.size < 60e6 && m.kind !== 'anim') {
+      m.data = await bytesToDataURL(await mediaBytes(rt), MIME[ext(m.name)] || 'application/octet-stream');
+      embedded += rt.blob.size;
     }
   }
   return p;
 }
+
+/** Octets d'un média, relus à la demande (copie temporaire : ne pas les garder) */
+export async function mediaBytes(rt) {
+  if (rt?.blob) return new Uint8Array(await rt.blob.arrayBuffer());
+  if (rt?.url) return new Uint8Array(await (await fetch(rt.url)).arrayBuffer());
+  return null;
+}
+/** Le média a-t-il un contenu lisible (Blob ou fichier sur le disque) ? */
+export const hasData = (rt) => !!(rt && !rt.missing && (rt.blob || rt.url));
+/** Source pour la bibliothèque vidéo (lecture par morceaux, jamais le fichier entier) */
+export const mediaSource = (B, rt) => (rt.blob ? new B.BlobSource(rt.blob) : new B.UrlSource(rt.url));
 
 export const isMissing = (id) => !!M.media.get(id)?.missing;
 export const runtime = (id) => M.media.get(id);

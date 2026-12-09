@@ -9,7 +9,7 @@ import { initTimeline, renderTimeline, updatePlayhead, setZoom } from './timelin
 import { initInspector, render as renderInspector } from './inspector.js';
 import { initLibrary, render as renderLibrary, importMediaFiles, pickAndImport } from './library.js';
 import * as E from './edit.js';
-import { loadProjectMedia, serializeProject, addAnimation } from './media.js';
+import { loadProjectMedia, serializeProject, addAnimation, streamable } from './media.js';
 import { showMontageExport } from './exporter.js';
 import { app, hooks, emit, store } from '../state.js';
 import { el, escapeHtml, baseName } from '../util.js';
@@ -738,7 +738,7 @@ export async function sendToMontage() {
 /** Fichiers glissés sur la fenêtre pendant le montage */
 export async function dropFiles(list) {
   const files = [];
-  for (const f of list) files.push({ path: null, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+  for (const f of list) files.push(streamable(f.name) ? { path: null, name: f.name, bytes: null, blob: f } : { path: null, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
   await importMediaFiles(files);
 }
 

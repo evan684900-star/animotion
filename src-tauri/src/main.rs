@@ -39,6 +39,12 @@ fn write_file(request: Request<'_>) -> Result<(), String> {
             if let Some(parent) = std::path::Path::new(&path).parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
+            // x-append : ajoute au bout du fichier (gros fichiers envoyés par morceaux, sans tout charger en mémoire)
+            if request.headers().get("x-append").is_some() {
+                use std::io::Write;
+                let mut f = std::fs::OpenOptions::new().append(true).create(true).open(&path).map_err(|e| e.to_string())?;
+                return f.write_all(bytes).map_err(|e| e.to_string());
+            }
             std::fs::write(&path, bytes).map_err(|e| e.to_string())
         }
         _ => Err("contenu invalide".into()),

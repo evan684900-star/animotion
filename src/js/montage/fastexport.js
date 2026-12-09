@@ -6,6 +6,8 @@ import { M, trackById } from './model.js';
 import { playsAt, mediaTimeAt, renderFrame, frameSource } from './engine.js';
 import { settle } from './player.js';
 import { makeCanvas } from '../util.js';
+import { hasData, mediaSource } from './media.js';
+import { streamPCM } from './audiostream.js';
 
 const SR = 48000;
 let MB = null;
@@ -21,7 +23,7 @@ export async function frameProvider(times, maxSide) {
   const inputs = new Map();
   const entries = [];
   for (const c of M.project.clips) {
-    if (c.type !== 'video' || trackById(c.track)?.hidden || !M.media.get(c.media)?.bytes) continue;
+    if (c.type !== 'video' || trackById(c.track)?.hidden || !hasData(M.media.get(c.media))) continue;
     const list = [];
     for (const t of times) if (playsAt(c, t)) list.push(Math.max(0, mediaTimeAt(c, t)));
     if (list.length) entries.push({ c, list, it: null, n: 0, last: null, failed: false });
@@ -30,7 +32,7 @@ export async function frameProvider(times, maxSide) {
     if (!inputs.has(id)) {
       inputs.set(id, (async () => {
         try {
-          const input = new B.Input({ source: new B.BufferSource(M.media.get(id).bytes), formats: B.ALL_FORMATS });
+          const input = new B.Input({ source: mediaSource(B, M.media.get(id)), formats: B.ALL_FORMATS });
           const vt = await input.getPrimaryVideoTrack();
           return { input, vt: vt && (await vt.canDecode()) ? vt : null };
         } catch {
@@ -125,10 +127,10 @@ const gainAt = (c, t) => {
 
 async function decodeAudio(id) {
   const rt = M.media.get(id);
-  if (!rt?.bytes) return null;
+  if (!hasData(rt)) return null;
   if (rt.pcm === undefined) {
     try {
-      rt.pcm = await new OfflineAudioContext(2, 1, SR).decodeAudioData(rt.bytes.slice().buffer);
+      rt.pcm = await streamPCM(rt, SR); // null : vidéo sans piste son
     } catch {
       rt.pcm = null; // vidéo sans piste son
     }

@@ -69,15 +69,31 @@ export async function openFile(filters) {
   });
 }
 
-/** Ouvre plusieurs fichiers d'un coup. Renvoie [{ path, name, bytes }] */
-export async function openFiles(filters) {
+/** Adresse pour lire un fichier du disque morceau par morceau (vidéo, son) sans le charger en mémoire */
+export const fileUrl = (path) => (isTauri && path ? T.core.convertFileSrc(path) : null);
+
+/** Écrit un gros Blob sur le disque par morceaux de 16 Mo (jamais tout en mémoire d'un coup) */
+export async function writeBlobToPath(blob, path) {
+  const CH = 16 * 1024 * 1024;
+  for (let at = 0; at < blob.size || at === 0; at += CH) {
+    const part = new Uint8Array(await blob.slice(at, at + CH).arrayBuffer());
+    await T.core.invoke('write_file', part, { headers: { 'x-path': encodeURIComponent(path), ...(at ? { 'x-append': '1' } : {}) } });
+    if (!blob.size) break;
+  }
+}
+
+/**
+ * Ouvre plusieurs fichiers d'un coup. Renvoie [{ path, name, bytes }].
+ * skipRead(nom) = true : le fichier n'est pas lu (bytes: null), on garde seulement son chemin (grosses vidéos)
+ */
+export async function openFiles(filters, { skipRead } = {}) {
   if (isTauri) {
     await portableReady;
     const paths = await T.dialog.open({ multiple: true, directory: false, filters, ...(portable ? { defaultPath: portable.root } : {}) });
     if (!paths) return [];
     const list = Array.isArray(paths) ? paths : [paths];
     const out = [];
-    for (const p of list) out.push(await readPath(p));
+    for (const p of list) out.push(skipRead?.(baseName(p)) ? { path: p, name: baseName(p), bytes: null } : await readPath(p));
     return out;
   }
   return new Promise((resolve) => {
@@ -87,7 +103,8 @@ export async function openFiles(filters) {
     input.accept = filters.flatMap((f) => f.extensions.map((e) => '.' + e)).join(',');
     input.onchange = async () => {
       const out = [];
-      for (const f of input.files) out.push({ path: null, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
+      // un fichier choisi est déjà un Blob lu depuis le disque à la demande : pas besoin de le copier en mémoire
+      for (const f of input.files) out.push(skipRead?.(f.name) ? { path: null, name: f.name, bytes: null, blob: f } : { path: null, name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) });
       resolve(out);
     };
     input.addEventListener('cancel', () => resolve([]));
