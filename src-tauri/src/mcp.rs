@@ -27,7 +27,8 @@ Pour des animations procédurales en pixel art (feu, pluie, particules, plasma, 
 Montage vidéo : montage_open, montage_import, montage_add (texte, formes, autocollants, effets, bruitages), montage_update (position, filtres, transitions, animations, étalonnage…), montage_edit, montage_list pour les noms disponibles, montage_frame_image pour vérifier, montage_export. \
 L'utilisateur voit tes actions en direct (souris fantôme) : travaille par étapes lisibles. \
 Vérifie ton travail avec get_frame_image. Ne jette jamais le travail non enregistré de l'utilisateur sans son accord (discard_changes). \
-Tout ce que tu fais est annulable par l'utilisateur avec Ctrl+Z.";
+Tout ce que tu fais est annulable par l'utilisateur avec Ctrl+Z. \
+Si Animotion plante (écran noir, manque de mémoire…), tu en es prévenu dans la réponse suivante ; app_health donne la raison exacte et ce qui se passait juste avant.";
 
 // ------------------------------------------------------------------ côté fenêtre : serveur local
 
@@ -38,7 +39,7 @@ pub struct McpState {
 }
 
 /// Dossier de données de l'appli, calculé sans Tauri (le pont n'a pas de fenêtre)
-fn data_dir() -> PathBuf {
+pub(crate) fn data_dir() -> PathBuf {
     #[cfg(windows)]
     let base = std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
     #[cfg(not(windows))]
@@ -113,6 +114,15 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
         return write_http(&mut out, 403, r#"{"error":"accès refusé"}"#);
     }
     let req: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
+    let tool = req["tool"].as_str().unwrap_or("").to_string();
+
+    // carnet de santé : répondu ici, sans passer par la fenêtre (marche même si l'affichage est planté)
+    if tool == "app_health" {
+        let text = serde_json::to_string_pretty(&crate::health::report()).unwrap_or_default();
+        return write_http(&mut out, 200, &json!({ "content": [{ "type": "text", "text": text }] }).to_string());
+    }
+    crate::health::set_tool(Some(tool.clone()));
+    crate::health::activity(&format!("Claude : {tool}"), "claude");
 
     // on transmet l'action à la fenêtre (JavaScript) et on attend sa réponse
     let state = app.state::<McpState>();
@@ -124,7 +134,32 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
         json!({ "content": [{ "type": "text", "text": "Animotion n'a pas répondu à temps." }], "isError": true }).to_string()
     });
     state.pending.lock().unwrap().remove(&id);
+    crate::health::set_tool(None);
+    // plantage pas encore signalé à Claude : on le lui dit en tête de la réponse
+    let answer = match crate::health::take_notice() {
+        Some(notice) => {
+            let mut v: Value = serde_json::from_str(&answer).unwrap_or_else(|_| json!({ "content": [] }));
+            if let Some(list) = v["content"].as_array_mut() {
+                list.insert(0, json!({ "type": "text", "text": notice }));
+            }
+            v.to_string()
+        }
+        None => answer,
+    };
     write_http(&mut out, 200, &answer)
+}
+
+/// L'affichage a planté : les actions de Claude en attente n'auront jamais de réponse, on les termine tout de suite
+#[cfg_attr(not(windows), allow(dead_code))]
+pub fn fail_pending(app: &tauri::AppHandle, why: &str) {
+    let state = app.state::<McpState>();
+    let list: Vec<_> = state.pending.lock().unwrap().drain().collect();
+    for (_, tx) in list {
+        let _ = tx.send(
+            json!({ "content": [{ "type": "text", "text": format!("Animotion a planté pendant cette action ({why}). L'appli redémarre toute seule ; attends quelques secondes puis vérifie l'état (get_state / montage_state). Le travail non enregistré a pu être perdu.") }], "isError": true })
+                .to_string(),
+        );
+    }
 }
 
 fn write_http(out: &mut TcpStream, code: u16, body: &str) -> std::io::Result<()> {

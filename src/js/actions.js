@@ -4,7 +4,7 @@ import { structural, clearHistory } from './history.js';
 import { requestRender, fitView, fitTiles } from './view.js';
 import { commitFloating, applyToSelection, setTool } from './tools.js';
 import { toast, form, modal, confirmDialog } from './dialogs.js';
-import { saveFile, openFile, readPath, isTauri, setWindowTitle } from './platform.js';
+import { saveFile, openFile, readPath, isTauri, setWindowTitle, logActivity } from './platform.js';
 import { ctx2d, makeCanvas, loadImage, bytesToDataURL, mimeFromName, baseName, normalizeHex, parseLooseJSON } from './util.js';
 import { PALETTES, SIZE_PRESETS } from './palettes.js';
 import { showStart, hideStart } from './start.js';
@@ -290,6 +290,7 @@ export function updateTitle() {
 
 export function setDoc(doc, meta = {}) {
   if (montageOpen()) hooks.montage.close(true);
+  logActivity(`Projet ouvert : ${meta.name || 'Sans titre'} (${doc.mode}, ${doc.width}×${doc.height}, ${doc.frames.length} frames, ${doc.layers.length} calques)`);
   stopPlay();
   app.doc = doc;
   app.mode = doc.mode;

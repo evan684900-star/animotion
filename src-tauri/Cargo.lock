@@ -53,6 +53,7 @@ dependencies = [
  "tauri-plugin-dialog",
  "ureq",
  "webview2-com",
+ "windows-core",
 ]
 
 [[package]]

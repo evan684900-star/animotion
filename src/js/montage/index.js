@@ -15,7 +15,7 @@ import { app, hooks, emit, store } from '../state.js';
 import { el, escapeHtml, baseName } from '../util.js';
 import { icon } from '../icons.js';
 import { modal, toast, progress, isModalOpen } from '../dialogs.js';
-import { saveFile, setWindowTitle, isTauri } from '../platform.js';
+import { saveFile, setWindowTitle, isTauri, logActivity } from '../platform.js';
 import { showStart, hideStart } from '../start.js';
 import { clearRecovery } from '../recovery.js';
 import { confirmLoseChanges, addRecent, openProject } from '../actions.js';
@@ -604,6 +604,7 @@ function normalize(o) {
 /** Ouvre le mode montage : obj = projet chargé (ou null pour un nouveau), meta = { width, height, fps, path, name } */
 export async function openMontage(obj = null, meta = {}) {
   if (app.doc && app.dirty && !(await confirmLoseChanges())) return false;
+  logActivity(obj ? `Montage : ouverture de « ${meta.name || 'montage'} » (${obj.media?.length || 0} médias, ${obj.clips?.length || 0} clips)` : 'Montage : nouveau montage');
   if (isMontageOpen() && !(await closeMontage())) return false;
   let project;
   try {

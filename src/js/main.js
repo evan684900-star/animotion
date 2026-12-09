@@ -9,7 +9,12 @@ import { initTimeline } from './timeline.js';
 import { showStart } from './start.js';
 import { isModalOpen, toast } from './dialogs.js';
 import { showShortcuts, showTutorial } from './help.js';
-import { toggleFullscreen, portableReady } from './platform.js';
+import { toggleFullscreen, portableReady, logActivity } from './platform.js';
+
+// Erreurs inattendues : notées dans le carnet de santé (Claude les voit avec app_health)
+window.addEventListener('error', (e) => logActivity(`Erreur : ${e.message} (${String(e.filename || '').split('/').pop()}:${e.lineno})`, 'erreur'));
+window.addEventListener('unhandledrejection', (e) => logActivity(`Erreur : ${e.reason?.message || e.reason}`, 'erreur'));
+logActivity('Interface chargée');
 import { LOGO } from './icons.js';
 import { initLayout, toggleLayout, setUiScale, layout } from './layout.js';
 import { watchUpdates, showWhatsNew, checkUpdateResult } from './update.js';

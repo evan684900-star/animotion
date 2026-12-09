@@ -2,7 +2,7 @@ import { app, store } from './state.js';
 import { compositeFrame } from './render.js';
 import { encodeGIF } from './gif.js';
 import { makeZip } from './zip.js';
-import { saveFile } from './platform.js';
+import { saveFile, logActivity } from './platform.js';
 import { progress, toast } from './dialogs.js';
 import { commitFloating } from './tools.js';
 import { backupNow } from './recovery.js';
@@ -55,6 +55,7 @@ async function save(bytes, name, label, ext) {
 async function guarded(title, fn) {
   commitFloating();
   await backupNow(); // copie de secours à jour avant une opération lourde
+  logActivity(`${title} (${app.doc?.width}×${app.doc?.height}, ${app.doc?.frames.length} frames, ${app.doc?.layers.length} calques)`);
   const pr = progress(title);
   try {
     return await fn(pr);

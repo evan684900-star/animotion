@@ -8,6 +8,14 @@
   }
  },
  {
+  "name": "app_health",
+  "description": "Carnet de santé d'Animotion : plantages (écran noir, manque de mémoire, affichage bloqué, fermeture brutale…) avec leur raison exacte, l'heure, ton action en cours à ce moment-là et ce que faisait l'appli juste avant, plus les erreurs récentes. Répond même si l'affichage est planté. À appeler quand une action échoue bizarrement, ne répond pas, ou après un avertissement de plantage.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {}
+  }
+ },
+ {
   "name": "new_project",
   "description": "Crée un nouveau projet vide. mode 'pixel' = pixel art sur grille, 'vector' = dessin vectoriel. Refuse si le projet ouvert a des modifications non enregistrées, sauf discard_changes: true (à n'utiliser que si l'utilisateur l'a demandé).",
   "inputSchema": {

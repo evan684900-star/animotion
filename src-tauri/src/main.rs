@@ -3,6 +3,7 @@
 
 use tauri::ipc::{InvokeBody, Request, Response};
 
+mod health;
 mod mcp;
 
 /// Décode un chemin encodé avec encodeURIComponent côté JS (les en-têtes HTTP doivent rester en ASCII).
@@ -371,25 +372,57 @@ async fn discord_clear(discord: tauri::State<'_, Discord>) -> Result<(), String>
     Ok(())
 }
 
-/// Si le moteur d'affichage (WebView2) plante — trop de mémoire prise par l'appli ou par un autre logiciel —
-/// la fenêtre restait noire et figée. On recharge l'appli : au démarrage, elle propose de reprendre
-/// la copie de secours du projet.
+/// Surveille le moteur d'affichage (WebView2). S'il plante — trop de mémoire prise par l'appli ou par un autre
+/// logiciel — la fenêtre restait noire et figée : on la recharge (au démarrage, l'appli propose la copie de
+/// secours). Chaque problème est noté avec sa raison dans le carnet de santé, et Claude en est prévenu.
 #[cfg(windows)]
-fn watch_crashes(wv: tauri::webview::PlatformWebview) {
-    use webview2_com::Microsoft::Web::WebView2::Win32::{
-        COREWEBVIEW2_PROCESS_FAILED_KIND, COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED,
-    };
+fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::ProcessFailedEventHandler;
+    use windows_core::Interface;
     unsafe {
         let Ok(core) = wv.controller().CoreWebView2() else { return };
-        let handler = ProcessFailedEventHandler::create(Box::new(|webview, args| {
+        let handler = ProcessFailedEventHandler::create(Box::new(move |webview, args| {
             let (Some(webview), Some(args)) = (webview, args) else { return Ok(()) };
             let mut kind = COREWEBVIEW2_PROCESS_FAILED_KIND::default();
             args.ProcessFailedKind(&mut kind)?;
-            // seulement un vrai plantage : une appli qui rame (long export) ne doit pas être rechargée
+            // détails (raison, code de sortie, processus) : versions récentes de WebView2
+            let (mut reason, mut code, mut desc) = (None, None, String::new());
+            if let Ok(a2) = args.cast::<ICoreWebView2ProcessFailedEventArgs2>() {
+                let mut r = COREWEBVIEW2_PROCESS_FAILED_REASON::default();
+                if a2.Reason(&mut r).is_ok() {
+                    reason = Some(r);
+                }
+                let mut c = 0i32;
+                if a2.ExitCode(&mut c).is_ok() {
+                    code = Some(c);
+                }
+                let mut p = windows_core::PWSTR::null();
+                if a2.ProcessDescription(&mut p).is_ok() && !p.is_null() {
+                    desc = p.to_string().unwrap_or_default();
+                }
+            }
+            let why = match reason {
+                Some(COREWEBVIEW2_PROCESS_FAILED_REASON_OUT_OF_MEMORY) => "manque de mémoire",
+                Some(COREWEBVIEW2_PROCESS_FAILED_REASON_CRASHED) => "plantage du moteur",
+                Some(COREWEBVIEW2_PROCESS_FAILED_REASON_UNRESPONSIVE) => "ne répondait plus",
+                Some(COREWEBVIEW2_PROCESS_FAILED_REASON_TERMINATED) => "arrêté par un autre programme ou par Windows",
+                Some(COREWEBVIEW2_PROCESS_FAILED_REASON_LAUNCH_FAILED) => "n'a pas pu démarrer",
+                Some(COREWEBVIEW2_PROCESS_FAILED_REASON_PROFILE_DELETED) => "dossier de données supprimé",
+                _ => "raison inconnue",
+            };
             if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
-                eprintln!("Le moteur d'affichage s'est arrêté : rechargement d'Animotion");
+                // vrai plantage de l'affichage : on recharge (une appli qui rame n'est jamais rechargée)
+                crate::health::crash("affichage planté", why, code, &desc, true);
+                crate::mcp::fail_pending(&app, &format!("l'affichage s'est arrêté : {why}"));
                 webview.Reload()?;
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE {
+                crate::health::crash("affichage bloqué", "l'interface ne répondait plus (calcul très long ou blocage)", code, &desc, false);
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED {
+                crate::health::crash("processus graphique arrêté", why, code, &desc, false);
+            } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
+                crate::health::crash("moteur WebView2 arrêté", why, code, &desc, false);
+                crate::mcp::fail_pending(&app, &format!("le moteur WebView2 s'est arrêté : {why}"));
             }
             Ok(())
         }));
@@ -432,6 +465,7 @@ fn main() {
         .manage(Discord::default())
         .manage(mcp::McpState::default())
         .setup(|app| {
+            health::init(); // détecte une fermeture brutale de la dernière session
             mcp::start_server(app.handle().clone());
             // la fenêtre est créée ici pour pouvoir ranger les réglages sur la clé en mode portable
             let cfg = app.config().app.windows.first().cloned().ok_or("fenêtre absente de la configuration")?;
@@ -441,7 +475,10 @@ fn main() {
             }
             let w = win.build()?;
             #[cfg(windows)]
-            let _ = w.with_webview(watch_crashes);
+            {
+                let handle = app.handle().clone();
+                let _ = w.with_webview(move |wv| watch_crashes(wv, handle));
+            }
             #[cfg(not(windows))]
             let _ = w;
             Ok(())
@@ -461,8 +498,14 @@ fn main() {
             discord_clear,
             mcp::mcp_reply,
             mcp::mcp_install,
-            mcp::mcp_exe_path
+            mcp::mcp_exe_path,
+            health::app_activity
         ])
-        .run(tauri::generate_context!())
-        .expect("erreur au lancement d'Animotion");
+        .build(tauri::generate_context!())
+        .expect("erreur au lancement d'Animotion")
+        .run(|_, event| {
+            if let tauri::RunEvent::Exit = event {
+                health::clean_exit(); // fermeture normale : ce n'est pas un plantage
+            }
+        });
 }

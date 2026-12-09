@@ -5,6 +5,17 @@ import { baseName } from './util.js';
 const T = window.__TAURI__;
 export const isTauri = !!(T && T.core);
 
+/**
+ * Note une activité importante (import, export, ouverture…) ou une erreur dans le carnet de santé de l'appli.
+ * Si l'appli plante, Claude saura ce qui se passait juste avant (outil app_health).
+ */
+export function logActivity(text, kind = 'action') {
+  if (!isTauri) return;
+  const mem = performance.memory?.usedJSHeapSize;
+  const t = mem ? `${text} [mémoire JS ${Math.round(mem / 1048576)} Mo]` : text;
+  T.core.invoke('app_activity', { text: t, kind }).catch(() => {});
+}
+
 // ---------------------------------------------------------- mode portable (clé USB, disque externe)
 /** { root, created } quand Animotion tourne hors du disque de Windows, sinon null */
 export let portable = null;

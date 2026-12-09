@@ -265,6 +265,8 @@ function rectOps(x, y, w, h, col, fill, size = 1) {
 // ---------------------------------------------------------- Les actions
 const TOOLS = {
   get_state: () => text(summary()),
+  // dans l'appli, app_health est répondu directement par la partie Windows (même si l'affichage est planté)
+  app_health: () => text({ info: 'Le carnet de santé complet est tenu par l’appli Windows. Ici (navigateur), aucun plantage n’est enregistré.' }),
 
   new_project({ mode = 'pixel', width, height, fps = 12, discard_changes }) {
     guardDirty(discard_changes);

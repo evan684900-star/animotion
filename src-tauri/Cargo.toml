@@ -27,3 +27,4 @@ strip = true
 [target.'cfg(windows)'.dependencies]
 # même version que celle utilisée par Tauri : pour relancer l'affichage s'il plante
 webview2-com = "0.39"
+windows-core = "0.62"

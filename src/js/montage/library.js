@@ -7,7 +7,7 @@ import { renderOnline, stopPreview } from './online.js';
 import { SFX, addSfx, previewSfx, renderSfx } from './audiotools.js';
 import { myFilters, createFilter, deleteFilter, applyFilter } from './myfilters.js';
 import { EFFECTS, TRANSITIONS, FILTERS } from './engine.js';
-import { openFiles } from '../platform.js';
+import { openFiles, logActivity } from '../platform.js';
 import { el, escapeHtml, makeCanvas } from '../util.js';
 import { icon } from '../icons.js';
 import { renderShape } from './engine.js';
@@ -48,6 +48,7 @@ export async function importMediaFiles(files) {
   let i = 0;
   for (const f of files) {
     pr?.set(i++ / files.length, `Import de ${f.name}…`);
+    logActivity(`Montage : import de ${f.name}${f.blob ? ` (${Math.round(f.blob.size / 1048576)} Mo)` : f.bytes ? ` (${Math.round(f.bytes.length / 1048576)} Mo)` : ''}${f.path ? ' depuis le disque' : ''}`);
     try {
       if (kindOf(f.name) === 'anim') {
         const obj = parseAnimo(f.bytes);
