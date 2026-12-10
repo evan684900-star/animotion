@@ -16,6 +16,19 @@
   }
  },
  {
+  "name": "job_status",
+  "description": "Suit une tâche de fond (export long). export et montage_export répondent au bout de 40 s maximum : si l'export n'est pas fini, ils renvoient un numéro de tâche et continuent en arrière-plan. job_status donne l'avancement, puis le résultat (fichier écrit) ou l'erreur. Pendant une tâche de fond, seules les lectures (get_*, list_*, montage_state…) sont permises.",
+  "inputSchema": {
+   "type": "object",
+   "properties": {
+    "job": {
+     "type": "integer",
+     "description": "Numéro de tâche (défaut : la tâche en cours ou la dernière)"
+    }
+   }
+  }
+ },
+ {
   "name": "new_project",
   "description": "Crée un nouveau projet vide. mode 'pixel' = pixel art sur grille, 'vector' = dessin vectoriel. Refuse si le projet ouvert a des modifications non enregistrées, sauf discard_changes: true (à n'utiliser que si l'utilisateur l'a demandé).",
   "inputSchema": {
@@ -330,7 +343,7 @@
  },
  {
   "name": "export",
-  "description": "Exporte l'animation : format 'gif', 'png' (frame sélectionnée), 'sequence' (zip de PNG), 'spritesheet', 'webm' ou 'mp4'. Sans path : dans Documents\\Animotion. scale = agrandissement (pixel art : 1 à 32). Renvoie le chemin du fichier.",
+  "description": "Exporte l'animation : format 'gif', 'png' (frame sélectionnée), 'sequence' (zip de PNG), 'spritesheet', 'webm' ou 'mp4'. Sans path : dans Documents\\Animotion. scale = agrandissement (pixel art : 1 à 32). Renvoie le chemin du fichier. Si l'export dure plus de 40 s, il continue en arrière-plan : la réponse donne un numéro de tâche à suivre avec job_status.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1762,7 +1775,7 @@
  },
  {
   "name": "montage_export",
-  "description": "Exporte le montage : mp4 ou webm (rapide, par la carte graphique), gif, ou png (image de la tête de lecture ou de time). Sans path : Documents\\Animotion. from/to : passage en secondes.",
+  "description": "Exporte le montage : mp4 ou webm (rapide, par la carte graphique), gif, ou png (image de la tête de lecture ou de time). Sans path : Documents\\Animotion. from/to : passage en secondes. Si l'export dure plus de 40 s, il continue en arrière-plan : la réponse donne un numéro de tâche à suivre avec job_status.",
   "inputSchema": {
    "type": "object",
    "properties": {

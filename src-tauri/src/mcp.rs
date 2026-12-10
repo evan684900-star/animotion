@@ -28,6 +28,7 @@ Montage vidéo : montage_open, montage_import, montage_add (texte, formes, autoc
 L'utilisateur voit tes actions en direct (souris fantôme) : travaille par étapes lisibles. \
 Vérifie ton travail avec get_frame_image. Ne jette jamais le travail non enregistré de l'utilisateur sans son accord (discard_changes). \
 Tout ce que tu fais est annulable par l'utilisateur avec Ctrl+Z. \
+Les exports longs continuent en arrière-plan : suis-les avec job_status (n'enregistre ni ne modifie rien pendant ce temps). \
 Si Animotion plante (écran noir, manque de mémoire…), tu en es prévenu dans la réponse suivante ; app_health donne la raison exacte et ce qui se passait juste avant.";
 
 // ------------------------------------------------------------------ côté fenêtre : serveur local

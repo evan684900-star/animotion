@@ -21,7 +21,7 @@ import { bbox, shapePath } from './render.js';
 import { renderAdjust } from './imageedit.js';
 import { fitView, setZoom } from './view.js';
 import { PALETTES } from './palettes.js';
-import { toast, modal } from './dialogs.js';
+import { toast, modal, progressState } from './dialogs.js';
 import { parseLooseJSON, ctx2d, el, escapeHtml, makeCanvas, cloneCanvas, normalizeHex } from './util.js';
 
 const T = window.__TAURI__;
@@ -264,7 +264,12 @@ function rectOps(x, y, w, h, col, fill, size = 1) {
 
 // ---------------------------------------------------------- Les actions
 const TOOLS = {
-  get_state: () => text(summary()),
+  get_state: () => text({ ...summary(), ...(runningJob ? { tache_de_fond: jobInfo(runningJob) } : {}) }),
+  job_status: ({ job } = {}) => {
+    const j = job !== undefined ? jobs.get(+job) : runningJob || [...jobs.values()].pop();
+    need(j, job !== undefined ? `Tâche ${job} inconnue.` : 'Aucune tâche de fond.');
+    return text(jobInfo(j));
+  },
   // dans l'appli, app_health est répondu directement par la partie Windows (même si l'affichage est planté)
   app_health: () => text({ info: 'Le carnet de santé complet est tenu par l’appli Windows. Ici (navigateur), aucun plantage n’est enregistré.' }),
 
@@ -1043,10 +1048,32 @@ function badge(tool) {
 }
 
 /** Exécute une action de Claude et renvoie la réponse MCP (aussi utilisée par les tests) */
+// ---------------------------------------------------------- tâches de fond (longs exports)
+// Claude n'attend jamais plus de JOB_WAIT : au-delà, il reçoit un numéro de tâche et suit l'avancement avec
+// job_status. Avant, un long export dépassait le délai et Claude ne savait plus où il en était.
+const JOB_WAIT = () => globalThis.__jobWait ?? 40000;
+const BACKGROUND = new Set(['export', 'montage_export']);
+const jobs = new Map();
+let jobSeq = 0, runningJob = null;
+// pendant une tâche de fond, seules les lectures sont permises (enregistrer ou modifier en même temps a fait planter l'appli)
+const READ_ONLY = /^(get_|list_|read_|job_status$|app_health$|montage_state$|montage_list$|montage_frame_image$)/;
+const pct = (q) => Math.round(Math.max(0, Math.min(1, q || 0)) * 100);
+function jobInfo(j) {
+  const base = { tache: j.id, outil: j.tool, duree_s: Math.round(((j.end || Date.now()) - j.start) / 1000) };
+  if (j.state === 'running') return { ...base, statut: 'en cours', avancement: `${pct(progressState.q)} %`, etape: progressState.text || undefined, conseil: 'Rappelle job_status dans 20 à 60 s.' };
+  if (j.state === 'error') return { ...base, statut: 'échec', erreur: j.error };
+  return { ...base, statut: 'terminé', resultat: j.result };
+}
+
 export async function runTool(tool, args) {
   try {
     const fn = TOOLS[tool];
     need(fn, `Outil inconnu : ${tool}`);
+    if (runningJob && !READ_ONLY.test(tool)) {
+      const i = jobInfo(runningJob);
+      throw new UserError(`Une tâche de fond est en cours (${i.outil}, tâche ${i.tache}, ${i.avancement}) : attends qu'elle finisse avant d'enregistrer ou de modifier quoi que ce soit (suis-la avec job_status).`);
+    }
+    if (BACKGROUND.has(tool)) return await runJob(tool, fn, args || {});
     if (!KEEP_FLOATING.has(tool)) {
       commitFloating();
       if (tool !== 'play' && tool !== 'montage_play') A.stopPlay();
@@ -1057,6 +1084,32 @@ export async function runTool(tool, args) {
   } catch (e) {
     return { content: [{ type: 'text', text: e instanceof UserError ? e.message : 'Erreur : ' + (e.message || e) }], isError: true };
   }
+}
+
+async function runJob(tool, fn, args) {
+  commitFloating();
+  A.stopPlay();
+  badge(tool);
+  const j = { id: ++jobSeq, tool, start: Date.now(), state: 'running' };
+  jobs.set(j.id, j);
+  runningJob = j;
+  const done = (async () => {
+    try {
+      const r = await fn(args);
+      if (r?.isError) { j.state = 'error'; j.error = r.content?.[0]?.text; }
+      else { j.state = 'done'; j.result = r?.content?.[0]?.text ? (() => { try { return JSON.parse(r.content[0].text); } catch { return r.content[0].text; } })() : r; }
+    } catch (e) {
+      j.state = 'error';
+      j.error = e instanceof UserError ? e.message : 'Erreur : ' + (e.message || e);
+    } finally {
+      j.end = Date.now();
+      if (runningJob === j) runningJob = null;
+    }
+  })();
+  await Promise.race([done, new Promise((r) => setTimeout(r, JOB_WAIT()))]);
+  if (j.state === 'running') return text({ ...jobInfo(j), info: 'Cet export est long : il continue en arrière-plan.' });
+  if (j.state === 'error') return { content: [{ type: 'text', text: j.error }], isError: true };
+  return text(j.result);
 }
 
 export function initMcp() {

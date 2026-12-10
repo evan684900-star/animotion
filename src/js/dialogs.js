@@ -133,7 +133,11 @@ export function toast(msg, kind = 'info', ms = 2600) {
   }, ms);
 }
 
+/** Dernière barre de progression affichée (suivi des tâches de fond de Claude) */
+export const progressState = { title: '', q: 0, text: '', open: false };
+
 export function progress(title, { onCancel } = {}) {
+  Object.assign(progressState, { title, q: 0, text: '', open: true });
   const ov = el('div', 'modal-overlay');
   const box = el('div', 'modal', `<div class="modal-head"><h2>${escapeHtml(title)}</h2></div>
     <div class="modal-body"><div class="progress"><div class="bar"></div></div><p class="ptext">Préparation…</p></div>`);
@@ -156,8 +160,11 @@ export function progress(title, { onCancel } = {}) {
     set(p, text) {
       bar.style.width = Math.round(Math.max(0, Math.min(1, p)) * 100) + '%';
       if (text) txt.textContent = text;
+      progressState.q = p;
+      if (text) progressState.text = text;
     },
     close() {
+      progressState.open = false;
       ov.remove();
     },
   };
