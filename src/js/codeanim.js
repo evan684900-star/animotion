@@ -5,7 +5,7 @@ import { modal, toast } from './dialogs.js';
 import { structural } from './history.js';
 import { requestRender, fitView } from './view.js';
 import { commitFloating } from './tools.js';
-import { Doc } from './doc.js';
+import { Doc, unpackCel } from './doc.js';
 import * as A from './actions.js';
 import { icon } from './icons.js';
 import { runCodeAnimation, API_DOC, API_NAMES } from './codeanim-engine.js';
@@ -51,11 +51,19 @@ export async function applyCodeResult(res, { dest = 'layers', from = 'current', 
     res.order.forEach((name, li) => {
       const L = targets[li];
       for (let k = 0; k < res.n; k++) {
-        const F = d.frames[start + k], cel = d.getCel(L.id, F.id), c = ctx2d(cel);
+        const F = d.frames[start + k], key = d.key(L.id, F.id);
+        const p = res.frames[k][name];
+        // l'image arrive déjà compressée : rangée telle quelle quand elle remplace tout (cas habituel)
+        if (p && p.w === d.width && p.h === d.height && (dest === 'replace' || li > 0 || !d.cels.raw(key))) {
+          d.cels.set(key, p);
+          d.updateFlag(L.id, F.id);
+          continue;
+        }
+        const c = ctx2d(d.getCel(L.id, F.id));
         if (dest === 'replace' && li === 0) c.clearRect(0, 0, d.width, d.height);
-        const px = res.frames[k][name];
-        if (!px) continue;
-        tctx.putImageData(new ImageData(px, res.W, res.H), 0, 0);
+        if (!p) { d.updateFlag(L.id, F.id); continue; }
+        tctx.clearRect(0, 0, res.W, res.H);
+        tctx.drawImage(unpackCel(p), 0, 0);
         c.drawImage(tmp, 0, 0);
         d.updateFlag(L.id, F.id);
       }
@@ -191,8 +199,7 @@ export async function showCodeAnimator() {
     for (const name of res.order) {
       const p = res.frames[cur][name];
       if (!p) continue;
-      tc.putImageData(new ImageData(p, res.W, res.H), 0, 0);
-      x.drawImage(t, 0, 0);
+      x.drawImage(unpackCel(p), 0, 0);
     }
     fl.textContent = `Frame ${cur + 1} / ${res.n}`;
   }

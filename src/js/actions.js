@@ -3,7 +3,7 @@ import { Doc, newId } from './doc.js';
 import { structural, clearHistory } from './history.js';
 import { requestRender, fitView, fitTiles } from './view.js';
 import { commitFloating, applyToSelection, setTool } from './tools.js';
-import { toast, form, modal, confirmDialog } from './dialogs.js';
+import { toast, form, modal, confirmDialog, progress } from './dialogs.js';
 import { saveFile, openFile, readPath, isTauri, setWindowTitle, logActivity } from './platform.js';
 import { ctx2d, makeCanvas, loadImage, bytesToDataURL, mimeFromName, baseName, normalizeHex, parseLooseJSON } from './util.js';
 import { PALETTES, SIZE_PRESETS } from './palettes.js';
@@ -341,6 +341,8 @@ export async function confirmLoseChanges() {
   return false;
 }
 
+const saveCache = new WeakMap(); // images déjà encodées (les cels pas modifiées ne sont pas réencodées)
+
 export async function newProject() {
   if (!(await confirmLoseChanges())) return;
   showStart(true);
@@ -348,7 +350,15 @@ export async function newProject() {
 
 export async function saveProject(as = false, explicitPath = null) {
   commitFloating();
-  const json = JSON.stringify(app.doc.serialize());
+  // encodage des images en arrière-plan, une à une : l'appli ne se fige pas sur les gros projets
+  const big = app.doc.mode === 'pixel' && app.doc.cels.size > 60;
+  const pr = big ? progress('Enregistrement…') : null;
+  let json;
+  try {
+    json = JSON.stringify(app.doc.mode === 'pixel' ? await app.doc.serializeAsync(saveCache, (q) => pr?.set(q, 'Préparation des images…')) : app.doc.serialize());
+  } finally {
+    pr?.close();
+  }
   const bytes = new TextEncoder().encode(json);
   try {
     const path = await saveFile(bytes, (app.fileName || 'animation') + '.animo', [{ name: 'Projet Animotion', extensions: ['animo'] }], explicitPath || (as ? null : app.filePath));

@@ -213,6 +213,24 @@ function workerMain() {
     }
     configPass = false;
     order = [];
+    // chaque image est compressée dès qu'elle est calculée (même format que les cels du projet) :
+    // 1000 images de 320×180 sur 3 calques prendraient sinon 700 Mo d'un coup
+    const pack = (buf) => {
+      const P = new Uint32Array(buf.buffer, buf.byteOffset, W * H), n = P.length, cap = n >> 1;
+      let out = new Uint32Array(Math.min(cap, 4096)), o = 0, empty = true, i = 0;
+      while (i < n) {
+        const v = P[i];
+        let j = i + 1;
+        while (j < n && P[j] === v) j++;
+        if (v >>> 24) empty = false;
+        if (o + 2 > out.length) {
+          if (o + 2 > cap) return { packed: true, w: W, h: H, empty: false, raw: P.slice() };
+          const g = new Uint32Array(Math.min(cap, out.length * 2)); g.set(out); out = g;
+        }
+        out[o++] = j - i; out[o++] = v; i = j;
+      }
+      return empty ? { packed: true, w: W, h: H, empty: true } : { packed: true, w: W, h: H, empty: false, rle: out.slice(0, o) };
+    };
     const mem = {}, frames = [];
     for (let f = 0; f < N; f++) {
       try { run(f, mem); } catch (e) {
@@ -220,32 +238,43 @@ function workerMain() {
         return;
       }
       const out = {};
-      for (const [name, L] of layers) if (L.used) out[name] = L.buf.buffer;
+      for (const [name, L] of layers) if (L.used) out[name] = pack(L.buf);
       frames.push(out);
+      postMessage({ progress: f + 1, n: N }); // « toujours vivant » : le délai ne compte que les blocages
     }
-    const transfer = frames.flatMap((o) => Object.values(o));
+    const transfer = frames.flatMap((o) => Object.values(o).map((p) => (p.rle || p.raw)?.buffer).filter(Boolean));
     postMessage({ ok: true, W, H, n: N, fps: FPS, sizeSet, order: order.filter((nm) => frames.some((fr) => fr[nm])), frames, logs }, transfer);
   };
 }
 
 let workerUrl = null;
 /**
- * Exécute le code et renvoie { W, H, n, fps, order, frames: [{ calque: Uint8ClampedArray RGBA }], logs }
- * ou { error: { message, line }, logs }. timeout : arrêt automatique (boucle infinie).
+ * Exécute le code et renvoie { W, H, n, fps, order, frames: [{ calque: cel compressée (voir doc.js) }], logs }
+ * ou { error: { message, line }, logs }.
+ * timeout : arrêt si AUCUNE nouvelle image pendant ce temps (boucle infinie) ; maxTotal : durée maximale.
  */
-export function runCodeAnimation(code, { W, H, palette, maxFrames = 240, timeout = 8000 } = {}) {
+export const MAX_CODE_FRAMES = 1200;
+export function runCodeAnimation(code, { W, H, palette, maxFrames = MAX_CODE_FRAMES, timeout = 8000, maxTotal = 180000, onProgress } = {}) {
   workerUrl ||= URL.createObjectURL(new Blob([`(${workerMain.toString()})()`], { type: 'text/javascript' }));
   return new Promise((resolve) => {
     const w = new Worker(workerUrl);
-    const timer = setTimeout(() => { w.terminate(); resolve({ error: { message: `Le code a mis plus de ${timeout / 1000} s : boucle infinie, ou calcul trop lourd ?` } }); }, timeout);
+    const stop = (message) => { clearTimeout(timer); clearTimeout(total); w.terminate(); resolve({ error: { message } }); };
+    let timer = setTimeout(() => stop(`Le code a mis plus de ${timeout / 1000} s : boucle infinie, ou calcul trop lourd ?`), timeout);
+    const total = setTimeout(() => stop(`Le calcul dure plus de ${maxTotal / 60000} min : réduis le nombre de frames ou la taille.`), maxTotal);
     w.onmessage = (e) => {
-      clearTimeout(timer);
-      w.terminate();
       const d = e.data;
-      if (d.ok) d.frames = d.frames.map((o) => Object.fromEntries(Object.entries(o).map(([k, b]) => [k, new Uint8ClampedArray(b)])));
+      if (d.progress) {
+        clearTimeout(timer);
+        timer = setTimeout(() => stop(`La frame ${d.progress + 1} a mis plus de ${timeout / 1000} s : boucle infinie, ou calcul trop lourd ?`), timeout);
+        onProgress?.(d.progress, d.n);
+        return;
+      }
+      clearTimeout(timer);
+      clearTimeout(total);
+      w.terminate();
       resolve(d);
     };
-    w.onerror = (e) => { clearTimeout(timer); w.terminate(); resolve({ error: { message: e.message || 'Erreur dans le code' } }); };
+    w.onerror = (e) => stop(e.message || 'Erreur dans le code');
     w.postMessage({ code: String(code), W0: W, H0: H, palette: palette && palette.length ? palette : ['#000000', '#ffffff'], maxFrames });
   });
 }

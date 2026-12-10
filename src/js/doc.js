@@ -269,21 +269,41 @@ export class Doc {
    * Comme serialize(), mais sans bloquer l'appli : les images sont encodées en arrière-plan (toBlob),
    * une à la fois, et celles qui n'ont pas changé depuis la dernière fois sont reprises du cache.
    */
-  async serializeAsync(cache) {
+  async serializeAsync(cache, onProgress) {
     const out = this.serialize(true);
-    const tick = () => new Promise((r) => setTimeout(r));
+    // on rend la main à l'interface toutes les ~12 ms de travail (pas après chaque image : trop lent)
+    let last = performance.now();
+    const tick = async () => {
+      if (performance.now() - last < 12) return;
+      await new Promise((r) => setTimeout(r));
+      last = performance.now();
+    };
+    // plusieurs images encodées en parallèle (le navigateur les encode hors du fil principal)
+    const todo = [];
     for (const [k, c] of this.cels) {
       if (this.mode !== 'pixel' || !this.flags.get(k)) continue;
       const stamp = this.stamps.get(k) || 0, hit = cache?.get(c);
-      if (hit && hit.stamp === stamp) {
-        out.cels[k] = hit.url;
-        continue;
-      }
-      const url = await canvasToDataURL(asCanvas(c));
-      cache?.set(c, { stamp, url });
-      out.cels[k] = url;
-      await tick();
+      if (hit && hit.stamp === stamp) out.cels[k] = hit.url;
+      else todo.push([k, c, stamp]);
     }
+    let next = 0, done = 0;
+    const worker = async () => {
+      while (next < todo.length) {
+        const [k, c, stamp] = todo[next++];
+        // petite image : encodée tout de suite (rapide) ; grande : hors du fil principal (sinon l'appli se fige)
+        const cv = asCanvas(c);
+        const url = cv.width * cv.height <= 600000 ? cv.toDataURL('image/png') : await canvasToDataURL(cv);
+        cache?.set(c, { stamp, url });
+        out.cels[k] = url;
+        if (++done % 25 === 0) onProgress?.(done / todo.length);
+        await tick();
+      }
+    };
+    await Promise.all(Array.from({ length: 6 }, worker));
+    // l'ordre des cels dans le fichier reste celui du document
+    const ordered = {};
+    for (const k of this.cels.keys()) if (k in out.cels) ordered[k] = out.cels[k];
+    out.cels = ordered;
     return out;
   }
 
