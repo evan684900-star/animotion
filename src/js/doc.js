@@ -1,5 +1,110 @@
 import { makeCanvas, ctx2d, loadImage } from './util.js';
 
+// ---------------------------------------------------------- cels pixel compressées en mémoire
+// Un projet pixel art de 512×512 sur 3 calques × 150 frames prend plus d'1 Go si chaque cel reste une image
+// décompressée : à l'ouverture, l'appli plantait. On garde donc les cels compressées (le pixel art fait de
+// grands aplats : une cel de 1 Mo tient en quelques Ko) et on ne décompresse que celles qu'on utilise.
+// La compression est synchrone et très rapide (1 à 2 ms par cel), donc invisible pour le reste du code.
+let HOT_BUDGET = 160 * 1024 * 1024; // pixels décompressés gardés prêts (au-delà : on recompresse les plus anciennes)
+let KEEP_RECENT = 32; // les cels utilisées pendant les 32 derniers accès ne sont jamais recompressées
+
+/** Cel compressée (immuable) : { packed, w, h, empty, rle | raw } */
+export function packPixels(img) {
+  const P = new Uint32Array(img.data.buffer, img.data.byteOffset, img.width * img.height), n = P.length;
+  const cap = n >> 1; // au-delà (image très détaillée), on garde les pixels bruts
+  let out = new Uint32Array(Math.min(cap, 4096)), o = 0, empty = true, i = 0;
+  while (i < n) {
+    const v = P[i];
+    let j = i + 1;
+    while (j < n && P[j] === v) j++;
+    if (v >>> 24) empty = false;
+    if (o + 2 > out.length) {
+      if (o + 2 > cap) return { packed: true, w: img.width, h: img.height, empty: false, raw: P.slice() };
+      const g = new Uint32Array(Math.min(cap, out.length * 2));
+      g.set(out);
+      out = g;
+    }
+    out[o++] = j - i;
+    out[o++] = v;
+    i = j;
+  }
+  return empty ? { packed: true, w: img.width, h: img.height, empty: true } : { packed: true, w: img.width, h: img.height, empty: false, rle: out.slice(0, o) };
+}
+export function packCanvas(c) {
+  return packPixels(ctx2d(c).getImageData(0, 0, c.width, c.height));
+}
+/** Cel compressée → nouveau canvas */
+export function unpackCel(p) {
+  const c = makeCanvas(p.w, p.h);
+  if (p.empty) return c;
+  const img = new ImageData(p.w, p.h), D = new Uint32Array(img.data.buffer);
+  if (p.raw) D.set(p.raw);
+  else for (let k = 0, o = 0; k < p.rle.length; k += 2) { D.fill(p.rle[k + 1], o, o + p.rle[k]); o += p.rle[k]; }
+  ctx2d(c).putImageData(img, 0, 0);
+  return c;
+}
+const isPacked = (c) => !!(c && c.packed);
+/** Réglage pour les tests (budget minuscule = compressions permanentes) */
+export function setCelBudget(bytes, keep) {
+  HOT_BUDGET = bytes;
+  KEEP_RECENT = keep;
+}
+/** Canvas d'une cel sans la garder décompressée (lecture ponctuelle : enregistrement, redimensionnement…) */
+const asCanvas = (c) => (isPacked(c) ? unpackCel(c) : c);
+
+/**
+ * Les cels du document. Pour tout le code, c'est une Map normale : get() renvoie toujours un canvas prêt à
+ * l'emploi (décompressé à la demande). Les parcours (for…of, entries) voient les valeurs brutes.
+ */
+class CelStore extends Map {
+  hot = new Map(); // clé → dernier accès (cels décompressées qu'on pourra recompresser)
+  tick = 0;
+  get(k) {
+    let c = super.get(k);
+    if (isPacked(c)) {
+      c = unpackCel(c);
+      super.set(k, c);
+    }
+    if (c && c.getContext) {
+      this.hot.delete(k);
+      this.hot.set(k, ++this.tick);
+      this.evict(c.width * c.height * 4);
+    }
+    return c;
+  }
+  /** Valeur brute (canvas ou cel compressée), sans décompresser */
+  raw(k) {
+    return super.get(k);
+  }
+  delete(k) {
+    this.hot.delete(k);
+    return super.delete(k);
+  }
+  clear() {
+    this.hot.clear();
+    super.clear();
+  }
+  /** Recompresse les cels les moins récemment utilisées tant qu'on dépasse le budget */
+  evict(bytesPer) {
+    if (this.hot.size * bytesPer <= HOT_BUDGET) return;
+    for (const [k, t] of this.hot) {
+      if (this.hot.size * bytesPer <= HOT_BUDGET || this.tick - t < KEEP_RECENT) break;
+      this.hot.delete(k);
+      const c = super.get(k);
+      if (c && c.getContext) super.set(k, packCanvas(c));
+    }
+  }
+  /** Tout compresser (sauf les cels utilisées récemment) : après une ouverture, un export… */
+  packAll() {
+    for (const [k, t] of [...this.hot]) {
+      if (this.tick - t < KEEP_RECENT) continue;
+      this.hot.delete(k);
+      const c = super.get(k);
+      if (c && c.getContext) super.set(k, packCanvas(c));
+    }
+  }
+}
+
 let counter = 0;
 export const newId = () =>
   Date.now().toString(36).slice(-4) + (counter++).toString(36) + Math.random().toString(36).slice(2, 5);
@@ -12,7 +117,7 @@ export class Doc {
     this.fps = fps;
     this.layers = []; // index 0 = calque du bas
     this.frames = [];
-    this.cels = new Map(); // "layerId:frameId" -> canvas (pixel) | {shapes} (vectoriel)
+    this.cels = new CelStore(); // "layerId:frameId" -> canvas ou cel compressée (pixel) | {shapes} (vectoriel)
     this.flags = new Map(); // pixel : la cel contient-elle quelque chose ?
     this.stamps = new Map(); // pixel : numéro de version de chaque cel (change à chaque modification)
   }
@@ -55,6 +160,7 @@ export class Doc {
     return c;
   }
   copyCel(c) {
+    if (isPacked(c)) return c; // compressée = immuable : on peut la partager
     if (this.mode === 'pixel') {
       const n = makeCanvas(c.width, c.height);
       ctx2d(n).drawImage(c, 0, 0);
@@ -71,9 +177,10 @@ export class Doc {
   updateFlag(l, f) {
     if (this.mode !== 'pixel') return;
     const k = this.key(l, f);
-    const c = this.cels.get(k);
+    const c = this.cels.raw(k);
     this.stamps.set(k, (this.stamps.get(k) || 0) + 1);
     if (!c) return this.flags.delete(k);
+    if (isPacked(c)) return this.flags.set(k, !c.empty);
     const d = ctx2d(c).getImageData(0, 0, c.width, c.height).data;
     let any = false;
     for (let i = 3; i < d.length; i += 4) if (d[i]) { any = true; break; }
@@ -126,7 +233,7 @@ export class Doc {
     this.fps = s.fps;
     this.layers = structuredClone(s.layers);
     this.frames = structuredClone(s.frames);
-    this.cels = new Map(s.cels); // partagées : copiées seulement si on les modifie (getCel)
+    this.cels = new CelStore(s.cels); // partagées : copiées seulement si on les modifie (getCel)
     this.flags = new Map(s.flags);
   }
 
@@ -136,7 +243,7 @@ export class Doc {
     for (const [k, c] of this.cels) {
       if (this.mode === 'pixel') {
         const n = makeCanvas(w, h);
-        ctx2d(n).drawImage(c, ox, oy);
+        ctx2d(n).drawImage(asCanvas(c), ox, oy);
         this.cels.set(k, n);
       } else {
         this.cels.set(k, { shapes: c.shapes.map((s) => ({ ...s, pts: s.pts.map(([x, y]) => [x + ox, y + oy]) })) });
@@ -161,7 +268,7 @@ export class Doc {
         out.cels[k] = hit.url;
         continue;
       }
-      const url = await canvasToDataURL(c);
+      const url = await canvasToDataURL(asCanvas(c));
       cache?.set(c, { stamp, url });
       out.cels[k] = url;
       await tick();
@@ -173,7 +280,7 @@ export class Doc {
     const cels = {};
     for (const [k, c] of this.cels) {
       if (this.mode === 'pixel') {
-        if (this.flags.get(k) && !skipPixels) cels[k] = c.toDataURL('image/png');
+        if (this.flags.get(k) && !skipPixels) cels[k] = asCanvas(c).toDataURL('image/png');
       } else if (c.shapes.length) cels[k] = c.shapes;
     }
     return {
@@ -221,23 +328,43 @@ export class Doc {
       const f = d.frames.find((x) => x.id === fk) || (/^\d+$/.test(fk) ? d.frames[+fk] : null);
       return l && f ? d.key(l.id, f.id) : null;
     };
-    for (const [k, v] of Object.entries(o.cels || {})) {
+    // pixel : chaque image est décodée dans un canvas de travail puis rangée compressée (voir CelStore)
+    const work = mode === 'pixel' ? makeCanvas(d.width, d.height) : null, wctx = work && ctx2d(work);
+    for (const k of Object.keys(o.cels || {})) {
+      const v = o.cels[k];
       const key = resolve(k);
       if (!key || v == null) continue;
       if (mode === 'pixel') {
-        const c = makeCanvas(d.width, d.height);
-        if (typeof v === 'string') ctx2d(c).drawImage(await loadImage(v), 0, 0);
-        else drawRows(ctx2d(c), Array.isArray(v) ? { rows: v } : v, o.palette);
-        d.cels.set(key, c);
-        d.flags.set(key, true);
+        wctx.clearRect(0, 0, d.width, d.height);
+        if (typeof v === 'string') await drawDataURL(wctx, v);
+        else drawRows(wctx, Array.isArray(v) ? { rows: v } : v, o.palette);
+        const p = packCanvas(work);
+        d.cels.set(key, p);
+        d.flags.set(key, !p.empty);
       } else {
         const list = Array.isArray(v) ? v : Array.isArray(v.shapes) ? v.shapes : [];
         d.cels.set(key, { shapes: list.map(normalizeShape).filter(Boolean) });
       }
     }
-    d.updateAllFlags();
+    if (mode !== 'pixel') d.updateAllFlags();
     return d;
   }
+}
+
+/**
+ * Dessine une image (data URL) puis la libère tout de suite. Avec une balise <img>, le navigateur garde
+ * chaque image décodée en cache : à l'ouverture d'un gros projet, ça faisait des centaines de Mo en plus.
+ */
+async function drawDataURL(ctx, url) {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bmp = await createImageBitmap(await (await fetch(url)).blob());
+      ctx.drawImage(bmp, 0, 0);
+      bmp.close();
+      return;
+    } catch {}
+  }
+  ctx.drawImage(await loadImage(url), 0, 0);
 }
 
 /** PNG en data URL, encodé hors du fil principal quand c'est possible */
