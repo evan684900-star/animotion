@@ -127,7 +127,7 @@ export function montageTools(h) {
           const name = p.split(/[\\/]/).pop();
           const f = m.media.streamable(name) && isTauri ? { path: p, name, bytes: null } : await readPath(p);
           let entry;
-          if (/\.animo$/i.test(f.name)) entry = await m.media.addAnimation(m.media.parseAnimo(f.bytes), f.name.replace(/\.animo$/i, ''));
+          if (/\.animo$/i.test(f.name)) entry = await m.media.addAnimation(m.media.parseAnimo(f.bytes), f.name.replace(/\.animo$/i, ''), isTauri ? p : null);
           else entry = await m.media.addMedia(f);
           let clip = null;
           if (add_to_timeline) clip = m.edit.addMediaClip(entry, { track: line ? trackForLine(m, line) : undefined, start });

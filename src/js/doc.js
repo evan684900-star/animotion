@@ -56,9 +56,25 @@ const asCanvas = (c) => (isPacked(c) ? unpackCel(c) : c);
  * Les cels du document. Pour tout le code, c'est une Map normale : get() renvoie toujours un canvas prêt à
  * l'emploi (décompressé à la demande). Les parcours (for…of, entries) voient les valeurs brutes.
  */
+// Une seule liste des cels décompressées pour TOUS les documents ouverts (dessin + scènes du montage) :
+// le plafond de mémoire est partagé, il ne se multiplie pas avec le nombre de scènes.
+const HOT = new Map(); // "storeId|clé" → [store, clé, dernier accès, octets]
+let TICK = 0, HOT_BYTES = 0, STORES = 0;
+function evictHot() {
+  for (const [id, e] of HOT) {
+    if (HOT_BYTES <= HOT_BUDGET || TICK - e[2] < KEEP_RECENT) break;
+    HOT.delete(id);
+    HOT_BYTES -= e[3];
+    e[0].pack(e[1]);
+  }
+}
+
+/**
+ * Les cels d'un document. Pour tout le code, c'est une Map normale : get() renvoie toujours un canvas prêt à
+ * l'emploi (décompressé à la demande). Les parcours (for…of, entries) voient les valeurs brutes.
+ */
 class CelStore extends Map {
-  hot = new Map(); // clé → dernier accès (cels décompressées qu'on pourra recompresser)
-  tick = 0;
+  sid = ++STORES;
   get(k) {
     let c = super.get(k);
     if (isPacked(c)) {
@@ -66,9 +82,11 @@ class CelStore extends Map {
       super.set(k, c);
     }
     if (c && c.getContext) {
-      this.hot.delete(k);
-      this.hot.set(k, ++this.tick);
-      this.evict(c.width * c.height * 4);
+      const id = this.sid + '|' + k, e = HOT.get(id);
+      if (e) HOT.delete(id);
+      else HOT_BYTES += c.width * c.height * 4;
+      HOT.set(id, [this, k, ++TICK, c.width * c.height * 4]);
+      evictHot();
     }
     return c;
   }
@@ -76,32 +94,25 @@ class CelStore extends Map {
   raw(k) {
     return super.get(k);
   }
+  /** Recompresse une cel (appelé quand elle n'a pas servi depuis longtemps) */
+  pack(k) {
+    const c = super.get(k);
+    if (c && c.getContext) super.set(k, packCanvas(c));
+  }
+  forget(k) {
+    const e = HOT.get(this.sid + '|' + k);
+    if (e) {
+      HOT.delete(this.sid + '|' + k);
+      HOT_BYTES -= e[3];
+    }
+  }
   delete(k) {
-    this.hot.delete(k);
+    this.forget(k);
     return super.delete(k);
   }
   clear() {
-    this.hot.clear();
+    for (const k of super.keys()) this.forget(k);
     super.clear();
-  }
-  /** Recompresse les cels les moins récemment utilisées tant qu'on dépasse le budget */
-  evict(bytesPer) {
-    if (this.hot.size * bytesPer <= HOT_BUDGET) return;
-    for (const [k, t] of this.hot) {
-      if (this.hot.size * bytesPer <= HOT_BUDGET || this.tick - t < KEEP_RECENT) break;
-      this.hot.delete(k);
-      const c = super.get(k);
-      if (c && c.getContext) super.set(k, packCanvas(c));
-    }
-  }
-  /** Tout compresser (sauf les cels utilisées récemment) : après une ouverture, un export… */
-  packAll() {
-    for (const [k, t] of [...this.hot]) {
-      if (this.tick - t < KEEP_RECENT) continue;
-      this.hot.delete(k);
-      const c = super.get(k);
-      if (c && c.getContext) super.set(k, packCanvas(c));
-    }
   }
 }
 

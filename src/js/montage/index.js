@@ -9,7 +9,7 @@ import { initTimeline, renderTimeline, updatePlayhead, setZoom } from './timelin
 import { initInspector, render as renderInspector } from './inspector.js';
 import { initLibrary, render as renderLibrary, importMediaFiles, pickAndImport } from './library.js';
 import * as E from './edit.js';
-import { loadProjectMedia, serializeProject, addAnimation, streamable } from './media.js';
+import { loadProjectMedia, serializeProject, addAnimation, streamable, clearAnimCache } from './media.js';
 import { showMontageExport } from './exporter.js';
 import { app, hooks, emit, store } from '../state.js';
 import { el, escapeHtml, baseName } from '../util.js';
@@ -634,6 +634,7 @@ export async function openMontage(obj = null, meta = {}) {
     const pr = progress('Ouverture du montage');
     await loadProjectMedia(project, (q, name) => pr.set(q, `Chargement de ${name}…`), meta.path || null);
     pr.close();
+    resetHistory(); // l'historique repart du projet allégé (sans les scènes ni les médias intégrés)
     const missing = project.media.filter((m) => M.media.get(m.id)?.missing);
     if (missing.length) toast(`${missing.length} média${missing.length > 1 ? 's' : ''} introuvable${missing.length > 1 ? 's' : ''} (fichier déplacé ou supprimé) : ${missing.slice(0, 3).map((m) => m.name).join(', ')}`, 'error', 8000);
     emitChange('all');
@@ -677,6 +678,7 @@ export async function closeMontage(force = false) {
   disposeAll();
   for (const rt of M.media.values()) if (rt.url) URL.revokeObjectURL(rt.url);
   M.media.clear();
+  clearAnimCache();
   M.sel.clear();
   M.project = null;
   M.dirty = false;

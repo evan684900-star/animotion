@@ -53,7 +53,7 @@ export async function importMediaFiles(files) {
       if (kindOf(f.name) === 'anim') {
         const obj = parseAnimo(f.bytes);
         if (obj.mode === 'montage') { toast('Ce fichier est un montage : ouvre-le avec Fichier › Ouvrir'); continue; }
-        added.push(await addAnimation(obj, f.name.replace(/\.animo$/i, '')));
+        added.push(await addAnimation(obj, f.name.replace(/\.animo$/i, ''), f.path || null));
       } else added.push(await addMedia(f));
       f.bytes = null; // libère la mémoire tout de suite
     } catch (e) {

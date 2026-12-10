@@ -52,14 +52,18 @@ export async function addMedia(file, extra = {}) {
   if (isTauri && !entry.path && kind !== 'anim') {
     try { entry.path = await storeCopy(entry, file.bytes || rt.blob); } catch {}
   }
+  // scène sans fichier (envoyée depuis le dessin) : rangée une fois sur le disque, le montage pointe vers elle
+  if (isTauri && !entry.path && kind === 'anim' && extra.animo) {
+    try { entry.path = await storeCopy({ ...entry, name: entry.name.replace(/\.animo$/i, '') + '.animo' }, new Blob([JSON.stringify(extra.animo)])); } catch {}
+  }
   M.project.media.push(entry);
   emitChange('media');
   return entry;
 }
 
-/** Ajoute l'animation Animotion ouverte (ou un projet .animo) comme média */
-export async function addAnimation(obj, name) {
-  return addMedia({ name: name || 'Animation', bytes: null }, { kind: 'anim', animo: obj });
+/** Ajoute l'animation Animotion ouverte (ou un projet .animo, avec son chemin) comme média */
+export async function addAnimation(obj, name, path = null) {
+  return addMedia({ name: name || 'Animation', bytes: null, path }, { kind: 'anim', animo: obj });
 }
 
 async function storeCopy(entry, data) {
@@ -76,16 +80,18 @@ async function storeCopy(entry, data) {
 async function hydrate(entry, rt, file, animo) {
   const k = entry.kind;
   if (k === 'anim') {
-    const obj = animo || entry.animo;
+    // La scène n'est jamais gardée DANS le projet du montage : chaque modification du montage le transforme en
+    // texte (historique, copie de secours) et une scène pèse vite des dizaines de Mo. Le montage pointe vers
+    // son fichier .animo ; seule la version prête à afficher (compressée) reste en mémoire.
+    const obj = animo || entry.animo || (entry.path ? parseAnimo((await readPath(entry.path)).bytes) : null);
     if (!obj || obj.mode === 'montage') throw new Error('ce projet n’est pas une animation');
-    entry.animo = obj;
+    delete entry.animo;
     const doc = await Doc.load(obj);
     rt.doc = doc;
     rt.cum = [];
     let acc = 0;
     doc.frames.forEach((_, i) => { acc += doc.duration(i); rt.cum.push(acc); });
     rt.total = acc / 1000;
-    rt.frameCache = new Map();
     entry.duration = rt.total;
     entry.width = doc.width;
     entry.height = doc.height;
@@ -210,16 +216,33 @@ export function animFrame(entry, rt, t, W, H, loop = true) {
   let fi = rt.cum.findIndex((c) => ms < c);
   if (fi < 0) fi = rt.cum.length - 1;
   const d = rt.doc;
-  const fit = Math.min(W / d.width, H / d.height);
-  const s = d.mode === 'pixel' ? Math.max(1, Math.floor(fit)) : Math.min(fit, 4);
-  const key = fi + '|' + s;
-  let c = rt.frameCache.get(key);
-  if (!c) {
-    c = compositeFrame(d, fi, s);
-    if (rt.frameCache.size > 400) rt.frameCache.clear();
-    rt.frameCache.set(key, c);
+  // pixel art : image à sa taille d'origine, le moteur l'agrandit sans flou. Avant, chaque image était gardée
+  // agrandie à la taille de la vidéo (8 Mo en 1080p) et jusqu'à 400 par scène : plusieurs Go, l'appli plantait.
+  const s = d.mode === 'pixel' ? 1 : Math.min(Math.min(W / d.width, H / d.height), 4);
+  const key = entry.id + '|' + fi + '|' + s;
+  let c = animCache.get(key);
+  if (c) {
+    animCache.delete(key); // le plus récent en dernier
+    animCache.set(key, c);
+    return c;
+  }
+  c = compositeFrame(d, fi, s);
+  animCache.set(key, c);
+  animBytes += c.width * c.height * 4;
+  for (const [k, v] of animCache) {
+    if (animBytes <= ANIM_BUDGET || animCache.size <= 2) break;
+    animCache.delete(k);
+    animBytes -= v.width * v.height * 4;
   }
   return c;
+}
+// images des animations déjà calculées, toutes scènes confondues, avec un plafond de mémoire
+const ANIM_BUDGET = 128 * 1024 * 1024;
+const animCache = new Map();
+let animBytes = 0;
+export function clearAnimCache() {
+  animCache.clear();
+  animBytes = 0;
 }
 export function gifFrame(rt, t, loop = true) {
   if (!rt?.frames?.length) return null;
@@ -260,11 +283,25 @@ export async function loadProjectMedia(project, onProgress, projectPath = null) 
     M.media.set(entry.id, rt);
     try {
       if (entry.kind === 'anim') {
-        await hydrate(entry, rt, null);
+        const embedded = entry.animo; // ancien montage : scène copiée dedans
+        try {
+          await hydrate(entry, rt, null);
+        } catch (e) {
+          if (!entry.path || embedded) throw e;
+          const f = await findMoved(entry.path, projectPath);
+          if (!f) throw e;
+          entry.path = f.path;
+          await hydrate(entry, rt, null, parseAnimo(f.bytes));
+        }
+        // ancien montage : on range la scène dans un fichier, le montage pointera vers lui
+        if (embedded && isTauri && !entry.path) {
+          try { entry.path = await storeCopy({ ...entry, name: entry.name.replace(/\.animo$/i, '') + '.animo' }, new Blob([JSON.stringify(embedded)])); } catch {}
+        }
         continue;
       }
       if (entry.data) {
         await hydrate(entry, rt, { blob: await (await fetch(entry.data)).blob() });
+        delete entry.data; // ne reste pas dans le projet (historique, copie de secours) : réintégré à l'enregistrement
         continue;
       }
       if (!entry.path || !isTauri) throw new Error('introuvable');
@@ -289,7 +326,13 @@ export async function serializeProject() {
   let embedded = 0;
   for (const m of p.media) {
     delete m.data;
-    if (m.kind === 'anim' || m.path) continue;
+    delete m.animo;
+    if (m.kind === 'anim') {
+      // scène sans fichier (navigateur, ou copie impossible) : on l'intègre au fichier du montage
+      if (!m.path) m.animo = M.media.get(m.id)?.doc?.serialize();
+      continue;
+    }
+    if (m.path) continue;
     const rt = M.media.get(m.id);
     if (rt?.blob && embedded + rt.blob.size < 60e6 && m.kind !== 'anim') {
       m.data = await bytesToDataURL(await mediaBytes(rt), MIME[ext(m.name)] || 'application/octet-stream');
