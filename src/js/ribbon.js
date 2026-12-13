@@ -1,4 +1,5 @@
 import { app, on, curLayer, store, refreshUI } from './state.js';
+import { lang, setLang } from './i18n.js';
 import { el, escapeHtml, baseName } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
@@ -388,6 +389,7 @@ function groups(tab) {
           }),
           N(() => stack(field('Vitesse', select([['rapide', 'Rapide'], ['normale', 'Normale'], ['lente', 'Lente']], ghostSettings.speed, (v) => setGhost('speed', v))))),
         ] },
+        { title: 'Langue', items: [N(() => stack(field('Interface', select([['fr', 'Français'], ['en', 'English']], lang, (v) => { setLang(v); refreshUI(); }))))] },
         { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriel', showTutorial), B('info', 'À propos', showAbout), B('import', 'Mises à jour', () => checkForUpdate(false))] },
         { title: 'Discord', items: [
           B('discord', discordSettings.enabled ? 'Statut Discord' : 'Discord coupé', () => setDiscord('enabled', !discordSettings.enabled), {
@@ -475,6 +477,7 @@ function render() {
       }
       const b = el('button', 'rbtn' + (it.active ? ' active' : ''), icon(it.icon, 22) + `<span>${escapeHtml(it.label)}</span>`);
       b.title = it.label + (it.tip ? ` (${it.tip})` : '');
+      b.dataset.icon = it.icon; // sert aussi à la traduction (« Annuler » = Undo ici, pas Cancel)
       b.disabled = !!it.disabled;
       b.onclick = () => it.act();
       items.appendChild(b);

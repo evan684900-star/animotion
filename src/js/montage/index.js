@@ -16,6 +16,7 @@ import { el, escapeHtml, baseName } from '../util.js';
 import { icon } from '../icons.js';
 import { modal, toast, progress, isModalOpen } from '../dialogs.js';
 import { saveFile, setWindowTitle, isTauri, logActivity } from '../platform.js';
+import { tr } from '../i18n.js';
 import { showStart, hideStart } from '../start.js';
 import { clearRecovery } from '../recovery.js';
 import { confirmLoseChanges, addRecent, openProject } from '../actions.js';
@@ -618,7 +619,7 @@ export async function openMontage(obj = null, meta = {}) {
   M.media.clear();
   M.sel.clear();
   M.path = meta.path || null;
-  M.name = meta.name || 'Mon montage';
+  M.name = meta.name || tr('Mon montage');
   M.time = 0;
   M.playing = false;
   M.dirty = false;

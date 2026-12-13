@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // Mode Montage : opérations d'édition (ajout, découpe, suppression, duplication, vitesse, pistes…)
 import {
   M, makeClip, makeTrack, TEXT_DEFAULT, clipById, mediaById, freeStart, clipEnd, commit, emitChange, selectedClips,
@@ -57,7 +58,10 @@ export const TEXT_PRESETS = {
 };
 export function addText(presetId = 'titre') {
   const pr = TEXT_PRESETS[presetId] || TEXT_PRESETS.titre;
-  const c = makeClip('text', null, { name: pr.label, duration: 3, text: { ...TEXT_DEFAULT(), ...pr.text } });
+  // le texte par défaut est créé dans la langue de l'interface (il s'affiche dans la vidéo)
+  const t = { ...TEXT_DEFAULT(), ...pr.text };
+  if (typeof t.content === 'string') t.content = tr(t.content);
+  const c = makeClip('text', null, { name: tr(pr.label), duration: 3, text: t });
   if (pr.y) c.transform.y = pr.y;
   c.animIn = { type: pr.anim || 'fade', duration: 0.4 };
   c.animOut = { type: 'fade', duration: 0.3 };

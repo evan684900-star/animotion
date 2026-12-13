@@ -1,3 +1,4 @@
+import { initI18n } from './i18n.js';
 import { app, on, emit, store, refreshUI, montageOpen } from './state.js';
 import { resizeViewport, zoomStep, fitView, setZoom, requestRender, screenToDoc, toLocal } from './view.js';
 import * as Tl from './tools.js';
@@ -24,6 +25,8 @@ import { initDiscord } from './discord.js';
 import { initMcp } from './mcp.js';
 import { showExportDialog } from './exportdialog.js';
 import { openCanvasMenu } from './canvasmenu.js';
+
+initI18n(); // langue de l'interface (traduit aussi tout ce qui s'affichera ensuite)
 
 // Glisser-déposer : un .js ou .json de sprites, ou un projet .animo
 document.addEventListener('dragover', (e) => e.preventDefault());

@@ -1,6 +1,9 @@
 // Couche d'abstraction : dans l'appli Tauri on utilise les vraies boîtes de dialogue Windows,
 // dans un navigateur (tests) on retombe sur téléchargement / <input type=file>.
 import { baseName } from './util.js';
+import { tr } from './i18n.js';
+// noms des types de fichiers dans les fenêtres Windows (Ouvrir / Enregistrer), dans la langue de l'interface
+const trFilters = (filters) => filters?.map((f) => ({ ...f, name: tr(f.name) }));
 
 const T = window.__TAURI__;
 export const isTauri = !!(T && T.core);
@@ -32,7 +35,7 @@ export async function saveFile(bytes, defaultName, filters, existingPath = null)
   if (isTauri) {
     await portableReady;
     const defaultPath = portable ? joinPath(portableDir(folderFor(defaultName)), defaultName) : defaultName;
-    const path = existingPath || (await T.dialog.save({ defaultPath, filters }));
+    const path = existingPath || (await T.dialog.save({ defaultPath, filters: trFilters(filters) }));
     if (!path) return null;
     await T.core.invoke('write_file', bytes, { headers: { 'x-path': encodeURIComponent(path) } });
     return path;
@@ -62,7 +65,7 @@ export async function readPath(path) {
 export async function openFile(filters) {
   if (isTauri) {
     await portableReady;
-    const path = await T.dialog.open({ multiple: false, directory: false, filters, ...(portable ? { defaultPath: portableDir('Projets') } : {}) });
+    const path = await T.dialog.open({ multiple: false, directory: false, filters: trFilters(filters), ...(portable ? { defaultPath: portableDir('Projets') } : {}) });
     if (!path) return null;
     return readPath(Array.isArray(path) ? path[0] : path);
   }
@@ -100,7 +103,7 @@ export async function writeBlobToPath(blob, path) {
 export async function openFiles(filters, { skipRead } = {}) {
   if (isTauri) {
     await portableReady;
-    const paths = await T.dialog.open({ multiple: true, directory: false, filters, ...(portable ? { defaultPath: portable.root } : {}) });
+    const paths = await T.dialog.open({ multiple: true, directory: false, filters: trFilters(filters), ...(portable ? { defaultPath: portable.root } : {}) });
     if (!paths) return [];
     const list = Array.isArray(paths) ? paths : [paths];
     const out = [];
@@ -124,6 +127,7 @@ export async function openFiles(filters, { skipRead } = {}) {
 }
 
 export async function setWindowTitle(t) {
+  t = tr(t);
   document.title = t;
   if (isTauri) {
     try {

@@ -1,3 +1,4 @@
+import { tr } from '../i18n.js';
 // Mode Montage : modèle du projet (pistes, clips, médias), sélection et historique
 import { newId } from '../doc.js';
 
@@ -24,7 +25,7 @@ export const M = {
   redo: [],
   last: null, // dernier état enregistré dans l'historique
   path: null,
-  name: 'Mon montage',
+  name: tr('Mon montage'),
   clipboard: null,
   listeners: new Set(),
 };

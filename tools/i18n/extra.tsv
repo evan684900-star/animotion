@@ -1,0 +1,27 @@
+Langue	Language
+Calque {0}	Layer {0}
+Ligne {0}	Track {0}
+Sans titre{0}	Untitled{0}
+Scène {0}	Scene {0}
+{0} (copie)	{0} (copy)
+Colle ici le JSON renvoyé par Claude…	Paste the JSON sent back by Claude here…
+Français	Français
+Fermer le montage et revenir à l’accueil	Close the edit and go back home
+Nom du montage (utilisé pour enregistrer et exporter)	Edit name (used to save and export)
+Format de la vidéo : clique pour le changer	Video format: click to change it
+Raccourcis clavier du montage (F1)	Video edit keyboard shortcuts (F1)
+Ouvrir un projet (Ctrl+O)	Open a project (Ctrl+O)
+Enregistrer le montage (Ctrl+S) — Maj+clic : enregistrer sous	Save the edit (Ctrl+S) — Shift+click: save as
+Exporter en MP4, WebM, GIF ou image (Ctrl+E)	Export as MP4, WebM, GIF or image (Ctrl+E)
+clic : couleur 1, clic droit : couleur 2	click: color 1, right click: color 2
+Ajouter un fond {0}	Add a background {0}
+MONTAGE	VIDEO EDIT
+{0} partout	{0} everywhere
+ou en	or in
+dessin vectoriel	vector drawing
+pixel art	pixel art
+de	from
+à	to
+sur {0}	of {0}
+Créer un projet pixel à partir de sprites écrits en texte dans un fichier .js	Create a pixel project from sprites written as text in a .js file
+Découvrir	Uncover
