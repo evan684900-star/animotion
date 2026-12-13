@@ -19,7 +19,7 @@ window.addEventListener('unhandledrejection', (e) => logActivity(`Erreur : ${e.r
 logActivity('Interface chargée');
 import { LOGO } from './icons.js';
 import { initLayout, toggleLayout, setUiScale, layout } from './layout.js';
-import { watchUpdates, showWhatsNew, checkUpdateResult } from './update.js';
+import { watchUpdates, showWhatsNew, checkUpdateResult, askAutoUpdate } from './update.js';
 import { initRecovery, checkRecovery } from './recovery.js';
 import { importSpriteScript } from './sprites.js';
 import { initDiscord } from './discord.js';
@@ -272,6 +272,7 @@ setTimeout(async () => {
   // premier lancement : pas de fenêtre, c'est la visite guidée du mode choisi qui se lance en y entrant
   if (!store('tutoDone')) store('tutoDone', true);
   else await showWhatsNew();
+  await askAutoUpdate(); // une seule fois : mises à jour automatiques ou non
   watchUpdates();
 }, 500);
 

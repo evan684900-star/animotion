@@ -194,18 +194,26 @@ export function initRecovery() {
 
   if (isTauri) {
     const w = T.window.getCurrentWindow();
+    // fermeture : une mise à jour automatique en attente s'installe à ce moment-là (sans relancer l'appli)
+    const quit = async () => {
+      const U = await import('./update.js');
+      if (!(await U.installOnClose())) await w.destroy();
+    };
     w.onCloseRequested(async (event) => {
+      const U = await import('./update.js');
       if (!isDirty()) {
         await clearRecovery();
-        return; // fermeture normale
+        if (!U.autoUpdatePending()) return; // fermeture normale
+        event.preventDefault();
+        return quit();
       }
       event.preventDefault();
       const c = await askBeforeClose();
       if (c === 'save') {
-        if (await saveActive()) await w.destroy();
+        if (await saveActive()) await quit();
       } else if (c === 'discard') {
         await clearRecovery();
-        await w.destroy();
+        await quit();
       }
     });
   } else {

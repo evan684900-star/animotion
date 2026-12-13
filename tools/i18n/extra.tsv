@@ -34,3 +34,23 @@ Traits lisses, dessin animé	Smooth strokes, cartoons
 Vidéos, musique, textes, effets	Videos, music, text, effects
 [ et ] (AZERTY : ^ et $)	[ and ] (AZERTY: ^ and $)
 , et . (AZERTY : , et ;)	, and . (AZERTY: , and ;)
+Mises à jour automatiques ?	Automatic updates?
+Animotion peut installer ses mises à jour	Animotion can install its updates
+tout seul	on its own
+, sans que tu aies à cliquer sur « Installer ».	, without you having to click “Install”.
+Elles ne s’installeront jamais pendant que tu travailles : seulement au démarrage, avant d’ouvrir un projet, ou quand tu fermes l’appli. Tu pourras changer d’avis dans Aide › Mises à jour.	They will never install while you’re working: only at startup, before you open a project, or when you close the app. You can change your mind in Help › Updates.
+Non, je préfère choisir	No, I’d rather choose
+Oui, automatiquement	Yes, automatically
+Mises à jour automatiques activées : elles s’installeront au démarrage ou à la fermeture	Automatic updates on: they will install at startup or when closing
+Mises à jour automatiques désactivées	Automatic updates off
+Mise à jour automatique	Automatic update
+Installation de la mise à jour	Installing the update
+Animotion passe en version {0}…	Animotion is moving to version {0}…
+Installation de la version {0} avant de fermer…	Installing version {0} before closing…
+Fermeture…	Closing…
+La mise à jour automatique a échoué :	The automatic update failed:
+Vérifier	Check
+Chercher une nouvelle version maintenant	Look for a new version now
+Automatiques	Automatic
+Manuelles	Manual
+Automatiques : installées toutes seules au démarrage ou à la fermeture, jamais pendant que tu travailles	Automatic: installed on their own at startup or when closing, never while you’re working

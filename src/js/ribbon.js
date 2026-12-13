@@ -24,7 +24,7 @@ function colorInput(value, onchange) {
 import { PALETTES, ACCENTS } from './palettes.js';
 import { toggleFullscreen, isTauri } from './platform.js';
 import { showShortcuts, showTutorial, showAbout, showClaudeHelp } from './help.js';
-import { checkForUpdate, showUpdateDot } from './update.js';
+import { checkForUpdate, showUpdateDot, autoUpdateOn, setAutoUpdate } from './update.js';
 import { importSpriteScript } from './sprites.js';
 import { discordSettings, setDiscord, discordAvailable } from './discord.js';
 import { showMcpSetup } from './mcp.js';
@@ -390,7 +390,13 @@ function groups(tab) {
           N(() => stack(field('Vitesse', select([['rapide', 'Rapide'], ['normale', 'Normale'], ['lente', 'Lente']], ghostSettings.speed, (v) => setGhost('speed', v))))),
         ] },
         { title: 'Langue', items: [N(() => stack(field('Interface', select([['fr', 'Français'], ['en', 'English']], lang, (v) => { setLang(v); refreshUI(); }))))] },
-        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('info', 'À propos', showAbout), B('import', 'Mises à jour', () => checkForUpdate(false))] },
+        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('info', 'À propos', showAbout)] },
+        { title: 'Mises à jour', items: [
+          B('import', 'Vérifier', () => checkForUpdate(false), { tip: 'Chercher une nouvelle version maintenant' }),
+          B(autoUpdateOn() ? 'check' : 'close', autoUpdateOn() ? 'Automatiques' : 'Manuelles', () => { setAutoUpdate(!autoUpdateOn()); refreshUI(); }, {
+            active: autoUpdateOn(), tip: 'Automatiques : installées toutes seules au démarrage ou à la fermeture, jamais pendant que tu travailles',
+          }),
+        ] },
         { title: 'Discord', items: [
           B('discord', discordSettings.enabled ? 'Statut Discord' : 'Discord coupé', () => setDiscord('enabled', !discordSettings.enabled), {
             active: discordSettings.enabled && discordAvailable(), tip: 'Afficher « Joue à Animotion » sur ton profil Discord',

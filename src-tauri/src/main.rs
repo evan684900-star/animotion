@@ -60,8 +60,9 @@ fn read_file(path: String) -> Result<Response, String> {
 
 /// Mise à jour : télécharge le nouvel Animotion.exe, puis le remplace et relance l'appli.
 /// Fonctionne pour la version portable comme pour la version installée (on remplace l'exe en cours).
+/// relaunch = false : mise à jour automatique à la fermeture (on remplace l'exe sans relancer l'appli).
 #[tauri::command]
-async fn install_update(app: tauri::AppHandle, url: String, version: Option<String>) -> Result<(), String> {
+async fn install_update(app: tauri::AppHandle, url: String, version: Option<String>, relaunch: Option<bool>) -> Result<(), String> {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -121,12 +122,13 @@ async fn install_update(app: tauri::AppHandle, url: String, version: Option<Stri
               } catch { if ($i % 10 -eq 0) { L ('essai ' + $i + ' : ' + $_.Exception.Message) }; Start-Sleep -Milliseconds 500 } \
             }; \
             if (-not (Test-Path -LiteralPath '@DST@') -and (Test-Path -LiteralPath $old)) { Move-Item -Force -LiteralPath $old -Destination '@DST@' }; \
-            if ($ok) { L 'remplacement OK, relance' } else { L 'ECHEC : impossible de remplacer Animotion.exe (fichier verrouillé ou dossier protégé en écriture ?)'; Remove-Item -Force -LiteralPath '@NEW@' -ErrorAction SilentlyContinue }; \
-            Start-Process -FilePath '@DST@'"
+            if ($ok) { L 'remplacement OK' } else { L 'ECHEC : impossible de remplacer Animotion.exe (fichier verrouillé ou dossier protégé en écriture ?)'; Remove-Item -Force -LiteralPath '@NEW@' -ErrorAction SilentlyContinue }; \
+            if ('@RELAUNCH@' -eq '1') { L 'relance'; Start-Process -FilePath '@DST@' }"
             .replace("@PID@", &std::process::id().to_string())
             .replace("@NEW@", &q(&new))
             .replace("@DST@", &q(&current))
             .replace("@OLD@", &format!("{}.old", q(&current)))
+            .replace("@RELAUNCH@", if relaunch.unwrap_or(true) { "1" } else { "0" })
             .replace("@LOG@", &q(&log));
         Command::new("powershell")
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", &swap])
@@ -140,7 +142,7 @@ async fn install_update(app: tauri::AppHandle, url: String, version: Option<Stri
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, url, version);
+        let _ = (app, url, version, relaunch);
         Err("mise à jour automatique disponible uniquement sous Windows".into())
     }
 }

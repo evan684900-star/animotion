@@ -49,7 +49,10 @@ export async function checkForUpdate(silent = false) {
   }
   // vérification discrète : un point bleu sur « Aide » au lieu d'une fenêtre qui interrompt
   if (silent) {
+    pendingAsset = { url: asset.browser_download_url, version: latest.replace(/^v/, '') };
     showUpdateDot(latest.replace(/^v/, ''));
+    // mises à jour automatiques : tout de suite si on n'a encore rien ouvert, sinon à la fermeture
+    if (autoUpdateOn() && safeMoment()) await installNow(true);
     return;
   }
   const choice = await modal({
@@ -72,6 +75,55 @@ export async function checkForUpdate(silent = false) {
     pr.close();
     toast('La mise à jour a échoué : ' + e, 'error', 6000);
   }
+}
+
+// ---------------------------------------------------------- mises à jour automatiques
+// Elles ne s'installent JAMAIS pendant qu'on travaille : seulement au démarrage (écran d'accueil, rien d'ouvert)
+// ou à la fermeture de l'appli (sans la relancer).
+let pendingAsset = null; // { url, version } de la mise à jour trouvée
+export const autoUpdateOn = () => store('autoUpdate') === true;
+export function setAutoUpdate(on) {
+  store('autoUpdate', !!on);
+  toast(on ? 'Mises à jour automatiques activées : elles s’installeront au démarrage ou à la fermeture' : 'Mises à jour automatiques désactivées', 'ok', 4000);
+}
+/** Moment sans risque : écran d'accueil, aucun projet ni montage ouvert, aucune fenêtre */
+function safeMoment() {
+  const start = document.getElementById('startScreen');
+  return !!start && !start.classList.contains('hidden') && !app.doc && !app.dirty && !document.body.classList.contains('montage-on') && !document.querySelector('.modal-overlay, .tour');
+}
+async function installNow(relaunch) {
+  if (!pendingAsset) return false;
+  const pr = progress(relaunch ? 'Mise à jour automatique' : 'Installation de la mise à jour');
+  pr.set(0.3, relaunch ? `Animotion passe en version ${pendingAsset.version}…` : `Installation de la version ${pendingAsset.version} avant de fermer…`);
+  try {
+    await T.core.invoke('install_update', { url: pendingAsset.url, version: pendingAsset.version, relaunch });
+    pr.set(1, relaunch ? 'Redémarrage…' : 'Fermeture…');
+    return true;
+  } catch (e) {
+    pr.close();
+    if (relaunch) toast('La mise à jour automatique a échoué : ' + e, 'error', 6000);
+    return false;
+  }
+}
+export const autoUpdatePending = () => isTauri && autoUpdateOn() && !!pendingAsset;
+/** À la fermeture : installe la mise à jour en attente (renvoie true si l'appli va se fermer toute seule) */
+export async function installOnClose() {
+  if (!isTauri || !autoUpdateOn() || !pendingAsset) return false;
+  return installNow(false);
+}
+/** Une seule fois : demander si on veut les mises à jour automatiques */
+export async function askAutoUpdate() {
+  if (!isTauri || store('autoUpdate') !== null) return;
+  const yes = await modal({
+    title: 'Mises à jour automatiques ?',
+    content: `<p>Animotion peut installer ses mises à jour <b>tout seul</b>, sans que tu aies à cliquer sur « Installer ».</p>
+      <p class="muted">Elles ne s’installeront jamais pendant que tu travailles : seulement au démarrage, avant d’ouvrir un projet, ou quand tu fermes l’appli. Tu pourras changer d’avis dans Aide › Mises à jour.</p>`,
+    buttons: [
+      { label: 'Non, je préfère choisir', value: false },
+      { label: 'Oui, automatiquement', value: true, primary: true },
+    ],
+  });
+  if (yes === true || yes === false) setAutoUpdate(yes);
 }
 
 // ---------------------------------------------------------- compte rendu de la dernière installation
