@@ -1,7 +1,7 @@
 import { modal } from './dialogs.js';
 import { el } from './util.js';
-import { LOGO } from './icons.js';
-import { store } from './state.js';
+import { LOGO, icon } from './icons.js';
+import { store, app } from './state.js';
 import { currentVersion } from './update.js';
 import { CLAUDE_PROMPT } from './claude-prompt.js';
 import { openProjectText } from './actions.js';
@@ -47,23 +47,31 @@ const STEPS = [
   ['Exporter', 'Onglet <b>Rendu</b> : GIF animé, vidéo WebM/MP4, séquence PNG ou spritesheet. Et n’oublie pas <b>Ctrl+S</b> pour sauvegarder ton projet (.animo) !'],
 ];
 
+/** Aide › Tutoriels : choisir la visite guidée d'un mode (ouvre le mode s'il ne l'est pas) */
 export async function showTutorial() {
-  for (let i = 0; i < STEPS.length; i++) {
-    const [t, body] = STEPS[i];
-    const c = el('div', 'tuto');
-    c.innerHTML = `<p>${body}</p><div class="dots">${STEPS.map((_, j) => `<i class="${j === i ? 'on' : ''}"></i>`).join('')}</div>`;
-    const last = i === STEPS.length - 1;
-    const r = await modal({
-      title: t,
-      content: c,
-      buttons: [
-        { label: 'Passer', value: 'skip' },
-        { label: last ? 'C’est parti !' : 'Suivant', value: 'next', primary: true },
-      ],
-    });
-    if (r !== 'next') break;
+  const pick = el('div', 'tour-pick');
+  const modes = [['pixel', 'pixel', 'Pixel art', 'Sprites et animations pixel par pixel'], ['vector', 'brush', 'Dessin', 'Traits lisses, dessin animé'], ['montage', 'clap', 'Montage vidéo', 'Vidéos, musique, textes, effets']];
+  let chosen = null, closeIt = null;
+  for (const [id, ic, label, desc] of modes) {
+    const b = el('button', null, `${icon(ic, 30, 1.5)}<b>${label}</b><span>${desc}</span>`);
+    b.onclick = () => { chosen = id; closeIt?.(); };
+    pick.appendChild(b);
   }
+  await modal({ title: 'Tutoriels', content: pick, wide: true, buttons: [{ label: 'Fermer', value: null }], onOpen: (_, c) => (closeIt = () => c(null)) });
   store('tutoDone', true);
+  if (!chosen) return;
+  const { startTour } = await import('./tour.js');
+  const montage = await import('./montage/index.js');
+  if (chosen === 'montage') {
+    if (!montage.isMontageOpen() && !(await montage.openMontage(null, { width: 1920, height: 1080, fps: 30 }))) return;
+  } else if (montage.isMontageOpen() || app.doc?.mode !== chosen) {
+    // on ouvre un projet vierge du bon mode pour la visite
+    const A = await import('./actions.js');
+    const { Doc } = await import('./doc.js');
+    if (app.doc && app.dirty && !(await A.confirmLoseChanges())) return;
+    A.setDoc(chosen === 'pixel' ? Doc.create('pixel', 32, 32, 12) : Doc.create('vector', 1280, 720, 12), { name: 'Sans titre' });
+  }
+  setTimeout(() => startTour(chosen), 250);
 }
 
 export async function showAbout() {

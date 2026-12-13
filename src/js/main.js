@@ -9,7 +9,7 @@ import { initPanels, renderStatus } from './panels.js';
 import { initTimeline } from './timeline.js';
 import { showStart } from './start.js';
 import { isModalOpen, toast } from './dialogs.js';
-import { showShortcuts, showTutorial } from './help.js';
+import { showShortcuts } from './help.js';
 import { toggleFullscreen, portableReady, logActivity } from './platform.js';
 
 // Erreurs inattendues : notées dans le carnet de santé (Claude les voit avec app_health)
@@ -267,9 +267,9 @@ setTimeout(async () => {
   if (p?.created) toast(`Mode portable activé : tes projets, exports, médias et copies de secours sont rangés dans ${p.root}`, 'ok', 8000);
   await checkUpdateResult();
   const recovered = await checkRecovery();
-  if (!store('tutoDone')) {
-    if (!recovered) await showTutorial();
-  } else await showWhatsNew();
+  // premier lancement : pas de fenêtre, c'est la visite guidée du mode choisi qui se lance en y entrant
+  if (!store('tutoDone')) store('tutoDone', true);
+  else await showWhatsNew();
   watchUpdates();
 }, 500);
 

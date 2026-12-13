@@ -8,6 +8,7 @@ import { saveFile, openFile, readPath, isTauri, setWindowTitle, logActivity } fr
 import { ctx2d, makeCanvas, loadImage, bytesToDataURL, mimeFromName, baseName, normalizeHex, parseLooseJSON } from './util.js';
 import { PALETTES, SIZE_PRESETS } from './palettes.js';
 import { showStart, hideStart } from './start.js';
+import { maybeTour } from './tour.js';
 import { clearRecovery } from './recovery.js';
 
 // ------------------------------------------------------------ Couleurs
@@ -314,6 +315,7 @@ export function setDoc(doc, meta = {}) {
   refreshUI();
   requestRender();
   updateTitle();
+  maybeTour(doc.mode); // première fois dans ce mode : visite guidée
 }
 
 export function createProject(mode, w, h, fps) {

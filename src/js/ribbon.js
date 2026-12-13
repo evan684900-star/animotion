@@ -390,7 +390,7 @@ function groups(tab) {
           N(() => stack(field('Vitesse', select([['rapide', 'Rapide'], ['normale', 'Normale'], ['lente', 'Lente']], ghostSettings.speed, (v) => setGhost('speed', v))))),
         ] },
         { title: 'Langue', items: [N(() => stack(field('Interface', select([['fr', 'Français'], ['en', 'English']], lang, (v) => { setLang(v); refreshUI(); }))))] },
-        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriel', showTutorial), B('info', 'À propos', showAbout), B('import', 'Mises à jour', () => checkForUpdate(false))] },
+        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('info', 'À propos', showAbout), B('import', 'Mises à jour', () => checkForUpdate(false))] },
         { title: 'Discord', items: [
           B('discord', discordSettings.enabled ? 'Statut Discord' : 'Discord coupé', () => setDiscord('enabled', !discordSettings.enabled), {
             active: discordSettings.enabled && discordAvailable(), tip: 'Afficher « Joue à Animotion » sur ton profil Discord',

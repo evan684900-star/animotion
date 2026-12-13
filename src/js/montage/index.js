@@ -46,6 +46,7 @@ function ensure() {
       <div class="grow"></div>
       <button class="icon-btn mt-undo" title="Annuler (Ctrl+Z)">${icon('undo', 18)}</button>
       <button class="icon-btn mt-redo" title="Rétablir (Ctrl+Y)">${icon('redo', 18)}</button>
+      <button class="btn mt-tour" title="Visite guidée du montage">${icon('book', 15)} Tuto</button>
       <button class="icon-btn mt-keys" title="Raccourcis clavier du montage (F1)">${icon('keyboard', 18)}</button>
       <button class="btn small mt-open" title="Ouvrir un projet (Ctrl+O)">${icon('open', 15)} Ouvrir</button>
       <button class="btn small mt-save" title="Enregistrer le montage (Ctrl+S) — Maj+clic : enregistrer sous">${icon('save', 15)} Enregistrer</button>
@@ -83,6 +84,7 @@ function ensure() {
   $('.mt-save').onclick = (e) => saveMontage(e.shiftKey);
   $('.mt-export').onclick = () => showMontageExport();
   $('.mt-keys').onclick = showMontageHelp;
+  $('.mt-tour').onclick = () => import('../tour.js').then((t) => t.startTour('montage'));
   undoBtn.onclick = doUndo;
   redoBtn.onclick = doRedo;
   fmtBtn.onclick = () => {
@@ -640,6 +642,7 @@ export async function openMontage(obj = null, meta = {}) {
     if (missing.length) toast(`${missing.length} média${missing.length > 1 ? 's' : ''} introuvable${missing.length > 1 ? 's' : ''} (fichier déplacé ou supprimé) : ${missing.slice(0, 3).map((m) => m.name).join(', ')}`, 'error', 8000);
     emitChange('all');
   }
+  import('../tour.js').then((t) => t.maybeTour('montage')); // première fois dans le montage : visite guidée
   requestAnimationFrame(() => {
     layoutStage();
     if (project.clips.length) fitZoom();
