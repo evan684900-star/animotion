@@ -60,8 +60,11 @@ jobs:
         run: |
           PREV=$(git tag --list 'v*' --sort=-v:refname | head -n1)
           if [ -n "$PREV" ]; then RANGE="$PREV..HEAD"; else RANGE="-n 5 HEAD"; fi
+          # les passages sur Claude (options cachées du mode développeur) ne vont pas dans le devlog
           git log $RANGE --no-merges --format='### %s%n%b' \
-            | grep -v -E '^(Co-Authored-By|Claude-Session):' | cat -s > notes.md
+            | grep -v -E '^(Co-Authored-By|Claude-Session):' \
+            | awk '{ l = tolower($0) } /^### / { skip = (l ~ /claude|mcp/) } skip { next } l ~ /claude|(^|[^a-z])mcp([^a-z]|$)|animate_code|app_health|job_status|montage_export/ { next } { print }' \
+            | cat -s > notes.md
           [ -s notes.md ] || echo "Petites améliorations et corrections." > notes.md
           cat notes.md
 

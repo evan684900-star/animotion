@@ -137,10 +137,25 @@ export function watchUpdates() {
 }
 
 // ---------------------------------------------------------- « Quoi de neuf ? » après une mise à jour
+// Ce qui concerne Claude (options cachées du mode développeur) n'apparaît pas dans le devlog
+const HIDDEN = /claude|\bmcp\b|animate_code|app_health|job_status|montage_export/i;
+/** Retire des notes les passages sur Claude : une section entière si son titre en parle, sinon les lignes concernées */
+export function publicNotes(md) {
+  const keep = [];
+  let skip = false;
+  for (const raw of String(md || '').split(/\r?\n/)) {
+    if (raw.trim().startsWith('### ')) skip = HIDDEN.test(raw);
+    if (skip || HIDDEN.test(raw)) continue;
+    keep.push(raw);
+  }
+  const text = keep.join('\n').trim();
+  return text || 'Petites améliorations et corrections.';
+}
+
 function notesToHtml(md) {
   const out = [];
   let list = false;
-  for (const raw of String(md || '').split(/\r?\n/)) {
+  for (const raw of publicNotes(md).split(/\r?\n/)) {
     const line = raw.trim();
     const close = () => list && (out.push('</ul>'), (list = false));
     if (!line) { close(); continue; }
