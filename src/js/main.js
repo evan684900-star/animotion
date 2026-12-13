@@ -57,6 +57,20 @@ document.addEventListener('drop', async (e) => {
 });
 
 document.querySelector('.brand-logo').innerHTML = LOGO;
+// Mode développeur : 6 clics rapides sur le logo font apparaître (ou disparaître) les options Claude
+{
+  let clicks = 0, timer = null;
+  document.querySelector('.brand').addEventListener('click', () => {
+    clearTimeout(timer);
+    timer = setTimeout(() => (clicks = 0), 700);
+    if (++clicks < 6) return;
+    clicks = 0;
+    const on = !store('devMode');
+    store('devMode', on);
+    toast(on ? 'Mode développeur activé : les options Claude sont dans l’onglet Aide' : 'Mode développeur désactivé', 'ok', 4000);
+    refreshUI();
+  });
+}
 
 const accent = store('accent');
 if (accent) A.setAccent(accent);
