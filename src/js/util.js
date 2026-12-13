@@ -140,3 +140,25 @@ export function parseLooseJSON(text) {
   if (start > 0 || (end >= 0 && end < out.length - 1)) out = out.slice(start, end + 1);
   return JSON.parse(out);
 }
+
+/**
+ * Touche d'un raccourci, quel que soit le clavier (AZERTY, QWERTY, QWERTZ…).
+ * Les lettres suivent ce qui est écrit sur la touche (Ctrl+Z reste sur le Z). Pour les chiffres et les crochets,
+ * on se fie à l'emplacement physique : en AZERTY, Ctrl+1 envoie « & » et [ ] demandent AltGr.
+ *  - Ctrl + chiffres : la rangée du haut, même sans Maj (AZERTY : Ctrl+& = Ctrl+1)
+ *  - [ et ] : les touches à droite du P (AZERTY : ^ et $)
+ *  - ; = . (AZERTY : , et ; sont côte à côte pour frame précédente / suivante)
+ *  - + et − du pavé numérique
+ */
+export function shortcutKey(e) {
+  const c = e.code || '';
+  if ((e.ctrlKey || e.metaKey) && /^Digit\d$/.test(c)) return c.slice(5);
+  if (c === 'NumpadAdd') return '+';
+  if (c === 'NumpadSubtract') return '-';
+  if (!e.ctrlKey && !e.metaKey && !e.altKey) {
+    if (c === 'BracketLeft') return '[';
+    if (c === 'BracketRight') return ']';
+  }
+  const k = String(e.key || '').toLowerCase();
+  return k === ';' ? '.' : k;
+}

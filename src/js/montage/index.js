@@ -12,7 +12,7 @@ import * as E from './edit.js';
 import { loadProjectMedia, serializeProject, addAnimation, streamable, clearAnimCache } from './media.js';
 import { showMontageExport } from './exporter.js';
 import { app, hooks, emit, store } from '../state.js';
-import { el, escapeHtml, baseName } from '../util.js';
+import { el, escapeHtml, baseName, shortcutKey } from '../util.js';
 import { icon } from '../icons.js';
 import { modal, toast, progress, isModalOpen } from '../dialogs.js';
 import { saveFile, setWindowTitle, isTauri, logActivity } from '../platform.js';
@@ -753,9 +753,9 @@ export async function dropFiles(list) {
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 window.addEventListener('keydown', (e) => {
   if (!isMontageOpen() || isModalOpen() || typing(e.target)) return;
-  const k = e.key.toLowerCase(), mod = e.ctrlKey || e.metaKey;
+  const k = shortcutKey(e), mod = e.ctrlKey || e.metaKey; // AZERTY / QWERTY : voir util.js
   let done = true;
-  if (mod && e.shiftKey && ['+', '=', '-', '_', '0', ')'].includes(e.key)) return; // taille de l'interface (main.js)
+  if (mod && e.shiftKey && ['+', '=', '-', '_', '0', ')'].includes(k)) return; // taille de l'interface (main.js)
   if (mod) {
     switch (k) {
       case 'z': e.shiftKey ? doRedo() : doUndo(); break;
@@ -788,15 +788,17 @@ window.addEventListener('keydown', (e) => {
       case 'm': case 'M': E.toggleMarker(); break;
       case 'l': case 'L': M.loop = !M.loop; renderControls(); toast(M.loop ? 'Lecture en boucle' : 'Boucle désactivée'); break;
       case 't': case 'T': E.addText('titre'); break;
-      case '+': case '=': setZoom(M.zoom * 1.3); break;
-      case '-': setZoom(M.zoom / 1.3); break;
       case 'Escape':
         M.sel.clear();
         emitChange('selection');
         renderTimeline();
         break;
       case 'F1': showMontageHelp(); break;
-      default: done = false;
+      default:
+        // zoom de la timeline : + et − (aussi ceux du pavé numérique, sur tous les claviers)
+        if (k === '+' || k === '=') setZoom(M.zoom * 1.3);
+        else if (k === '-') setZoom(M.zoom / 1.3);
+        else done = false;
     }
   } else done = false;
   if (done) {

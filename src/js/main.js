@@ -1,4 +1,5 @@
 import { initI18n } from './i18n.js';
+import { shortcutKey } from './util.js';
 import { app, on, emit, store, refreshUI, montageOpen } from './state.js';
 import { resizeViewport, zoomStep, fitView, setZoom, requestRender, screenToDoc, toLocal } from './view.js';
 import * as Tl from './tools.js';
@@ -174,9 +175,10 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (isModalOpen() || typing(e.target)) return;
-  if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['+', '=', '-', '_', '0', ')'].includes(e.key)) {
+  const sk = shortcutKey(e);
+  if ((e.ctrlKey || e.metaKey) && e.shiftKey && ['+', '=', '-', '_', '0', ')'].includes(sk)) {
     e.preventDefault();
-    setUiScale(e.key === '0' || e.key === ')' ? 1 : layout.ui + (e.key === '-' || e.key === '_' ? -0.1 : 0.1));
+    setUiScale(sk === '0' || sk === ')' ? 1 : layout.ui + (sk === '-' || sk === '_' ? -0.1 : 0.1));
     return;
   }
   if (montageOpen()) return; // le montage a ses propres raccourcis
@@ -187,7 +189,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (!app.doc) return;
   if (!document.getElementById('startScreen').classList.contains('hidden')) return;
-  const k = e.key.toLowerCase();
+  const k = shortcutKey(e); // AZERTY / QWERTY : voir util.js
   const mod = e.ctrlKey || e.metaKey;
   if (mod) {
     const map = {

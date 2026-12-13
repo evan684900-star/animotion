@@ -1351,6 +1351,8 @@ export const EN = {
  "Sprites et animations pixel par pixel": "Sprites and pixel-by-pixel animations",
  "Traits lisses, dessin animé": "Smooth strokes, cartoons",
  "Vidéos, musique, textes, effets": "Videos, music, text, effects",
+ "[ et ] (AZERTY : ^ et $)": "[ and ] (AZERTY: ^ and $)",
+ ", et . (AZERTY : , et ;)": ", and . (AZERTY: , and ;)",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",

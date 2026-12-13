@@ -11,7 +11,7 @@ const SHORTCUTS = [
   ['Outils', [
     ['B', 'Crayon / Pinceau'], ['E', 'Gomme'], ['G', 'Remplissage'], ['I', 'Pipette'], ['L', 'Ligne'],
     ['V', 'Pointeur (sélection, poignées pour ajuster la zone)'], ['H', 'Main (déplacer la vue)'],
-    ['R', 'Rectangle'], ['O', 'Ellipse'], ['M', 'Sélection'], ['W', 'Baguette magique (pixel art)'], ['Maj+T', 'Mode tuile (pixel art)'], ['X', 'Inverser les couleurs'], ['[ et ]', 'Taille −/+'],
+    ['R', 'Rectangle'], ['O', 'Ellipse'], ['M', 'Sélection'], ['W', 'Baguette magique (pixel art)'], ['Maj+T', 'Mode tuile (pixel art)'], ['X', 'Inverser les couleurs'], ['[ et ] (AZERTY : ^ et $)', 'Taille −/+'],
     ['Clic droit', 'Dessiner avec la couleur 2'],
   ]],
   ['Édition', [
@@ -20,7 +20,7 @@ const SHORTCUTS = [
     ['Flèches', 'Décaler la sélection (Maj : ×10)'], ['Maj+H / Maj+V', 'Miroir horizontal / vertical'],
   ]],
   ['Animation', [
-    ['Entrée', 'Lecture / pause'], [', et .', 'Frame précédente / suivante'], ['← →', 'Frame précédente / suivante (sans sélection)'],
+    ['Entrée', 'Lecture / pause'], [', et . (AZERTY : , et ;)', 'Frame précédente / suivante'], ['← →', 'Frame précédente / suivante (sans sélection)'],
     ['↑ ↓', 'Calque au-dessus / en dessous (sans sélection)'], ['N', 'Nouvelle frame'], ['Maj+N', 'Dupliquer la frame'], ['U', 'Pelure d’oignon'],
   ]],
   ['Vue & fichiers', [
