@@ -501,7 +501,9 @@ fn main() {
             mcp::mcp_reply,
             mcp::mcp_install,
             mcp::mcp_exe_path,
-            health::app_activity
+            health::app_activity,
+            health::health_report,
+            health::health_clear
         ])
         .build(tauri::generate_context!())
         .expect("erreur au lancement d'Animotion")

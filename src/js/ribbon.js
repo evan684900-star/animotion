@@ -390,7 +390,7 @@ function groups(tab) {
           N(() => stack(field('Vitesse', select([['rapide', 'Rapide'], ['normale', 'Normale'], ['lente', 'Lente']], ghostSettings.speed, (v) => setGhost('speed', v))))),
         ] },
         { title: 'Langue', items: [N(() => stack(field('Interface', select([['fr', 'Français'], ['en', 'English']], lang, (v) => { setLang(v); refreshUI(); }))))] },
-        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('info', 'À propos', showAbout)] },
+        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('list', 'Journal', () => import('./journal.js').then((j) => j.showJournal()), { tip: 'Plantages, erreurs et activité de l’appli — avec un rapport à copier pour signaler un problème' }), B('info', 'À propos', showAbout)] },
         { title: 'Mises à jour', items: [
           B('import', 'Vérifier', () => checkForUpdate(false), { tip: 'Chercher une nouvelle version maintenant' }),
           B(autoUpdateOn() ? 'check' : 'close', autoUpdateOn() ? 'Automatiques' : 'Manuelles', () => { setAutoUpdate(!autoUpdateOn()); refreshUI(); }, {

@@ -179,8 +179,12 @@ pub fn take_notice() -> Option<String> {
     ))
 }
 
-/// Rapport complet pour l'outil app_health
+/// Rapport complet pour l'outil app_health (les plantages sont alors marqués « vus par Claude »)
 pub fn report() -> Value {
+    build_report(true)
+}
+
+fn build_report(mark_seen: bool) -> Value {
     let mut h = cell().lock().unwrap();
     let crashes: Vec<Value> = h
         .crashes
@@ -201,11 +205,32 @@ pub fn report() -> Value {
         "activite_recente": h.activity.iter().rev().take(15).collect::<Vec<_>>(),
         "conseil": "« type » dit ce qui s'est arrêté, « raison » pourquoi (manque de mémoire, plantage, ne répond plus…), « avant » ce que faisait l'appli juste avant.",
     });
-    for c in h.crashes.iter_mut() {
-        c["vu_par_claude"] = json!(true);
+    if mark_seen {
+        for c in h.crashes.iter_mut() {
+            c["vu_par_claude"] = json!(true);
+        }
+        save_crashes(&h);
     }
-    save_crashes(&h);
     v
+}
+
+/// Aide › Journal : le carnet de santé pour l'utilisateur (sans toucher aux avertissements destinés à Claude)
+#[tauri::command]
+pub fn health_report() -> Value {
+    let mut v = build_report(false);
+    v["dossier"] = json!(dir().to_string_lossy());
+    v
+}
+
+/// Aide › Journal › Vider : efface les plantages et l'activité enregistrés
+#[tauri::command]
+pub fn health_clear() {
+    let mut h = cell().lock().unwrap();
+    h.crashes.clear();
+    h.errors.clear();
+    h.activity.clear();
+    save_crashes(&h);
+    write("activite.json", &json!([]));
 }
 
 /// Commande appelée par l'interface : activité notable ou erreur JavaScript
