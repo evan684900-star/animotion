@@ -4,6 +4,7 @@ import { modal, toast, progress } from './dialogs.js';
 import { escapeHtml } from './util.js';
 import { app, store } from './state.js';
 import { saveProject } from './actions.js';
+import { lang } from './i18n.js';
 
 const REPO = 'evan684900-star/animotion';
 const T = window.__TAURI__;
@@ -201,13 +202,42 @@ export function publicNotes(md) {
     keep.push(raw);
   }
   const text = keep.join('\n').trim();
-  return text || 'Petites améliorations et corrections.';
+  return text || (lang === 'en' ? 'Small improvements and fixes.' : 'Petites améliorations et corrections.');
+}
+
+/**
+ * Notes dans la langue de l'appli. Chaque note est écrite en français, puis en anglais après une ligne « EN: titre » :
+ *   ### Titre français      ← section
+ *   - point en français
+ *   EN: English title
+ *   - point in English
+ * Sans partie anglaise (anciennes notes), le français est gardé.
+ */
+export function localizeNotes(md, l = lang) {
+  const out = [];
+  let fr = [], en = null;
+  const flush = () => {
+    if (l === 'en' && en) out.push(...en);
+    else out.push(...fr);
+    fr = [];
+    en = null;
+  };
+  for (const raw of String(md || '').split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('### ')) { flush(); fr.push(raw); continue; }
+    const m = /^EN:\s*(.+)$/.exec(line);
+    if (m) { en = ['### ' + m[1]]; continue; }
+    (en || fr).push(raw);
+  }
+  flush();
+  return out.join('\n').trim();
 }
 
 function notesToHtml(md) {
   const out = [];
   let list = false;
-  for (const raw of publicNotes(md).split(/\r?\n/)) {
+  const text = publicNotes(md);
+  for (const raw of (localizeNotes(text) || text).split(/\r?\n/)) {
     const line = raw.trim();
     const close = () => list && (out.push('</ul>'), (list = false));
     if (!line) { close(); continue; }
@@ -241,10 +271,10 @@ export async function showWhatsNew() {
     .slice(0, unknownPrev ? 1 : 10);
   const body = missed.length
     ? missed.map((r) => `<div class="wn-version"><span class="wn-tag">${escapeHtml(r.tag_name.replace(/^v/, ''))}</span>${notesToHtml(r.body)}</div>`).join('')
-    : '<p>Petites améliorations et corrections.</p>';
+    : `<p>${lang === 'en' ? 'Small improvements and fixes.' : 'Petites améliorations et corrections.'}</p>`;
   await modal({
     title: `Animotion a été mis à jour en ${cur}`,
-    content: `<div class="whatsnew">${body}</div>`,
+    content: `<div class="whatsnew no-i18n">${body}</div>`,
     buttons: [{ label: 'Super, merci !', value: true, primary: true }],
   });
   return true;
