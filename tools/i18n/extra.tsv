@@ -85,3 +85,18 @@ raison inconnue	unknown reason
 l'interface ne répondait plus (calcul très long ou blocage)	the interface stopped responding (very long calculation or freeze)
 Animotion s'est fermé sans passer par la fermeture normale : plantage complet de l'appli, fermé de force (gestionnaire des tâches) après un écran noir ou un blocage, ou ordinateur éteint.	Animotion closed without a normal shutdown: full app crash, force-closed (Task Manager) after a black screen or a freeze, or the computer was turned off.
 Interface chargée	Interface loaded
+Être prévenu des mises à jour ?	Get notified about updates?
+Animotion peut vérifier les mises à jour	Animotion can check for updates
+même quand il est fermé	even when it’s closed
+, et t’envoyer une notification Windows avec deux boutons :	, and send you a Windows notification with two buttons:
+Installer	Install
+ou	or
+Plus tard	Later
+Un tout petit programme sans fenêtre se lance avec Windows (quelques Mo de mémoire) et regarde toutes les 3 heures. Tu pourras le couper dans Aide › Mises à jour.	A tiny program with no window starts with Windows (a few MB of memory) and checks every 3 hours. You can turn it off in Help › Updates.
+Non merci	No thanks
+Oui, préviens-moi	Yes, notify me
+Notifications de mise à jour activées, même quand Animotion est fermé	Update notifications on, even when Animotion is closed
+Plus de vérification en arrière-plan	No more background checks
+Arrière-plan	Background
+Sans arrière-plan	No background
+Vérifie les mises à jour même quand Animotion est fermé et t’envoie une notification Windows (Installer / Plus tard)	Checks for updates even when Animotion is closed and sends you a Windows notification (Install / Later)

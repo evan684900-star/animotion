@@ -203,7 +203,7 @@ export function initRecovery() {
       const U = await import('./update.js');
       if (!isDirty()) {
         await clearRecovery();
-        if (!U.autoUpdatePending()) return; // fermeture normale
+        if (!(await U.autoUpdatePending())) return; // fermeture normale
         event.preventDefault();
         return quit();
       }

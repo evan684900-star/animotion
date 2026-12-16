@@ -3,6 +3,7 @@
 
 use tauri::ipc::{InvokeBody, Request, Response};
 
+mod fond;
 mod health;
 mod mcp;
 
@@ -63,8 +64,19 @@ fn read_file(path: String) -> Result<Response, String> {
 /// relaunch = false : mise à jour automatique à la fermeture (on remplace l'exe sans relancer l'appli).
 #[tauri::command]
 async fn install_update(app: tauri::AppHandle, url: String, version: Option<String>, relaunch: Option<bool>) -> Result<(), String> {
+    start_update(&url, &version.unwrap_or_default(), relaunch.unwrap_or(true), None)?;
+    // On ferme l'appli pour libérer l'exe
+    app.exit(0);
+    Ok(())
+}
+
+/// Télécharge la nouvelle version puis lance le remplacement (qui attend la fermeture de ce processus).
+/// Sert à l'appli et à l'agent de mise à jour en arrière-plan. notify : notification Windows une fois l'exe remplacé.
+pub fn start_update(url: &str, version: &str, relaunch: bool, notify: Option<(String, String)>) -> Result<(), String> {
     #[cfg(windows)]
     {
+        let version = Some(version.to_string());
+        let url = url.to_string();
         use std::os::windows::process::CommandExt;
         use std::process::Command;
         const NO_WINDOW: u32 = 0x0800_0000;
@@ -103,11 +115,14 @@ async fn install_update(app: tauri::AppHandle, url: String, version: Option<Stri
             return Err(format!("le téléchargement a échoué ({detail})"));
         }
 
+        // l'agent en arrière-plan utilise le même exe : on l'arrête (le script le relancera après le remplacement)
+        let bg_pid = fond::stop();
         // 2. Script détaché : attend la fermeture, renomme l'ancien exe, pose le nouveau, relance ; tout est écrit dans le compte rendu
         let swap = "$ErrorActionPreference='Stop'; \
             function L($m) { Add-Content -Encoding UTF8 -LiteralPath '@LOG@' ((Get-Date -Format 'HH:mm:ss') + ' ' + $m) }; \
             L 'attente de la fermeture d Animotion'; \
             try { Wait-Process -Id @PID@ -Timeout 40 -ErrorAction SilentlyContinue } catch {}; \
+            if ('@BGPID@' -ne '0') { try { Wait-Process -Id @BGPID@ -Timeout 10 -ErrorAction SilentlyContinue } catch {} }; \
             Start-Sleep -Milliseconds 600; \
             $ok = $false; \
             for ($i = 0; $i -lt 100; $i++) { \
@@ -123,12 +138,17 @@ async fn install_update(app: tauri::AppHandle, url: String, version: Option<Stri
             }; \
             if (-not (Test-Path -LiteralPath '@DST@') -and (Test-Path -LiteralPath $old)) { Move-Item -Force -LiteralPath $old -Destination '@DST@' }; \
             if ($ok) { L 'remplacement OK' } else { L 'ECHEC : impossible de remplacer Animotion.exe (fichier verrouillé ou dossier protégé en écriture ?)'; Remove-Item -Force -LiteralPath '@NEW@' -ErrorAction SilentlyContinue }; \
-            if ('@RELAUNCH@' -eq '1') { L 'relance'; Start-Process -FilePath '@DST@' }"
+            if ('@RELAUNCH@' -eq '1') { L 'relance'; Start-Process -FilePath '@DST@' }; \
+            if ('@BG@' -eq '1') { L 'relance de l agent en arrière-plan'; Start-Process -FilePath '@DST@' -ArgumentList '--fond' }; \
+            if ($ok) { @TOAST@ }"
             .replace("@PID@", &std::process::id().to_string())
             .replace("@NEW@", &q(&new))
             .replace("@DST@", &q(&current))
             .replace("@OLD@", &format!("{}.old", q(&current)))
-            .replace("@RELAUNCH@", if relaunch.unwrap_or(true) { "1" } else { "0" })
+            .replace("@RELAUNCH@", if relaunch { "1" } else { "0" })
+            .replace("@BGPID@", &bg_pid.unwrap_or(0).to_string())
+            .replace("@BG@", if bg_pid.is_some() || fond::enabled() { "1" } else { "0" })
+            .replace("@TOAST@", &notify.map(|(t, m)| fond::toast_ps(&t, &m, &[], "animotion://ouvrir")).unwrap_or_default())
             .replace("@LOG@", &q(&log));
         Command::new("powershell")
             .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-Command", &swap])
@@ -136,18 +156,15 @@ async fn install_update(app: tauri::AppHandle, url: String, version: Option<Stri
             .spawn()
             .map_err(|e| e.to_string())?;
 
-        // 3. On ferme l'appli pour libérer l'exe
-        app.exit(0);
         Ok(())
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, url, version, relaunch);
+        let _ = (url, version, relaunch, notify);
         Err("mise à jour automatique disponible uniquement sous Windows".into())
     }
 }
 
-/// Compte rendu de la dernière mise à jour tentée : { target, log } (lu une seule fois, puis effacé)
 #[tauri::command]
 fn update_report() -> Option<serde_json::Value> {
     let dir = std::env::temp_dir();
@@ -434,6 +451,17 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
 }
 
 fn main() {
+    // Agent de mise à jour en arrière-plan : sans fenêtre (voir fond.rs)
+    if std::env::args().any(|a| a == "--fond") {
+        fond::run();
+        return;
+    }
+    // Bouton « Installer » d'une notification de mise à jour (adresse animotion://maj/installer)
+    if let Some(uri) = std::env::args().find(|a| a.starts_with("animotion://")) {
+        if fond::handle_uri(&uri) {
+            return;
+        }
+    }
     // Lancé par Claude Desktop : pont MCP sans fenêtre
     if std::env::args().any(|a| a == "--mcp") {
         mcp::run_bridge();
@@ -468,6 +496,9 @@ fn main() {
         .manage(mcp::McpState::default())
         .setup(|app| {
             health::init(); // détecte une fermeture brutale de la dernière session
+            if fond::enabled() {
+                fond::spawn(); // l'agent de mise à jour en arrière-plan (s'il tourne déjà, rien ne change)
+            }
             mcp::start_server(app.handle().clone());
             // la fenêtre est créée ici pour pouvoir ranger les réglages sur la clé en mode portable
             let cfg = app.config().app.windows.first().cloned().ok_or("fenêtre absente de la configuration")?;
@@ -503,7 +534,10 @@ fn main() {
             mcp::mcp_exe_path,
             health::app_activity,
             health::health_report,
-            health::health_clear
+            health::health_clear,
+            fond::background_set,
+            fond::background_status,
+            fond::background_clear_request
         ])
         .build(tauri::generate_context!())
         .expect("erreur au lancement d'Animotion")

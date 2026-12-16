@@ -4,7 +4,7 @@ import { modal, toast, progress } from './dialogs.js';
 import { escapeHtml } from './util.js';
 import { app, store } from './state.js';
 import { saveProject } from './actions.js';
-import { lang } from './i18n.js';
+import { lang, onLangChange } from './i18n.js';
 
 const REPO = 'evan684900-star/animotion';
 const T = window.__TAURI__;
@@ -85,6 +85,7 @@ let pendingAsset = null; // { url, version } de la mise à jour trouvée
 export const autoUpdateOn = () => store('autoUpdate') === true;
 export function setAutoUpdate(on) {
   store('autoUpdate', !!on);
+  if (bgOn) syncBackground(); // l'agent installe tout seul ou propose, selon ce choix
   toast(on ? 'Mises à jour automatiques activées : elles s’installeront au démarrage ou à la fermeture' : 'Mises à jour automatiques désactivées', 'ok', 4000);
 }
 /** Moment sans risque : écran d'accueil, aucun projet ni montage ouvert, aucune fenêtre */
@@ -106,10 +107,53 @@ async function installNow(relaunch) {
     return false;
   }
 }
-export const autoUpdatePending = () => isTauri && autoUpdateOn() && !!pendingAsset;
+/** Mise à jour à installer à la fermeture : automatiques, ou « Installer » cliqué sur la notification pendant que l'appli était ouverte */
+export async function autoUpdatePending() {
+  if (!isTauri || !pendingAsset) return false;
+  if (autoUpdateOn()) return true;
+  try {
+    return !!(await T.core.invoke('background_status')).demande;
+  } catch {
+    return false;
+  }
+}
+
+// ---------------------------------------------------------- agent en arrière-plan (Windows, sans fenêtre)
+// Il vérifie les mises à jour même quand Animotion est fermé et envoie une notification « Installer / Plus tard ».
+let bgOn = false;
+export const backgroundOn = () => bgOn;
+/** Envoie les réglages à l'agent (activé, langue des notifications, mises à jour automatiques) */
+async function syncBackground(enabled = bgOn) {
+  if (!isTauri) return;
+  bgOn = enabled;
+  try { await T.core.invoke('background_set', { enabled, lang, auto: autoUpdateOn() }); } catch {}
+}
+export async function setBackground(on) {
+  await syncBackground(!!on);
+  toast(on ? 'Notifications de mise à jour activées, même quand Animotion est fermé' : 'Plus de vérification en arrière-plan', 'ok', 4000);
+}
+/** Au démarrage : état de l'agent, puis question une seule fois */
+export async function initBackground() {
+  if (!isTauri) return;
+  try { bgOn = !!(await T.core.invoke('background_status')).enabled; } catch {}
+  onLangChange(() => bgOn && syncBackground()); // les notifications suivent la langue de l'appli
+  if (store('askedBackground')) return bgOn && syncBackground();
+  const yes = await modal({
+    title: 'Être prévenu des mises à jour ?',
+    content: `<p>Animotion peut vérifier les mises à jour <b>même quand il est fermé</b>, et t’envoyer une notification Windows avec deux boutons : <b>Installer</b> ou <b>Plus tard</b>.</p>
+      <p class="muted">Un tout petit programme sans fenêtre se lance avec Windows (quelques Mo de mémoire) et regarde toutes les 3 heures. Tu pourras le couper dans Aide › Mises à jour.</p>`,
+    buttons: [
+      { label: 'Non merci', value: false },
+      { label: 'Oui, préviens-moi', value: true, primary: true },
+    ],
+  });
+  store('askedBackground', true);
+  if (yes === true) await setBackground(true);
+}
 /** À la fermeture : installe la mise à jour en attente (renvoie true si l'appli va se fermer toute seule) */
 export async function installOnClose() {
-  if (!isTauri || !autoUpdateOn() || !pendingAsset) return false;
+  if (!(await autoUpdatePending())) return false;
+  try { await T.core.invoke('background_clear_request'); } catch {}
   return installNow(false);
 }
 /** Une seule fois : demander si on veut les mises à jour automatiques */

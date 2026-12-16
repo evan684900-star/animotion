@@ -24,7 +24,7 @@ function colorInput(value, onchange) {
 import { PALETTES, ACCENTS } from './palettes.js';
 import { toggleFullscreen, isTauri } from './platform.js';
 import { showShortcuts, showTutorial, showAbout, showClaudeHelp } from './help.js';
-import { checkForUpdate, showUpdateDot, autoUpdateOn, setAutoUpdate } from './update.js';
+import { checkForUpdate, showUpdateDot, autoUpdateOn, setAutoUpdate, backgroundOn, setBackground } from './update.js';
 import { importSpriteScript } from './sprites.js';
 import { discordSettings, setDiscord, discordAvailable } from './discord.js';
 import { showMcpSetup } from './mcp.js';
@@ -395,6 +395,9 @@ function groups(tab) {
           B('import', 'Vérifier', () => checkForUpdate(false), { tip: 'Chercher une nouvelle version maintenant' }),
           B(autoUpdateOn() ? 'check' : 'close', autoUpdateOn() ? 'Automatiques' : 'Manuelles', () => { setAutoUpdate(!autoUpdateOn()); refreshUI(); }, {
             active: autoUpdateOn(), tip: 'Automatiques : installées toutes seules au démarrage ou à la fermeture, jamais pendant que tu travailles',
+          }),
+          B('clock', backgroundOn() ? 'Arrière-plan' : 'Sans arrière-plan', async () => { await setBackground(!backgroundOn()); refreshUI(); }, {
+            active: backgroundOn(), tip: 'Vérifie les mises à jour même quand Animotion est fermé et t’envoie une notification Windows (Installer / Plus tard)',
           }),
         ] },
         { title: 'Discord', items: [

@@ -19,7 +19,7 @@ window.addEventListener('unhandledrejection', (e) => logActivity(`Erreur : ${e.r
 logActivity('Interface chargée');
 import { LOGO } from './icons.js';
 import { initLayout, toggleLayout, setUiScale, layout } from './layout.js';
-import { watchUpdates, showWhatsNew, checkUpdateResult, askAutoUpdate } from './update.js';
+import { watchUpdates, showWhatsNew, checkUpdateResult, askAutoUpdate, initBackground } from './update.js';
 import { initRecovery, checkRecovery } from './recovery.js';
 import { importSpriteScript } from './sprites.js';
 import { initDiscord } from './discord.js';
@@ -273,6 +273,7 @@ setTimeout(async () => {
   if (!store('tutoDone')) store('tutoDone', true);
   else await showWhatsNew();
   await askAutoUpdate(); // une seule fois : mises à jour automatiques ou non
+  await initBackground(); // agent en arrière-plan : état, et question une seule fois
   watchUpdates();
 }, 500);
 
