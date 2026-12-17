@@ -451,9 +451,11 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
 }
 
 fn main() {
-    // Agent de mise à jour en arrière-plan : sans fenêtre (voir fond.rs)
+    // une seule fois dans l'exe : la configuration et les fichiers de l'interface
+    let context = tauri::generate_context!();
+    // Agent de mise à jour en arrière-plan : sans fenêtre ni moteur d'affichage, une icône près de l'horloge (voir fond.rs)
     if std::env::args().any(|a| a == "--fond") {
-        fond::run();
+        fond::run(context);
         return;
     }
     // Bouton « Installer » d'une notification de mise à jour (adresse animotion://maj/installer)
@@ -539,7 +541,7 @@ fn main() {
             fond::background_status,
             fond::background_clear_request
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("erreur au lancement d'Animotion")
         .run(|_, event| {
             if let tauri::RunEvent::Exit = event {

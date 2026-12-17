@@ -1,6 +1,6 @@
 //! Agent de mise à jour en arrière-plan : `Animotion.exe --fond`.
-//! Aucune fenêtre ni moteur d'affichage (quelques Mo de mémoire). Il se lance avec Windows (si l'utilisateur l'a
-//! choisi), regarde toutes les 3 heures s'il existe une nouvelle version et, quand Animotion est fermé :
+//! Aucune fenêtre ni moteur d'affichage (quelques Mo de mémoire), juste une icône près de l'horloge (Ouvrir,
+//! Vérifier maintenant, Quitter). Il se lance avec Windows (si l'utilisateur l'a choisi), regarde toutes les 3 heures s'il existe une nouvelle version et, quand Animotion est fermé :
 //!  - mises à jour automatiques : il l'installe puis affiche « Animotion est à jour » ;
 //!  - sinon : notification Windows avec deux boutons, « Installer » et « Plus tard ».
 //! Le bouton « Installer » ouvre l'adresse animotion://maj/installer, qui relance Animotion.exe pour installer.
@@ -182,8 +182,8 @@ pub fn stop() -> Option<u32> {
     pid
 }
 
-/// `Animotion.exe --fond`
-pub fn run() {
+/// `Animotion.exe --fond` : icône dans la zone de notification (icônes cachées), vérification toutes les 3 heures
+pub fn run(context: tauri::Context<tauri::Wry>) {
     let Ok(listener) = TcpListener::bind(("127.0.0.1", PORT)) else { return }; // déjà lancé
     if !enabled() {
         return;
@@ -192,6 +192,7 @@ pub fn run() {
     st["pid"] = json!(std::process::id());
     save(&st);
     register();
+    // demande d'arrêt (avant le remplacement de l'exe lors d'une mise à jour)
     std::thread::spawn(move || {
         for mut s in listener.incoming().flatten() {
             let mut buf = [0u8; 8];
@@ -202,24 +203,100 @@ pub fn run() {
             }
         }
     });
-    std::thread::sleep(Duration::from_secs(90)); // pas de travail pendant le démarrage de Windows
-    loop {
-        if !enabled() {
-            return;
-        }
-        check();
-        for _ in 0..18 {
-            std::thread::sleep(Duration::from_secs(600)); // 18 × 10 min = toutes les 3 heures
+    // vérifications
+    std::thread::spawn(|| {
+        std::thread::sleep(Duration::from_secs(90)); // pas de travail pendant le démarrage de Windows
+        loop {
             if !enabled() {
-                return;
+                std::process::exit(0);
+            }
+            check(false);
+            for _ in 0..18 {
+                std::thread::sleep(Duration::from_secs(600)); // 18 × 10 min = toutes les 3 heures
+                if !enabled() {
+                    std::process::exit(0);
+                }
             }
         }
+    });
+    // l'icône (pas de fenêtre : le moteur d'affichage n'est jamais démarré)
+    let app = tauri::Builder::default()
+        .setup(|app| {
+            tray(app.handle())?;
+            Ok(())
+        })
+        .build(context);
+    if let Ok(app) = app {
+        app.run(|_, event| {
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = event {
+                api.prevent_exit(); // aucune fenêtre ouverte n'est pas une raison de s'arrêter
+            }
+        });
     }
 }
 
-fn check() {
-    let Some((version, url)) = latest() else { return };
-    if !newer(&version, VERSION) || app_running() {
+/// L'icône près de l'horloge et son menu
+fn tray(app: &tauri::AppHandle) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+    use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+    let e = en();
+    let open = MenuItem::with_id(app, "ouvrir", if e { "Open Animotion" } else { "Ouvrir Animotion" }, true, None::<&str>)?;
+    let check_now = MenuItem::with_id(app, "verifier", if e { "Check for updates now" } else { "Vérifier les mises à jour maintenant" }, true, None::<&str>)?;
+    let info = MenuItem::with_id(app, "version", format!("Animotion {VERSION}"), false, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quitter", if e { "Quit (until Windows restarts)" } else { "Quitter (jusqu’au prochain démarrage de Windows)" }, true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&open, &check_now, &PredefinedMenuItem::separator(app)?, &info, &quit])?;
+    let mut builder = TrayIconBuilder::with_id("animotion-fond")
+        .tooltip(if e { "Animotion — checks for updates" } else { "Animotion — vérifie les mises à jour" })
+        .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_menu_event(|_, ev| match ev.id.as_ref() {
+            "ouvrir" => open_app(),
+            "verifier" => {
+                std::thread::spawn(|| check(true));
+            }
+            "quitter" => std::process::exit(0),
+            _ => {}
+        })
+        .on_tray_icon_event(|_, ev| {
+            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = ev {
+                open_app();
+            }
+        });
+    if let Some(icon) = app.default_window_icon() {
+        builder = builder.icon(icon.clone());
+    }
+    builder.build(app)?;
+    Ok(())
+}
+
+/// Ouvre Animotion (la vraie fenêtre)
+fn open_app() {
+    if app_running() {
+        return; // déjà ouvert
+    }
+    if let Ok(exe) = std::env::current_exe() {
+        let _ = std::process::Command::new(exe).spawn();
+    }
+}
+
+/// manual = « Vérifier maintenant » depuis l'icône : on répond toujours (même s'il n'y a rien de neuf)
+fn check(manual: bool) {
+    let Some((version, url)) = latest() else {
+        if manual {
+            if en() { toast("Animotion", "Can’t check for updates (no Internet?).", &[]); } else { toast("Animotion", "Impossible de vérifier les mises à jour (pas d’Internet ?).", &[]); }
+        }
+        return;
+    };
+    if !newer(&version, VERSION) {
+        if manual {
+            if en() { toast("Animotion is up to date", &format!("You have the latest version ({VERSION})."), &[]); } else { toast("Animotion est à jour", &format!("Tu as déjà la dernière version ({VERSION})."), &[]); }
+        }
+        return;
+    }
+    if app_running() {
+        if manual {
+            if en() { toast("Animotion update", &format!("Version {version} is available: Animotion is open, install it from Help › Updates."), &[]); } else { toast("Mise à jour d’Animotion", &format!("La version {version} est disponible : Animotion est ouvert, installe-la depuis Aide › Mises à jour."), &[]); }
+        }
         return;
     }
     let mut st = state();
@@ -231,7 +308,7 @@ fn check() {
         return;
     }
     // sinon : une notification avec le choix (pas plus d'une fois par jour pour la même version)
-    if st["notifie"] == json!(version) && now().saturating_sub(st["notifie_t"].as_u64().unwrap_or(0)) < 86_400 {
+    if !manual && st["notifie"] == json!(version) && now().saturating_sub(st["notifie_t"].as_u64().unwrap_or(0)) < 86_400 {
         return;
     }
     st["notifie"] = json!(version);
