@@ -1790,32 +1790,73 @@ function pixelResize(h) {
 }
 
 // ---------------------------------------------------------------- rotation libre de la sélection
-/** Angle (radians) depuis le centre, avec Maj = crans de 15° et un aimant sur 0 / 90 / 180 / 270° */
-function rotAngle(c, p0, q, shift) {
-  let deg = ((Math.atan2(q.y - c.y, q.x - c.x) - Math.atan2(p0.y - c.y, p0.x - c.x)) * 180) / Math.PI;
+/** Angle (degrés entiers) depuis le centre, avec Maj = crans de 15° et un aimant sur 0 / 90 / 180 / 270° */
+function rotAngle(c, p0, q, shift, start = 0) {
+  let deg = start + ((Math.atan2(q.y - c.y, q.x - c.x) - Math.atan2(p0.y - c.y, p0.x - c.x)) * 180) / Math.PI;
   deg = ((deg % 360) + 540) % 360 - 180;
   if (shift) deg = Math.round(deg / 15) * 15;
-  else { const k = Math.round(deg / 90) * 90; if (Math.abs(deg - k) < 4) deg = k; }
-  return deg;
+  else {
+    deg = Math.round(deg);
+    const k = Math.round(deg / 90) * 90;
+    if (Math.abs(deg - k) <= 3) deg = k;
+  }
+  return deg === -180 ? 180 : deg;
 }
+
+/** Scale2x (EPX) : double l'image en arrondissant les diagonales, sans inventer de couleur */
+function scale2x(S, w, h) {
+  const W = w * 2, D = new Uint32Array(W * h * 2);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const P = S[y * w + x];
+      const A = y > 0 ? S[(y - 1) * w + x] : P, B = x < w - 1 ? S[y * w + x + 1] : P;
+      const C = x > 0 ? S[y * w + x - 1] : P, E = y < h - 1 ? S[(y + 1) * w + x] : P;
+      const o = y * 2 * W + x * 2;
+      D[o] = C === A && C !== E && A !== B ? A : P;
+      D[o + 1] = A === B && A !== C && B !== E ? B : P;
+      D[o + W] = E === C && E !== B && C !== A ? C : P;
+      D[o + W + 1] = B === E && B !== A && E !== C ? E : P;
+    }
+  }
+  return D;
+}
+
 /**
- * Rotation pixel par pixel (plus proche voisin) : le pixel art reste net, sans flou ni bords à moitié transparents.
- * Renvoie un nouveau canvas, assez grand pour contenir l'image tournée.
+ * Prépare une image pour la rotation pixel art (méthode « RotSprite ») : agrandie ×8 avec Scale2x,
+ * ce qui garde les traits continus et les formes rondes une fois tournées. Plus petit facteur pour les très grandes zones.
+ */
+export function rotationSource(src) {
+  const w = src.width, h = src.height;
+  let S = new Uint32Array(ctx2d(src).getImageData(0, 0, w, h).data.buffer.slice(0));
+  const n = w * h, passes = n <= 128 * 128 ? 3 : n <= 256 * 256 ? 2 : n <= 512 * 512 ? 1 : 0;
+  let k = 1;
+  for (let i = 0; i < passes; i++, k *= 2) S = scale2x(S, w * k, h * k);
+  return { S, w, h, k };
+}
+
+/**
+ * Rotation pixel par pixel : le pixel art reste net (ni flou ni bords à moitié transparents),
+ * les traits ne se cassent pas et les formes ne se trouent pas. Renvoie un nouveau canvas assez grand.
  */
 export function rotatePixels(src, deg) {
-  const w = src.width, h = src.height, a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-  if (Math.abs(sin) < 1e-9 && cos > 0) return cloneCanvas(src);
-  const W2 = Math.max(1, Math.round(Math.abs(w * cos) + Math.abs(h * sin))), H2 = Math.max(1, Math.round(Math.abs(w * sin) + Math.abs(h * cos)));
-  const S = new Uint32Array(ctx2d(src).getImageData(0, 0, w, h).data.buffer);
+  const R = src.S ? src : rotationSource(src);
+  const { S, w, h, k } = R, K = w * k;
+  deg = ((Math.round(deg * 1000) / 1000) % 360 + 360) % 360;
+  const quarter = deg % 90 === 0;
+  const a = (deg * Math.PI) / 180;
+  const cos = quarter ? Math.round(Math.cos(a)) : Math.cos(a), sin = quarter ? Math.round(Math.sin(a)) : Math.sin(a);
+  const W2 = quarter ? (deg % 180 ? h : w) : Math.max(1, Math.ceil(Math.abs(w * cos) + Math.abs(h * sin) - 1e-6));
+  const H2 = quarter ? (deg % 180 ? w : h) : Math.max(1, Math.ceil(Math.abs(w * sin) + Math.abs(h * cos) - 1e-6));
   const out = makeCanvas(W2, H2), img = ctx2d(out).createImageData(W2, H2), D = new Uint32Array(img.data.buffer);
   const cx = w / 2, cy = h / 2, cx2 = W2 / 2, cy2 = H2 / 2;
   for (let y = 0; y < H2; y++) {
     const dy = y + 0.5 - cy2;
     for (let x = 0; x < W2; x++) {
       const dx = x + 0.5 - cx2;
-      // point source qui arrive ici (rotation inverse)
-      const sx = Math.floor(dx * cos + dy * sin + cx), sy = Math.floor(-dx * sin + dy * cos + cy);
-      if (sx >= 0 && sy >= 0 && sx < w && sy < h) D[y * W2 + x] = S[sy * w + sx];
+      // point source qui arrive au centre de ce pixel (rotation inverse), lu dans l'image agrandie
+      const sx = dx * cos + dy * sin + cx, sy = -dx * sin + dy * cos + cy;
+      if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
+      D[y * W2 + x] = S[Math.floor(sy * k) * K + Math.floor(sx * k)];
     }
   }
   ctx2d(out).putImageData(img, 0, 0);
@@ -1829,28 +1870,46 @@ function pixelRotate(p0) {
     lift();
   }
   const f = app.floating;
-  const base = { canvas: f.canvas, mask: f.mask, parts: (f.parts || []).map((p) => p.canvas) };
-  const c = { x: f.x + f.canvas.width / 2, y: f.y + f.canvas.height / 2 };
-  let last = 0;
+  // on repart toujours de l'image d'origine : tourner plusieurs fois de suite n'abîme pas le dessin
+  let base = f.rot && f.rot.out === f.canvas ? f.rot : null;
+  if (!base) {
+    base = {
+      deg: 0,
+      c: { x: f.x + f.canvas.width / 2, y: f.y + f.canvas.height / 2 },
+      canvas: rotationSource(f.canvas),
+      mask: f.mask ? rotationSource(f.mask) : null,
+      parts: (f.parts || []).map((p) => rotationSource(p.canvas)),
+    };
+  }
+  const c = base.c, start = base.deg;
+  let last = null;
+  const apply = (deg) => {
+    f.canvas = rotatePixels(base.canvas, deg);
+    if (base.mask) f.mask = rotatePixels(base.mask, deg);
+    (f.parts || []).forEach((p, i) => base.parts[i] && (p.canvas = rotatePixels(base.parts[i], deg)));
+    f.x = Math.round(c.x - f.canvas.width / 2);
+    f.y = Math.round(c.y - f.canvas.height / 2);
+    app.sel = floatSel(f);
+  };
   return {
     move(q, ev) {
-      const deg = rotAngle(c, p0, q, ev.shiftKey);
+      const deg = rotAngle(c, p0, q, ev.shiftKey, start);
+      app.rotating = { deg, ...c };
       if (deg === last) return;
       last = deg;
-      f.canvas = rotatePixels(base.canvas, deg);
-      if (base.mask) f.mask = rotatePixels(base.mask, deg);
-      (f.parts || []).forEach((p, i) => (p.canvas = rotatePixels(base.parts[i], deg)));
-      f.x = Math.round(c.x - f.canvas.width / 2);
-      f.y = Math.round(c.y - f.canvas.height / 2);
-      app.rotating = { deg, ...c };
-      app.sel = floatSel(f);
+      apply(deg);
     },
     up() {
       app.rotating = null;
-      // la suite (redimensionner, retourner…) repart de l'image tournée
-      f.src = f.canvas;
-      if (f.mask) f.maskSrc = f.mask;
-      for (const p of f.parts || []) p.src = p.canvas;
+      if (last !== null) {
+        base.deg = last;
+        base.out = f.canvas;
+        f.rot = base;
+        // la suite (retourner, redimensionner…) repart de l'image tournée
+        f.src = f.canvas;
+        if (f.mask) f.maskSrc = f.mask;
+        for (const p of f.parts || []) p.src = p.canvas;
+      }
       refreshUI();
     },
   };
