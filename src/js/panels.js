@@ -124,8 +124,8 @@ function renderPanel() {
     picker: 'Récupère une couleur du dessin',
     line: 'Maj : angles de 45°', rect: 'Maj : carré parfait', ellipse: 'Maj : cercle parfait',
     pointer: app.mode === 'pixel'
-      ? 'Glisse pour sélectionner une zone, déplace-la, et tire les poignées blanches pour agrandir ou réduire la zone (le dessin garde sa taille)'
-      : 'Clique un trait (Maj : plusieurs) ou encadre-les, déplace-les, et tire les poignées blanches pour les redimensionner (Maj : proportions)',
+      ? 'Glisse pour sélectionner une zone, déplace-la, tire les poignées blanches pour agrandir ou réduire la zone, et le rond au-dessus pour la tourner (Maj : par 15°)'
+      : 'Clique un trait (Maj : plusieurs) ou encadre-les, déplace-les, tire les poignées blanches pour les redimensionner et le rond au-dessus pour les tourner (Maj : par 15°)',
     hand: 'Attrape la toile pour déplacer la vue (aussi : Espace + glisser, ou clic molette)',
     wand: 'Clique une zone pour la sélectionner, puis glisse-la pour la déplacer · Maj+clic : ajouter · Alt+clic : retirer · Pointeur (V) pour agrandir ou réduire la zone',
     select: app.mode === 'pixel'

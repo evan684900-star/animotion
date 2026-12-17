@@ -323,7 +323,7 @@ function pixelDown(p, e) {
   }
   if (tool === 'pointer') {
     const h = handleAt(p);
-    return h ? pixelResize(h) : pixelSelectDown(x, y, e);
+    return h ? (h.id === 'rot' ? pixelRotate(p) : pixelResize(h)) : pixelSelectDown(x, y, e);
   }
   if (tool === 'select') return pixelSelectDown(x, y, e);
   if (tool === 'wand') {
@@ -1303,7 +1303,7 @@ function vectorDown(p, e) {
   }
   if (tool === 'pointer') {
     const h = handleAt(p);
-    return h ? vectorResize(h) : vectorSelectDown(p, e);
+    return h ? (h.id === 'rot' ? vectorRotate(p, h.b) : vectorResize(h)) : vectorSelectDown(p, e);
   }
   if (tool === 'select') return vectorSelectDown(p, e);
   if (!editable()) return null;
@@ -1704,7 +1704,9 @@ export function transform(kind) {
 
 // ================================================================ Pointeur : poignées de redimensionnement
 const HANDLES = [['nw', 0, 0], ['n', 0.5, 0], ['ne', 1, 0], ['e', 1, 0.5], ['se', 1, 1], ['s', 0.5, 1], ['sw', 0, 1], ['w', 0, 0.5]];
-const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize' };
+const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', rot: 'grab' };
+const ROT_GAP = 26; // distance (pixels d'écran) entre le haut de la sélection et la poignée ronde de rotation
+const rotHandle = (b) => ({ x: b.x + b.w / 2, y: b.y - ROT_GAP / app.zoom });
 
 /** Rectangle englobant de la sélection (coordonnées du document) */
 function selBox() {
@@ -1728,6 +1730,9 @@ function handleAt(p) {
   if (!b) return null;
   // petite sélection : on réduit la zone des poignées pour pouvoir encore attraper le milieu (déplacer)
   const tol = Math.min(7 / app.zoom, Math.max(1 / app.zoom, Math.min(b.w, b.h) / 4));
+  // poignée ronde au-dessus : rotation
+  const r = rotHandle(b);
+  if (Math.hypot(p.x - r.x, p.y - r.y) <= 8 / app.zoom) return { id: 'rot', b: { ...b } };
   for (const [id, fx, fy] of HANDLES) {
     if (Math.abs(p.x - (b.x + fx * b.w)) <= tol && Math.abs(p.y - (b.y + fy * b.h)) <= tol) return { id, fx, fy, b: { ...b } };
   }
@@ -1784,6 +1789,96 @@ function pixelResize(h) {
   };
 }
 
+// ---------------------------------------------------------------- rotation libre de la sélection
+/** Angle (radians) depuis le centre, avec Maj = crans de 15° et un aimant sur 0 / 90 / 180 / 270° */
+function rotAngle(c, p0, q, shift) {
+  let deg = ((Math.atan2(q.y - c.y, q.x - c.x) - Math.atan2(p0.y - c.y, p0.x - c.x)) * 180) / Math.PI;
+  deg = ((deg % 360) + 540) % 360 - 180;
+  if (shift) deg = Math.round(deg / 15) * 15;
+  else { const k = Math.round(deg / 90) * 90; if (Math.abs(deg - k) < 4) deg = k; }
+  return deg;
+}
+/**
+ * Rotation pixel par pixel (plus proche voisin) : le pixel art reste net, sans flou ni bords à moitié transparents.
+ * Renvoie un nouveau canvas, assez grand pour contenir l'image tournée.
+ */
+export function rotatePixels(src, deg) {
+  const w = src.width, h = src.height, a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+  if (Math.abs(sin) < 1e-9 && cos > 0) return cloneCanvas(src);
+  const W2 = Math.max(1, Math.round(Math.abs(w * cos) + Math.abs(h * sin))), H2 = Math.max(1, Math.round(Math.abs(w * sin) + Math.abs(h * cos)));
+  const S = new Uint32Array(ctx2d(src).getImageData(0, 0, w, h).data.buffer);
+  const out = makeCanvas(W2, H2), img = ctx2d(out).createImageData(W2, H2), D = new Uint32Array(img.data.buffer);
+  const cx = w / 2, cy = h / 2, cx2 = W2 / 2, cy2 = H2 / 2;
+  for (let y = 0; y < H2; y++) {
+    const dy = y + 0.5 - cy2;
+    for (let x = 0; x < W2; x++) {
+      const dx = x + 0.5 - cx2;
+      // point source qui arrive ici (rotation inverse)
+      const sx = Math.floor(dx * cos + dy * sin + cx), sy = Math.floor(-dx * sin + dy * cos + cy);
+      if (sx >= 0 && sy >= 0 && sx < w && sy < h) D[y * W2 + x] = S[sy * w + sx];
+    }
+  }
+  ctx2d(out).putImageData(img, 0, 0);
+  return out;
+}
+
+/** Pixel art : la poignée ronde fait tourner les pixels sélectionnés autour de leur centre */
+function pixelRotate(p0) {
+  if (!app.floating) {
+    if (!selEditable()) return null;
+    lift();
+  }
+  const f = app.floating;
+  const base = { canvas: f.canvas, mask: f.mask, parts: (f.parts || []).map((p) => p.canvas) };
+  const c = { x: f.x + f.canvas.width / 2, y: f.y + f.canvas.height / 2 };
+  let last = 0;
+  return {
+    move(q, ev) {
+      const deg = rotAngle(c, p0, q, ev.shiftKey);
+      if (deg === last) return;
+      last = deg;
+      f.canvas = rotatePixels(base.canvas, deg);
+      if (base.mask) f.mask = rotatePixels(base.mask, deg);
+      (f.parts || []).forEach((p, i) => (p.canvas = rotatePixels(base.parts[i], deg)));
+      f.x = Math.round(c.x - f.canvas.width / 2);
+      f.y = Math.round(c.y - f.canvas.height / 2);
+      app.rotating = { deg, ...c };
+      app.sel = floatSel(f);
+    },
+    up() {
+      app.rotating = null;
+      // la suite (redimensionner, retourner…) repart de l'image tournée
+      f.src = f.canvas;
+      if (f.mask) f.maskSrc = f.mask;
+      for (const p of f.parts || []) p.src = p.canvas;
+      refreshUI();
+    },
+  };
+}
+
+/** Dessin : la poignée ronde fait tourner les traits sélectionnés (et les images) autour du centre de la sélection */
+function vectorRotate(p0, b) {
+  if (!editable()) return null;
+  const cel = vcel();
+  const before = structuredClone(cel.shapes);
+  const sel = cel.shapes.filter((s) => app.vsel.has(s.id));
+  const orig = sel.map((s) => s.pts.map((q) => [...q]));
+  const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  let moved = false;
+  return {
+    move(q, ev) {
+      const deg = rotAngle(c, p0, q, ev.shiftKey), a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
+      moved = moved || deg !== 0;
+      app.rotating = { deg, ...c };
+      sel.forEach((s, i) => (s.pts = orig[i].map(([x, y]) => [R2(c.x + (x - c.x) * cos - (y - c.y) * sin), R2(c.y + (x - c.x) * sin + (y - c.y) * cos)])));
+    },
+    up() {
+      app.rotating = null;
+      if (moved) commitVector(before);
+    },
+  };
+}
+
 function vectorResize(h) {
   if (!editable()) return null;
   const cel = vcel();
@@ -1812,6 +1907,29 @@ function drawHandles(ctx, X, Y, accent) {
     ctx.lineWidth = 1;
     ctx.strokeStyle = accent;
     ctx.strokeRect(Math.round(X(b.x)) + 0.5, Math.round(Y(b.y)) + 0.5, Math.round(X(b.x + b.w) - X(b.x)), Math.round(Y(b.y + b.h) - Y(b.y)));
+  }
+  // poignée ronde de rotation, reliée au milieu du haut de la sélection (et l'angle pendant qu'on tourne)
+  const r = rotHandle(b), rx = Math.round(X(r.x)) + 0.5, ry = Math.round(Y(r.y)) + 0.5;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(rx, Math.round(Y(b.y)));
+  ctx.lineTo(rx, ry + 6);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(rx, ry, 6, 0, Math.PI * 2);
+  ctx.fillStyle = '#fff';
+  ctx.fill();
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+  if (app.rotating) {
+    const label = `${Math.round(app.rotating.deg)}°`;
+    ctx.font = '600 12px Inter, "Segoe UI", sans-serif';
+    const tw = ctx.measureText(label).width + 12;
+    ctx.fillStyle = 'rgba(10,14,22,.85)';
+    ctx.fillRect(rx + 12, ry - 10, tw, 20);
+    ctx.fillStyle = '#fff';
+    ctx.fillText(label, rx + 18, ry + 4);
   }
   for (const [, fx, fy] of HANDLES) {
     const hx = Math.round(X(b.x + fx * b.w)), hy = Math.round(Y(b.y + fy * b.h));

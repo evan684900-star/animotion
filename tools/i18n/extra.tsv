@@ -100,3 +100,5 @@ Plus de vérification en arrière-plan	No more background checks
 Arrière-plan	Background
 Sans arrière-plan	No background
 Vérifie les mises à jour même quand Animotion est fermé et t’envoie une notification Windows (Installer / Plus tard)	Checks for updates even when Animotion is closed and sends you a Windows notification (Install / Later)
+Glisse pour sélectionner une zone, déplace-la, tire les poignées blanches pour agrandir ou réduire la zone, et le rond au-dessus pour la tourner (Maj : par 15°)	Drag to select an area, move it, pull the white handles to enlarge or shrink the area, and the circle on top to rotate it (Shift: by 15°)
+Clique un trait (Maj : plusieurs) ou encadre-les, déplace-les, tire les poignées blanches pour les redimensionner et le rond au-dessus pour les tourner (Maj : par 15°)	Click a stroke (Shift: several) or box them, move them, pull the white handles to resize them and the circle on top to rotate them (Shift: by 15°)
