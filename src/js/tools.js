@@ -1834,32 +1834,116 @@ export function rotationSource(src) {
   return { S, w, h, k };
 }
 
-/**
- * Rotation pixel par pixel : le pixel art reste net (ni flou ni bords à moitié transparents),
- * les traits ne se cassent pas et les formes ne se trouent pas. Renvoie un nouveau canvas assez grand.
- */
-export function rotatePixels(src, deg) {
-  const R = src.S ? src : rotationSource(src);
-  const { S, w, h, k } = R, K = w * k;
+/** Géométrie d'une rotation : taille de l'image tournée, cos / sin exacts pour les quarts de tour */
+function rotGeom(w, h, deg) {
   deg = ((Math.round(deg * 1000) / 1000) % 360 + 360) % 360;
-  const quarter = deg % 90 === 0;
-  const a = (deg * Math.PI) / 180;
+  const quarter = deg % 90 === 0, a = (deg * Math.PI) / 180;
   const cos = quarter ? Math.round(Math.cos(a)) : Math.cos(a), sin = quarter ? Math.round(Math.sin(a)) : Math.sin(a);
   const W2 = quarter ? (deg % 180 ? h : w) : Math.max(1, Math.ceil(Math.abs(w * cos) + Math.abs(h * sin) - 1e-6));
   const H2 = quarter ? (deg % 180 ? w : h) : Math.max(1, Math.ceil(Math.abs(w * sin) + Math.abs(h * cos) - 1e-6));
-  const out = makeCanvas(W2, H2), img = ctx2d(out).createImageData(W2, H2), D = new Uint32Array(img.data.buffer);
-  const cx = w / 2, cy = h / 2, cx2 = W2 / 2, cy2 = H2 / 2;
+  return { quarter, cos, sin, W2, H2 };
+}
+
+/** Échantillonne l'image agrandie tournée, avec un petit décalage (ox, oy) de la grille de pixels */
+function rotSample(R, g, ox, oy) {
+  const { S, w, h, k } = R, K = w * k, { cos, sin, W2, H2 } = g;
+  const D = new Uint32Array(W2 * H2), cx = w / 2, cy = h / 2, cx2 = W2 / 2, cy2 = H2 / 2;
   for (let y = 0; y < H2; y++) {
-    const dy = y + 0.5 - cy2;
+    const dy = y + 0.5 + oy - cy2;
     for (let x = 0; x < W2; x++) {
-      const dx = x + 0.5 - cx2;
-      // point source qui arrive au centre de ce pixel (rotation inverse), lu dans l'image agrandie
+      const dx = x + 0.5 + ox - cx2;
       const sx = dx * cos + dy * sin + cx, sy = -dx * sin + dy * cos + cy;
       if (sx < 0 || sy < 0 || sx >= w || sy >= h) continue;
       D[y * W2 + x] = S[Math.floor(sy * k) * K + Math.floor(sx * k)];
     }
   }
+  return D;
+}
+
+/** Pixels « orphelins » : différents de leurs 4 voisins, alors qu'au moins 3 voisins ont la même couleur */
+function orphanAt(D, W, H, i) {
+  const x = i % W, y = (i / W) | 0, P = D[i];
+  const n = [x > 0 ? D[i - 1] : 0, x < W - 1 ? D[i + 1] : 0, y > 0 ? D[i - W] : 0, y < H - 1 ? D[i + W] : 0];
+  if (n[0] === P || n[1] === P || n[2] === P || n[3] === P) return null;
+  for (let j = 0; j < 4; j++) {
+    let c = 0;
+    for (let m = 0; m < 4; m++) if (n[m] === n[j]) c++;
+    if (c >= 3) return n[j];
+  }
+  return null;
+}
+
+/**
+ * Note d'une image tournée (plus bas = mieux) : des contours courts, pas de pixels isolés parasites,
+ * et surtout chaque couleur garde son nombre de pixels (un œil d'un pixel ne doit pas disparaître).
+ */
+function rotScore(D, W, H, R) {
+  const solo = soloColors(R), counts = new Map();
+  let s = 0;
+  for (let i = 0; i < D.length; i++) {
+    const x = i % W, P = D[i];
+    if (x < W - 1 && P !== D[i + 1]) s++;
+    if (i + W < D.length && P !== D[i + W]) s++;
+    if (!solo.has(P) && orphanAt(D, W, H, i) !== null) s += 4;
+    counts.set(P, (counts.get(P) || 0) + 1);
+  }
+  for (const [c, n] of R.counts) {
+    if (!(c >>> 24)) continue;
+    const m = counts.get(c) || 0;
+    // une couleur qui disparaît complètement coûte très cher
+    s += Math.abs(m - n) * 6 + (m === 0 ? 200 : 0);
+  }
+  return s;
+}
+
+/** Couleurs qui sont déjà des détails d'un seul pixel dans le dessin d'origine (un œil, un reflet…), et nombre de pixels de chaque couleur */
+function soloColors(R) {
+  if (R.solo) return R.solo;
+  const { w, h } = R, src = new Uint32Array(w * h), k = R.k, K = w * k;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) src[y * w + x] = R.S[(y * k + (k >> 1)) * K + x * k + (k >> 1)];
+  R.solo = new Set();
+  R.counts = new Map();
+  for (let i = 0; i < src.length; i++) {
+    if (orphanAt(src, w, h, i) !== null) R.solo.add(src[i]);
+    R.counts.set(src[i], (R.counts.get(src[i]) || 0) + 1);
+  }
+  return R.solo;
+}
+
+/**
+ * Rotation pixel par pixel : le pixel art reste net (ni flou ni bords à moitié transparents),
+ * les traits ne se cassent pas et les formes ne se trouent pas. Renvoie un nouveau canvas assez grand.
+ * Pour les petits dessins, plusieurs placements de la grille sont essayés et le plus propre est gardé,
+ * puis les pixels isolés créés par la rotation sont nettoyés. `opts.off` impose le placement (pour le masque).
+ */
+export function rotatePixels(src, deg, opts = {}) {
+  const R = src.S ? src : rotationSource(src);
+  const g = rotGeom(R.w, R.h, deg);
+  let off = opts.off || [0, 0], D;
+  if (g.quarter) D = rotSample(R, g, 0, 0);
+  else if (opts.off) D = rotSample(R, g, off[0], off[1]);
+  else {
+    // petit dessin : on cherche le placement de grille qui donne le résultat le plus propre
+    const steps = g.W2 * g.H2 <= 96 * 96 ? [0, 0.25, 0.5, 0.75] : g.W2 * g.H2 <= 192 * 192 ? [0, 0.5] : [0];
+    let best = Infinity;
+    for (const oy of steps) for (const ox of steps) {
+      const T = rotSample(R, g, ox, oy), sc = steps.length > 1 ? rotScore(T, g.W2, g.H2, R) : 0;
+      if (sc < best) { best = sc; D = T; off = [ox, oy]; }
+    }
+  }
+  if (!g.quarter && opts.clean !== false) {
+    // nettoyage : les pixels isolés et les trous d'un pixel créés par la rotation reprennent la couleur de leurs voisins
+    const solo = soloColors(R), fix = [];
+    for (let i = 0; i < D.length; i++) {
+      const c = orphanAt(D, g.W2, g.H2, i);
+      if (c !== null && !solo.has(D[i])) fix.push(i, c);
+    }
+    for (let j = 0; j < fix.length; j += 2) D[fix[j]] = fix[j + 1];
+  }
+  const out = makeCanvas(g.W2, g.H2), img = ctx2d(out).createImageData(g.W2, g.H2);
+  new Uint32Array(img.data.buffer).set(D);
   ctx2d(out).putImageData(img, 0, 0);
+  out.rotOff = off;
   return out;
 }
 
@@ -1885,8 +1969,10 @@ function pixelRotate(p0) {
   let last = null;
   const apply = (deg) => {
     f.canvas = rotatePixels(base.canvas, deg);
-    if (base.mask) f.mask = rotatePixels(base.mask, deg);
-    (f.parts || []).forEach((p, i) => base.parts[i] && (p.canvas = rotatePixels(base.parts[i], deg)));
+    // le masque et les calques suivent exactement le même placement que l'image
+    const o = { off: f.canvas.rotOff };
+    if (base.mask) f.mask = rotatePixels(base.mask, deg, { ...o, clean: false });
+    (f.parts || []).forEach((p, i) => base.parts[i] && (p.canvas = rotatePixels(base.parts[i], deg, o)));
     f.x = Math.round(c.x - f.canvas.width / 2);
     f.y = Math.round(c.y - f.canvas.height / 2);
     app.sel = floatSel(f);
