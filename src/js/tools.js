@@ -543,6 +543,8 @@ function dragFloating(x, y) {
   const ox = x - f.x, oy = y - f.y;
   return {
     move(q) {
+      // la sélection a été posée entre-temps (Entrée, changement d'outil…) : le cadre ne part plus tout seul
+      if (app.floating !== f) return;
       f.x = Math.floor(q.x) - ox;
       f.y = Math.floor(q.y) - oy;
       app.sel = floatSel(f);
@@ -2027,6 +2029,7 @@ function pixelRotate(p0) {
   };
   return {
     move(q, ev) {
+      if (app.floating !== f) return;
       const deg = rotAngle(c, p0, q, ev.shiftKey, start);
       app.rotating = { deg, ...c };
       if (deg === last) return;
@@ -2035,7 +2038,7 @@ function pixelRotate(p0) {
     },
     up() {
       app.rotating = null;
-      if (last !== null) {
+      if (last !== null && app.floating === f) {
         base.deg = last;
         base.out = f.canvas;
         f.rot = base;

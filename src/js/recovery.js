@@ -5,7 +5,7 @@ import { Doc } from './doc.js';
 import { modal, toast } from './dialogs.js';
 import { escapeHtml } from './util.js';
 import { setDoc, saveProject } from './actions.js';
-import { commitFloating } from './tools.js';
+import { isDrawing } from './tools.js';
 
 const T = window.__TAURI__;
 const LS_DATA = 'animotion.secours.data', LS_META = 'animotion.secours.meta';
@@ -57,6 +57,12 @@ export async function backupNow() {
   timer = null;
   firstChange = 0;
   if (!isDirty() || writing) return;
+  // seulement après une action terminée : jamais en plein geste, ni pendant qu'une sélection est soulevée
+  // (la sauvegarde ne pose plus la sélection à ta place : elle attend que tu l'aies posée)
+  if (!montageOpen() && (isDrawing() || app.floating)) {
+    timer = setTimeout(backupNow, 1500);
+    return;
+  }
   writing = true;
   try {
     if (montageOpen()) {
@@ -65,7 +71,6 @@ export async function backupNow() {
         fileName: m.name(), filePath: m.path(), mode: 'montage', width: info.width, height: info.height, clips: info.clips, time: Date.now(),
       });
     } else {
-      commitFloating();
       // les images déjà encodées sont reprises ; tout est réencodé de temps en temps par sécurité
       if (++backups % 20 === 0 || pngCache.doc !== app.doc) pngCache = Object.assign(new WeakMap(), { doc: app.doc });
       const doc = app.doc, data = await doc.serializeAsync(pngCache);
