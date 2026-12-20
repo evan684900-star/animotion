@@ -13,6 +13,27 @@ export function presetSubmenu() {
   return P.getPresets().map((p) => ({ label: p.name + (p.scene ? ` (${P.presetInfo(p)})` : p.kind === 'fond' ? ' (fond)' : ''), img: p.thumb, act: () => P.insertPreset(p, 'layer') }));
 }
 
+/** Sous-menu « Ordre » : passer la sélection devant ou derrière */
+function orderMenu(pixel) {
+  const o = Tl.orderInfo();
+  if (!o) return null;
+  const items = pixel
+    ? [
+      { label: 'Devant le reste du calque', icon: 'up', disabled: !o.behind, act: () => Tl.arrange('front') },
+      { label: 'Derrière le reste du calque', icon: 'down', disabled: o.behind, act: () => Tl.arrange('back') },
+      '-',
+      { label: 'Monter d’un calque', icon: 'layers', disabled: !o.up, act: () => Tl.arrange('up') },
+      { label: 'Descendre d’un calque', icon: 'layers', disabled: !o.down, act: () => Tl.arrange('down') },
+    ]
+    : [
+      { label: 'Premier plan', icon: 'up', disabled: !o.front, act: () => Tl.arrange('front') },
+      { label: 'Avancer', icon: 'up', disabled: !o.front, act: () => Tl.arrange('forward') },
+      { label: 'Reculer', icon: 'down', disabled: !o.back, act: () => Tl.arrange('backward') },
+      { label: 'Arrière-plan', icon: 'down', disabled: !o.back, act: () => Tl.arrange('back') },
+    ];
+  return { label: 'Ordre', icon: 'layers', items };
+}
+
 export function openCanvasMenu(e) {
   const sel = hasSel(), pixel = app.mode === 'pixel';
   showMenu(e.clientX, e.clientY, [
@@ -21,6 +42,7 @@ export function openCanvasMenu(e) {
     { label: 'Coller', icon: 'paste', kbd: 'Ctrl+V', disabled: !app.clipboard, act: () => Tl.paste() },
     { label: 'Dupliquer', icon: 'dup', disabled: !sel, act: () => { if (Tl.copySel(true)) Tl.paste(); } },
     { label: 'Supprimer', icon: 'trash', kbd: 'Suppr', disabled: !sel, danger: true, act: () => Tl.deleteSel() },
+    sel ? orderMenu(pixel) : null,
     '-',
     { label: 'Enregistrer dans les presets…', icon: 'star', disabled: !sel, act: () => P.savePreset('selection') },
     { label: 'Enregistrer le calque dans les presets…', icon: 'layers', act: () => P.savePreset('layer') },

@@ -621,15 +621,24 @@ export function commitFloating() {
   if (!f) return;
   app.floating = null;
   if (!app.doc.frames.some((fr) => fr.id === f.frameId)) return;
+  // « derrière le reste du calque » : les pixels posés ne remplissent que le vide
+  const put = (ctx, c) => {
+    ctx.save();
+    if (f.behind) ctx.globalCompositeOperation = 'destination-over';
+    ctx.drawImage(c, f.x, f.y);
+    ctx.restore();
+  };
+  const exists = (id) => app.doc.layers.some((l) => l.id === id);
   if (f.parts) {
-    const parts = f.parts.filter((p) => app.doc.layers.some((l) => l.id === p.layerId));
-    for (const p of parts) celCtx(p.layerId, f.frameId).drawImage(p.canvas, f.x, f.y);
+    const parts = f.parts.filter((p) => exists(p.layerId));
+    for (const p of parts) put(celCtx(p.layerId, f.frameId), p.canvas);
     commitMulti(parts, f.frameId);
   } else {
-    if (!app.doc.layers.some((l) => l.id === f.layerId)) return;
-    const ctx = celCtx(f.layerId, f.frameId);
-    ctx.drawImage(f.canvas, f.x, f.y);
-    commitPixel(f.before, f.layerId, f.frameId);
+    if (!exists(f.layerId)) return;
+    put(celCtx(f.layerId, f.frameId), f.canvas);
+    // envoyée sur un autre calque : le trou laissé sur le calque de départ s'annule en même temps
+    if (f.left?.length) commitMulti([...f.left.filter((p) => exists(p.layerId)), { layerId: f.layerId, before: f.before }], f.frameId);
+    else commitPixel(f.before, f.layerId, f.frameId);
   }
   const r = floatRect(f);
   const x0 = clamp(r.x, 0, W()), y0 = clamp(r.y, 0, H());
@@ -648,11 +657,90 @@ hooks.commitPending = commitFloating;
 export function viewExtra() {
   const f = app.floating;
   if (!f || f.frameId !== curFrame()?.id) return null;
+  // derrière : on ne montre que les pixels qui tombent dans le vide du calque
+  const show = (ctx, c, layerId) => {
+    if (!f.behind) return ctx.drawImage(c, f.x, f.y);
+    const t = cloneCanvas(c), tx = ctx2d(t), cel = app.doc.cels.get(app.doc.key(layerId, f.frameId));
+    if (cel) {
+      tx.globalCompositeOperation = 'destination-out';
+      tx.drawImage(cel, -f.x, -f.y);
+    }
+    ctx.drawImage(t, f.x, f.y);
+  };
   if (f.parts) {
     const by = new Map(f.parts.map((p) => [p.layerId, p]));
-    return { layers: by, draw: (ctx, layerId) => by.has(layerId) && ctx.drawImage(by.get(layerId).canvas, f.x, f.y) };
+    return { layers: by, draw: (ctx, layerId) => by.has(layerId) && show(ctx, by.get(layerId).canvas, layerId) };
   }
-  return { layerId: f.layerId, draw: (ctx) => ctx.drawImage(f.canvas, f.x, f.y) };
+  return { layerId: f.layerId, draw: (ctx) => show(ctx, f.canvas, f.layerId) };
+}
+
+// ================================================================ Ordre (premier plan / arrière-plan)
+/** Ce que le menu « Ordre » peut faire avec la sélection actuelle */
+export function orderInfo() {
+  const d = app.doc;
+  if (app.mode !== 'pixel') {
+    const shapes = d.cels.get(d.key(curLayer().id, curFrame().id))?.shapes || [];
+    const idx = shapes.map((s, i) => (app.vsel.has(s.id) ? i : -1)).filter((i) => i >= 0);
+    if (!idx.length) return null;
+    const n = shapes.length, k = idx.length;
+    return { front: idx[0] < n - k, back: idx[k - 1] >= k };
+  }
+  if (!app.floating && !app.sel) return null;
+  const li = app.layerIndex, multi = multiOn();
+  const free = (i) => i >= 0 && i < d.layers.length && !d.layers[i].locked;
+  return { behind: !!app.floating?.behind, multi, up: !multi && free(li + 1), down: !multi && free(li - 1) };
+}
+
+/**
+ * Change l'ordre de la sélection.
+ * Dessin : 'front' (premier plan), 'forward' (avancer), 'backward' (reculer), 'back' (arrière-plan).
+ * Pixel : 'front' / 'back' = devant / derrière le reste du calque, 'up' / 'down' = sur le calque voisin.
+ */
+export function arrange(how) {
+  if (app.mode !== 'pixel') return arrangeShapes(how);
+  if (!app.floating) {
+    if (!app.sel || !selEditable()) return false;
+    lift();
+  }
+  const f = app.floating;
+  if (how === 'front' || how === 'back') f.behind = how === 'back';
+  else {
+    if (f.parts) return false;
+    const d = app.doc, i = app.layerIndex + (how === 'up' ? 1 : -1), L = d.layers[i];
+    if (!L || L.locked) return false;
+    // le calque quitté garde son trou (annulable avec le reste) ; si on y revient, on reprend son état d'origine
+    f.left ||= [];
+    const back = f.left.findIndex((p) => p.layerId === L.id);
+    f.left.push({ layerId: f.layerId, before: f.before });
+    if (back >= 0) {
+      f.before = f.left[back].before;
+      f.left.splice(back, 1);
+    } else f.before = celCtx(L.id, f.frameId).getImageData(0, 0, W(), H());
+    f.layerId = L.id;
+    // on change de calque sans poser la sélection
+    app.layerIndex = i;
+  }
+  requestRender();
+  refreshUI();
+  return true;
+}
+
+function arrangeShapes(how) {
+  if (!editable() || !app.vsel.size) return false;
+  const cel = vcel(), before = structuredClone(cel.shapes), sh = cel.shapes;
+  const isSel = (s) => app.vsel.has(s.id);
+  if (how === 'front') cel.shapes = [...sh.filter((s) => !isSel(s)), ...sh.filter(isSel)];
+  else if (how === 'back') cel.shapes = [...sh.filter(isSel), ...sh.filter((s) => !isSel(s))];
+  else if (how === 'forward') {
+    // chaque trait sélectionné passe devant le trait non sélectionné qui le suit
+    for (let i = sh.length - 2; i >= 0; i--) if (isSel(sh[i]) && !isSel(sh[i + 1])) [sh[i], sh[i + 1]] = [sh[i + 1], sh[i]];
+  } else if (how === 'backward') {
+    for (let i = 1; i < sh.length; i++) if (isSel(sh[i]) && !isSel(sh[i - 1])) [sh[i], sh[i - 1]] = [sh[i - 1], sh[i]];
+  }
+  if (JSON.stringify(before.map((s) => s.id)) === JSON.stringify(cel.shapes.map((s) => s.id))) return false;
+  commitVector(before);
+  requestRender();
+  return true;
 }
 
 // ================================================================ Baguette magique
