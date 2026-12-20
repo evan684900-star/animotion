@@ -565,6 +565,7 @@ function lift() {
       cx.drawImage(c, 0, 0);
     }
     app.floating = { canvas: comp, x: s.x, y: s.y, before: null, parts, layerId: curLayer().id, frameId: fr.id, mask: s.mask || null };
+    trimFloating();
     return;
   }
   const ctx = celCtx();
@@ -572,6 +573,45 @@ function lift() {
   const c = selCrop(ctx.canvas, s);
   selClear(ctx, s);
   app.floating = { canvas: c, x: s.x, y: s.y, before, layerId: curLayer().id, frameId: curFrame().id, mask: s.mask || null };
+  trimFloating();
+}
+
+/** Rectangle des pixels visibles d'un canvas (null s'il est vide) */
+function opaqueBox(c) {
+  const w = c.width, h = c.height, d = new Uint32Array(ctx2d(c).getImageData(0, 0, w, h).data.buffer);
+  let x0 = w, y0 = h, x1 = -1, y1 = -1;
+  for (let y = 0; y < h; y++) {
+    const r = y * w;
+    for (let x = 0; x < w; x++) if (d[r + x] >>> 24) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      y1 = y;
+    }
+  }
+  return x1 < 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+}
+const cropCanvas = (c, b) => {
+  const n = makeCanvas(b.w, b.h);
+  ctx2d(n).drawImage(c, -b.x, -b.y);
+  return n;
+};
+
+/**
+ * La sélection soulevée se resserre autour de ce qui est vraiment dessiné : les pointillés collent à l'objet
+ * au lieu d'entourer tout le rectangle tiré (le vide autour ne servait à rien, il ne recouvre rien en se posant).
+ */
+function trimFloating() {
+  const f = app.floating;
+  if (!f) return;
+  const b = opaqueBox(f.canvas);
+  if (!b || (b.x === 0 && b.y === 0 && b.w === f.canvas.width && b.h === f.canvas.height)) return;
+  f.canvas = cropCanvas(f.canvas, b);
+  if (f.mask) f.mask = cropCanvas(f.mask, b);
+  for (const p of f.parts || []) p.canvas = cropCanvas(p.canvas, b);
+  f.x += b.x;
+  f.y += b.y;
+  app.sel = floatSel(f);
 }
 
 export function commitFloating() {
@@ -1957,6 +1997,14 @@ function pixelRotate(p0) {
   // on repart toujours de l'image d'origine : tourner plusieurs fois de suite n'abîme pas le dessin
   let base = f.rot && f.rot.out === f.canvas ? f.rot : null;
   if (!base) {
+    // une sélection rectangle reçoit un masque plein : une fois tournée, elle garde sa forme penchée
+    // (sinon elle deviendrait un grand carré qui attrape ce qu'il y a autour)
+    if (!f.mask) {
+      const m = makeCanvas(f.canvas.width, f.canvas.height), mx = ctx2d(m);
+      mx.fillStyle = '#fff';
+      mx.fillRect(0, 0, m.width, m.height);
+      f.mask = m;
+    }
     base = {
       deg: 0,
       c: { x: f.x + f.canvas.width / 2, y: f.y + f.canvas.height / 2 },
