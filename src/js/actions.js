@@ -136,9 +136,12 @@ export function mergeDown() {
       const dst = d.getCel(bottom.id, f.id);
       if (d.mode === 'pixel') {
         const x = ctx2d(dst);
+        x.save();
         x.globalAlpha = top.opacity;
+        // le mode de fusion du calque du dessus est appliqué pour de bon
+        if (top.blend && top.blend !== 'normal') x.globalCompositeOperation = top.blend;
         x.drawImage(src, 0, 0);
-        x.globalAlpha = 1;
+        x.restore();
         d.updateFlag(bottom.id, f.id);
       } else dst.shapes.push(...structuredClone(src.shapes));
     }
@@ -168,6 +171,13 @@ export function toggleLayerProp(i, prop) {
   structural(() => {
     const l = app.doc.layers[i];
     l[prop] = !l[prop];
+  });
+}
+export function setLayerBlend(mode, i = app.layerIndex) {
+  structural(() => {
+    const l = app.doc.layers[i];
+    if (!mode || mode === 'normal') delete l.blend;
+    else l.blend = mode;
   });
 }
 export function setLayerOpacity(v, final = false) {

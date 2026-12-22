@@ -5,7 +5,7 @@ import * as A from './actions.js';
 import * as X from './export.js';
 import { Doc, normalizeShape, newId } from './doc.js';
 import { structural, pushHistory, celEntry, undo, redo } from './history.js';
-import { compositeFrame } from './render.js';
+import { compositeFrame, BLEND_MODES } from './render.js';
 import { requestRender } from './view.js';
 import { commitFloating, TOOL_DEFS, setTool, inBrush, PIXEL_BRUSHES, wandRegion, setSelectionArray } from './tools.js';
 import * as Tl from './tools.js';
@@ -100,7 +100,7 @@ function summary() {
     fps: d.fps,
     enregistre: !app.dirty,
     fichier: app.filePath,
-    calques: d.layers.map((l, i) => ({ index: i, id: l.id, nom: l.name, visible: l.visible, verrouille: l.locked, opacite: l.opacity })),
+    calques: d.layers.map((l, i) => ({ index: i, id: l.id, nom: l.name, visible: l.visible, verrouille: l.locked, opacite: l.opacity, fusion: l.blend || undefined })),
     frames: d.frames.map((f, i) => ({
       index: i, id: f.id, duree_ms: Math.round(d.duration(i)),
       calques_dessines: d.layers.map((l, li) => (d.hasContent(l.id, f.id) ? li : null)).filter((v) => v !== null),
@@ -662,7 +662,7 @@ const TOOLS = {
     return text(`Frame ${i} déplacée en position ${j}.`);
   },
 
-  set_layer({ layer, name, visible, locked, opacity }) {
+  set_layer({ layer, name, visible, locked, opacity, blend }) {
     requireDoc();
     const li = layerIdx(layer);
     structural(() => {
@@ -671,9 +671,13 @@ const TOOLS = {
       if (visible !== undefined) l.visible = !!visible;
       if (locked !== undefined) l.locked = !!locked;
       if (opacity !== undefined) l.opacity = Math.max(0, Math.min(1, +opacity > 1 ? +opacity / 100 : +opacity));
+      if (blend !== undefined) {
+        need(blend === 'normal' || BLEND_MODES.some((b) => b[0] === blend), `blend : ${BLEND_MODES.map((b) => b[0]).join(', ')}.`);
+        if (blend === 'normal') delete l.blend; else l.blend = blend;
+      }
     });
     const l = app.doc.layers[li];
-    return text({ index: li, nom: l.name, visible: l.visible, verrouille: l.locked, opacite: l.opacity });
+    return text({ index: li, nom: l.name, visible: l.visible, verrouille: l.locked, opacite: l.opacity, fusion: l.blend || 'normal' });
   },
 
   delete_layer({ layer }) {

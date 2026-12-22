@@ -152,16 +152,47 @@ function scratchFor(c) {
  * Dessine la frame `fi` dans ctx avec la transformation T (coordonnées du document -> ctx).
  * extra = { layerId, draw(ctx) } permet de dessiner un aperçu "dans" un calque.
  */
-export function drawFrame(ctx, doc, fi, T, extra) {
+// Modes de fusion des calques (les noms sont ceux du canvas)
+export const BLEND_MODES = [
+  ['normal', 'Normal'], ['multiply', 'Produit'], ['screen', 'Écran'], ['overlay', 'Incrustation'],
+  ['soft-light', 'Lumière douce'], ['hard-light', 'Lumière crue'], ['lighter', 'Addition'],
+  ['darken', 'Assombrir'], ['lighten', 'Éclaircir'], ['color-dodge', 'Densité couleur −'], ['color-burn', 'Densité couleur +'],
+  ['difference', 'Différence'], ['exclusion', 'Exclusion'], ['hue', 'Teinte'], ['saturation', 'Saturation'], ['color', 'Couleur'], ['luminosity', 'Luminosité'],
+];
+const BLEND_IDS = new Set(BLEND_MODES.map((b) => b[0]));
+export const blendOf = (l) => (l.blend && l.blend !== 'normal' && BLEND_IDS.has(l.blend) ? l.blend : null);
+let blendBuf = null;
+
+export function drawFrame(ctx, doc, fi, T, extra, inner = false) {
   const frame = doc.frames[fi];
   if (!frame) return;
+  // un calque en mode de fusion se mélange avec les calques du dessous, pas avec le damier ni le fond de l'écran :
+  // on compose d'abord tous les calques à part, puis on pose le résultat
+  if (!inner && doc.layers.some((l) => l.visible && blendOf(l))) {
+    const c = ctx.canvas;
+    if (!blendBuf) blendBuf = makeCanvas(c.width, c.height);
+    if (blendBuf.width !== c.width || blendBuf.height !== c.height) { blendBuf.width = c.width; blendBuf.height = c.height; }
+    const own = blendBuf;
+    blendBuf = null; // un appel imbriqué (pelure d'oignon…) prend son propre tampon
+    const bx = own.getContext('2d');
+    bx.setTransform(1, 0, 0, 1, 0, 0);
+    bx.clearRect(0, 0, own.width, own.height);
+    drawFrame(bx, doc, fi, T, extra, true);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(own, 0, 0);
+    ctx.restore();
+    blendBuf = own;
+    return;
+  }
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
     const cel = doc.cels.get(doc.key(layer.id, frame.id));
     const hasExtra = extra && (extra.layerId === layer.id || !!extra.layers?.has(layer.id));
     if (!cel && !hasExtra) continue;
     let target = ctx;
-    if (layer.opacity < 1) {
+    const blend = blendOf(layer);
+    if (layer.opacity < 1 || blend) {
       const sc = scratchFor(ctx.canvas);
       target = sc.getContext('2d');
       target.setTransform(1, 0, 0, 1, 0, 0);
@@ -178,6 +209,7 @@ export function drawFrame(ctx, doc, fi, T, extra) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       ctx.globalAlpha = layer.opacity;
+      if (blend) ctx.globalCompositeOperation = blend;
       ctx.drawImage(target.canvas, 0, 0);
       ctx.restore();
     }

@@ -134,3 +134,20 @@ Seulement tes 2 couleurs, en motif régulier : le style pixel art	Only your 2 co
 Quelques bandes de couleurs intermédiaires	A few bands of in-between colors
 Mélange continu des 2 couleurs	Continuous blend of the 2 colors
 Tire de la couleur 1 vers la couleur 2 · Maj : angles de 45° · clic droit : couleurs inversées · reste dans la sélection s’il y en a une	Drag from color 1 to color 2 · Shift: 45° angles · right click: colors swapped · stays inside the selection if there is one
+Mode de fusion	Blend mode
+Produit	Multiply
+Écran	Screen
+Incrustation	Overlay
+Lumière douce	Soft light
+Lumière crue	Hard light
+Addition	Add
+Assombrir	Darken
+Éclaircir	Lighten
+Densité couleur −	Color dodge
+Densité couleur +	Color burn
+Différence	Difference
+Exclusion	Exclusion
+Teinte	Hue
+Couleur	Color
+Luminosité	Luminosity
+Produit : assombrit (ombres) · Écran / Addition : éclaircit (lumières) · Incrustation : renforce le contraste · Couleur : recolore	Multiply: darkens (shadows) · Screen / Add: lightens (lights) · Overlay: boosts contrast · Color: recolors

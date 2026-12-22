@@ -1,3 +1,4 @@
+import { BLEND_MODES } from './render.js';
 import { app, on, curLayer, curFrame, refreshUI } from './state.js';
 import { el, escapeHtml, normalizeHex } from './util.js';
 import { icon } from './icons.js';
@@ -151,7 +152,17 @@ function renderPanel() {
   op.onchange = () => A.setLayerOpacity(op.value / 100, true);
   const opRow = el('div', 'size-ctl');
   opRow.append(op, opv);
-  p.appendChild(section(`Calque · ${escapeHtml(l.name)}`, el('span', 'muted', 'Opacité'), opRow));
+  // mode de fusion : comment le calque se mélange avec ceux du dessous
+  const bl = el('select', 'blend-select');
+  for (const [id, label] of BLEND_MODES) {
+    const o = el('option', '', escapeHtml(label));
+    o.value = id;
+    if ((l.blend || 'normal') === id) o.selected = true;
+    bl.appendChild(o);
+  }
+  bl.title = 'Produit : assombrit (ombres) · Écran / Addition : éclaircit (lumières) · Incrustation : renforce le contraste · Couleur : recolore';
+  bl.onchange = () => A.setLayerBlend(bl.value);
+  p.appendChild(section(`Calque · ${escapeHtml(l.name)}`, el('span', 'muted', 'Opacité'), opRow, el('span', 'muted', 'Mode de fusion'), bl));
   p.scrollTop = scroll;
 }
 

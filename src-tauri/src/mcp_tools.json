@@ -667,7 +667,7 @@
  },
  {
   "name": "set_layer",
-  "description": "Modifie un calque : name, visible, locked, opacity (0 à 1).",
+  "description": "Modifie un calque : name, visible, locked, opacity (0 à 1), blend (mode de fusion : normal, multiply, screen, overlay, soft-light, hard-light, lighter, darken, lighten, color-dodge, color-burn, difference, exclusion, hue, saturation, color, luminosity).",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -685,6 +685,28 @@
     },
     "opacity": {
      "type": "number"
+    },
+    "blend": {
+     "type": "string",
+     "enum": [
+      "normal",
+      "multiply",
+      "screen",
+      "overlay",
+      "soft-light",
+      "hard-light",
+      "lighter",
+      "darken",
+      "lighten",
+      "color-dodge",
+      "color-burn",
+      "difference",
+      "exclusion",
+      "hue",
+      "saturation",
+      "color",
+      "luminosity"
+     ]
     }
    },
    "required": [
