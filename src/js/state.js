@@ -15,6 +15,7 @@ export const app = {
   symH: localStorage.getItem('animotion.symH') === '1',
   symV: localStorage.getItem('animotion.symV') === '1',
   pixelPerfect: localStorage.getItem('animotion.pixelPerfect') !== '0',
+  shading: localStorage.getItem('animotion.shading') === '1', // crayon « Ombrage »
   wandMode: localStorage.getItem('animotion.wandMode') || 'part', // 'color' | 'part' | 'object'
   wandTol: +(localStorage.getItem('animotion.wandTol') || 30),
   wandContig: true,

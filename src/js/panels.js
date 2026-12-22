@@ -249,6 +249,11 @@ function pixelProOptions(box) {
     c.innerHTML = `<input type="checkbox" ${app.pixelPerfect ? 'checked' : ''}><span>Pixel perfect (enlève les escaliers du trait, taille 1)</span>`;
     c.querySelector('input').onchange = (e) => { app.pixelPerfect = e.target.checked; saveOpt('pixelPerfect', app.pixelPerfect ? '1' : '0'); };
     box.appendChild(c);
+    const sh = el('label', 'rcheck');
+    sh.innerHTML = `<input type="checkbox" ${app.shading ? 'checked' : ''}><span>Ombrage : clic gauche éclaircit, clic droit assombrit (couleurs de la palette)</span>`;
+    sh.title = 'Passe sur un dessin pour l’ombrer : chaque pixel prend la couleur voisine de la palette, de la même famille (comme l’encre d’ombrage d’Aseprite)';
+    sh.querySelector('input').onchange = (e) => { app.shading = e.target.checked; saveOpt('shading', app.shading ? '1' : '0'); refreshUI(); };
+    box.appendChild(sh);
   }
   if (app.tool === 'gradient') {
     const pick = (label, key, opts) => {

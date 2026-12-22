@@ -198,6 +198,61 @@ export function inBrush(kind, s, i, j, x = 0, y = 0) {
     default: return true;
   }
 }
+const stampPx = (...a) => stamp(...a);
+// ---------------------------------------------------------------- Ombrage (comme l'encre d'ombrage d'Aseprite)
+const lumOf = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+function hsOf(r, g, b) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 510;
+  const s = d === 0 ? 0 : d / 255 / (1 - Math.abs(2 * l - 1) || 1);
+  let h = 0;
+  if (d) h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  return [(h * 60 + 360) % 360, s];
+}
+/**
+ * Couleur voisine dans la palette : on part de la couleur de la palette la plus proche, puis on prend la suivante
+ * plus claire (dir = 1) ou plus sombre (dir = -1) parmi les couleurs de la même famille (même teinte, ou les gris).
+ */
+export function shadeColor(rgb, dir, palette = app.palette) {
+  const pal = palette.filter((c) => c && c !== TRANSPARENT).map((c) => { const [r, g, b] = hexToRgba(c); return { c, r, g, b, l: lumOf(r, g, b), hs: hsOf(r, g, b) }; });
+  if (!pal.length) return null;
+  const [r, g, b] = rgb;
+  let p0 = pal[0], best = Infinity;
+  for (const q of pal) {
+    const dd = (q.r - r) ** 2 + (q.g - g) ** 2 + (q.b - b) ** 2;
+    if (dd < best) { best = dd; p0 = q; }
+  }
+  const gray = p0.hs[1] < 0.15;
+  const fam = pal.filter((q) => q === p0 || (gray ? q.hs[1] < 0.15 : q.hs[1] >= 0.12 && Math.min(Math.abs(q.hs[0] - p0.hs[0]), 360 - Math.abs(q.hs[0] - p0.hs[0])) <= 40));
+  const next = fam.filter((q) => (dir > 0 ? q.l > p0.l + 1 : q.l < p0.l - 1)).sort((u, v) => (dir > 0 ? u.l - v.l : v.l - u.l))[0];
+  return next ? next.c : null;
+}
+/** Tampon du crayon en mode ombrage : chaque pixel n'est ombré qu'une fois par trait, d'après sa couleur d'origine */
+function shadeStamper(ctx, before, dir) {
+  const done = new Set(), cache = new Map(), D = before.data, w = before.width, h = before.height;
+  const one = (a, b) => {
+    if (a < 0 || b < 0 || a >= w || b >= h) return;
+    const k = b * w + a;
+    if (done.has(k)) return;
+    done.add(k);
+    const o = k * 4;
+    if (!D[o + 3]) return; // les pixels vides restent vides
+    const key = (D[o] << 16) | (D[o + 1] << 8) | D[o + 2];
+    if (!cache.has(key)) cache.set(key, shadeColor([D[o], D[o + 1], D[o + 2]], dir));
+    const c = cache.get(key);
+    if (!c) return;
+    ctx.fillStyle = c;
+    ctx.fillRect(a, b, 1, 1);
+  };
+  const cover = (a, b, cw, ch) => { for (let j = 0; j < ch; j++) for (let i = 0; i < cw; i++) one(a + i, b + j); };
+  return (c, x, y) => {
+    const s = app.pixelSize, o = Math.floor((s - 1) / 2), kind = app.pixelBrush || 'square';
+    for (let j = 0; j < s; j++) for (let i = 0; i < s; i++) {
+      const px = x - o + i, py = y - o + j;
+      if (kind !== 'square' && !inBrush(kind, s, i, j, px, py)) continue;
+      symRects(px, py, 1, 1, cover);
+    }
+  };
+}
 function stamp(ctx, x, y, erase, color) {
   const s = app.pixelSize, o = Math.floor((s - 1) / 2), kind = app.pixelBrush || 'square';
   const clear = erase || color === TRANSPARENT;
@@ -360,8 +415,11 @@ function pixelDown(p, e) {
   if (tool === 'pencil' || tool === 'eraser') {
     const erase = tool === 'eraser';
     let lx = x, ly = y;
+    // ombrage : chaque pixel déjà dessiné passe à la couleur voisine de la palette (plus claire / plus sombre)
+    const shade = !erase && app.shading ? shadeStamper(ctx, before, alt ? -1 : 1) : null;
+    const stamp = shade || stampPx;
     // « pixel perfect » : à main levée, on enlève les pixels en escalier (les coins en L) du trait
-    const pp = app.pixelPerfect && app.pixelSize === 1 && !erase;
+    const pp = app.pixelPerfect && app.pixelSize === 1 && !erase && !shade;
     const path = [], painted = new Map();
     const restore = (px, py) => symRects(px, py, 1, 1, (a, b) => {
       if (a >= 0 && b >= 0 && a < W() && b < H()) ctx.putImageData(before, 0, 0, a, b, 1, 1);
@@ -401,7 +459,7 @@ function pixelDown(p, e) {
       },
       up() {
         commitPixel(before, layerId, frameId);
-        if (!erase) recentColor(color);
+        if (!erase && !shade) recentColor(color);
       },
     };
   }
