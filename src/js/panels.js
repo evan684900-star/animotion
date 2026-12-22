@@ -86,7 +86,7 @@ function renderPanel() {
   // Outil
   const d = TOOL_DEFS[app.tool];
   const toolBox = el('div', 'tool-opts');
-  const hasSize = !['picker', 'select', 'pointer', 'hand', 'bucket', 'wand', 'lasso'].includes(app.tool);
+  const hasSize = !['picker', 'select', 'pointer', 'hand', 'bucket', 'wand', 'lasso', 'gradient'].includes(app.tool);
   if (hasSize) toolBox.append(el('span', 'muted', 'Taille'), sizeControl());
   // forme du pinceau : crayon/gomme/formes en pixel art, pinceau en dessin
   const pixelShape = app.mode === 'pixel' && ['pencil', 'eraser', 'line', 'rect', 'ellipse'].includes(app.tool);
@@ -238,6 +238,34 @@ function pixelProOptions(box) {
     c.innerHTML = `<input type="checkbox" ${app.pixelPerfect ? 'checked' : ''}><span>Pixel perfect (enlève les escaliers du trait, taille 1)</span>`;
     c.querySelector('input').onchange = (e) => { app.pixelPerfect = e.target.checked; saveOpt('pixelPerfect', app.pixelPerfect ? '1' : '0'); };
     box.appendChild(c);
+  }
+  if (app.tool === 'gradient') {
+    const pick = (label, key, opts) => {
+      const row = el('div', 'pp-modes');
+      for (const [id, txt, tip] of opts) {
+        const b = el('button', 'pp-mode' + (app[key] === id ? ' active' : ''), txt);
+        b.title = tip;
+        b.onclick = () => { app[key] = id; saveOpt(key, id); refreshUI(); };
+        row.appendChild(b);
+      }
+      box.append(el('span', 'muted', label), row);
+    };
+    pick('Forme', 'gradKind', [['linear', 'Linéaire', 'D’un côté à l’autre, dans le sens où tu tires'], ['radial', 'Radial', 'En cercle, du point de départ vers l’extérieur']]);
+    pick('Rendu', 'gradStyle', [['dither', 'Tramé', 'Seulement tes 2 couleurs, en motif régulier : le style pixel art'], ['steps', 'Paliers', 'Quelques bandes de couleurs intermédiaires'], ['smooth', 'Lisse', 'Mélange continu des 2 couleurs']]);
+    if (app.gradStyle === 'steps') {
+      const r = el('input');
+      Object.assign(r, { type: 'range', min: 2, max: 12, value: app.gradSteps });
+      const v = el('span', 'val', String(app.gradSteps));
+      r.oninput = () => { app.gradSteps = +r.value; v.textContent = r.value; saveOpt('gradSteps', r.value); };
+      const row = el('div', 'size-ctl');
+      row.append(r, v);
+      box.append(el('span', 'muted', 'Nombre de paliers'), row);
+    }
+    const c = el('label', 'rcheck');
+    c.innerHTML = `<input type="checkbox" ${app.gradKeep ? 'checked' : ''}><span>Seulement sur les pixels déjà dessinés</span>`;
+    c.querySelector('input').onchange = (e) => { app.gradKeep = e.target.checked; saveOpt('gradKeep', app.gradKeep ? '1' : '0'); };
+    box.appendChild(c);
+    box.appendChild(el('p', 'tip', escapeHtml('Tire de la couleur 1 vers la couleur 2 · Maj : angles de 45° · clic droit : couleurs inversées · reste dans la sélection s’il y en a une')));
   }
   if (app.tool === 'wand') {
     const modes = [['part', 'Partie', 'Suit l’ombrage et s’arrête aux contours : un t-shirt avec ses ombres, une chevelure…'], ['object', 'Objet entier', 'Repère le fond et prend tout l’objet ou le personnage cliqué'], ['color', 'Couleur', 'Les pixels de la même couleur (baguette classique)']];

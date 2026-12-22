@@ -117,3 +117,20 @@ Entoure une zone à main levée pour la sélectionner, puis glisse-la pour la d�
 Entoure des traits à main levée pour les sélectionner · Maj : ajouter · Alt : retirer	Circle strokes freehand to select them · Shift: add · Alt: remove
 Lasso (sélection à main levée)	Lasso (freehand selection)
 Lasso	Lasso
+Dégradé	Gradient
+Dégradé (pixel art)	Gradient (pixel art)
+Forme	Shape
+Rendu	Rendering
+Linéaire	Linear
+Radial	Radial
+Tramé	Dithered
+Paliers	Steps
+Lisse	Smooth
+Nombre de paliers	Number of steps
+Seulement sur les pixels déjà dessinés	Only on pixels already drawn
+D’un côté à l’autre, dans le sens où tu tires	From one side to the other, in the direction you drag
+En cercle, du point de départ vers l’extérieur	In a circle, from the starting point outwards
+Seulement tes 2 couleurs, en motif régulier : le style pixel art	Only your 2 colors, in a regular pattern: the pixel-art style
+Quelques bandes de couleurs intermédiaires	A few bands of in-between colors
+Mélange continu des 2 couleurs	Continuous blend of the 2 colors
+Tire de la couleur 1 vers la couleur 2 · Maj : angles de 45° · clic droit : couleurs inversées · reste dans la sélection s’il y en a une	Drag from color 1 to color 2 · Shift: 45° angles · right click: colors swapped · stays inside the selection if there is one

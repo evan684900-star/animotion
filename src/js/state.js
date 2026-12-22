@@ -18,6 +18,11 @@ export const app = {
   wandMode: localStorage.getItem('animotion.wandMode') || 'part', // 'color' | 'part' | 'object'
   wandTol: +(localStorage.getItem('animotion.wandTol') || 30),
   wandContig: true,
+  // dégradé : 'linear' | 'radial', rendu 'dither' (tramé) | 'smooth' (lisse) | 'steps' (par paliers)
+  gradKind: localStorage.getItem('animotion.gradKind') || 'linear',
+  gradStyle: localStorage.getItem('animotion.gradStyle') || 'dither',
+  gradSteps: +(localStorage.getItem('animotion.gradSteps') || 4),
+  gradKeep: localStorage.getItem('animotion.gradKeep') === '1',
   // mode tuile (pixel art) : '' | 'x' | 'y' | 'xy' — le dessin se répète et se raccorde sur les bords
   tile: '',
   wandAll: localStorage.getItem('animotion.wandAll') === '1',

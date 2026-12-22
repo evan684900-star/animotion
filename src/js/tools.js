@@ -22,6 +22,7 @@ export const TOOL_DEFS = {
   brush: { label: 'Pinceau', icon: 'brush', key: 'B' },
   eraser: { label: 'Gomme', icon: 'eraser', key: 'E' },
   bucket: { label: 'Remplissage', icon: 'bucket', key: 'G' },
+  gradient: { label: 'Dégradé', icon: 'gradient', key: 'D' },
   picker: { label: 'Pipette', icon: 'picker', key: 'I' },
   line: { label: 'Ligne', icon: 'line', key: 'L' },
   rect: { label: 'Rectangle', icon: 'rect', key: 'R' },
@@ -32,7 +33,7 @@ export const TOOL_DEFS = {
 };
 export const toolsFor = (mode) =>
   mode === 'pixel'
-    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso', 'wand']
+    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'gradient', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso', 'wand']
     : ['pointer', 'hand', 'brush', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso'];
 // outils qui manipulent la sélection
 export const isSelTool = (t = app.tool) => t === 'select' || t === 'pointer' || t === 'wand' || t === 'lasso';
@@ -404,6 +405,7 @@ function pixelDown(p, e) {
       },
     };
   }
+  if (tool === 'gradient') return gradientDown(p, e, ctx, before, layerId, frameId);
   if (tool === 'bucket') {
     let bx = x, by = y;
     if (tileX()) bx = ((bx % W()) + W()) % W();
@@ -427,6 +429,71 @@ function pixelDown(p, e) {
     up() {
       commitPixel(before, layerId, frameId);
       recentColor(color);
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Dégradé (pixel art)
+// Tramage ordonné (matrice de Bayer 4×4) : le dégradé n'utilise que les 2 couleurs, en motif régulier,
+// comme le font les pixel artistes ; « Lisse » mélange vraiment les couleurs.
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+const rgbaOf = (c) => (c === TRANSPARENT ? [0, 0, 0, 0] : hexToRgba(c));
+/** Peint le dégradé de a à b dans les données d'image (dans la sélection, et sur les pixels déjà dessinés si demandé) */
+export function paintGradient(img, a, b, c1, c2, opts = {}) {
+  const w = img.width, h = img.height, D = img.data, A = rgbaOf(c1), B = rgbaOf(c2);
+  const kind = opts.kind || 'linear', style = opts.style || 'dither', region = opts.region || null, keep = !!opts.keepAlpha, src = opts.src || null;
+  const dx = b.x - a.x, dy = b.y - a.y, L2 = dx * dx + dy * dy || 1, L = Math.sqrt(L2);
+  const steps = Math.max(2, opts.steps || 0);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (region && !region[i]) continue;
+    if (keep && !(src ? src[i * 4 + 3] : D[i * 4 + 3])) continue;
+    const px = x + 0.5 - a.x, py = y + 0.5 - a.y;
+    let t = kind === 'radial' ? Math.sqrt(px * px + py * py) / L : (px * dx + py * dy) / L2;
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    let col;
+    if (style === 'dither') col = t > (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16 ? B : A;
+    else {
+      if (style === 'steps') t = Math.round(t * (steps - 1)) / (steps - 1);
+      col = [0, 1, 2, 3].map((k) => Math.round(A[k] + (B[k] - A[k]) * t));
+    }
+    const o = i * 4;
+    if (keep) {
+      // garde la transparence d'origine : on ne fait que recolorer
+      D[o] = col[0]; D[o + 1] = col[1]; D[o + 2] = col[2];
+    } else { D[o] = col[0]; D[o + 1] = col[1]; D[o + 2] = col[2]; D[o + 3] = col[3]; }
+  }
+  return img;
+}
+function gradientDown(p, e, ctx, before, layerId, frameId) {
+  const a = { x: Math.floor(p.x) + 0.5, y: Math.floor(p.y) + 0.5 };
+  const region = app.sel ? selToArray(app.sel) : null;
+  const alt = e.button === 2;
+  const c1 = alt ? app.color2 : app.color, c2 = alt ? app.color : app.color2;
+  let moved = false;
+  const draw = (q, ev) => {
+    let bx = Math.floor(q.x) + 0.5, by = Math.floor(q.y) + 0.5;
+    if (ev?.shiftKey) {
+      // Maj : angles de 45°
+      const ang = Math.round(Math.atan2(by - a.y, bx - a.x) / (Math.PI / 4)) * (Math.PI / 4), r = Math.hypot(bx - a.x, by - a.y);
+      bx = a.x + Math.cos(ang) * r; by = a.y + Math.sin(ang) * r;
+    }
+    if (bx === a.x && by === a.y) return;
+    moved = true;
+    app.gradLine = { a, b: { x: bx, y: by } };
+    const img = new ImageData(new Uint8ClampedArray(before.data), before.width, before.height);
+    paintGradient(img, a, { x: bx, y: by }, c1, c2, { kind: app.gradKind, style: app.gradStyle, steps: app.gradSteps, region, keepAlpha: app.gradKeep, src: before.data });
+    ctx.putImageData(img, 0, 0);
+  };
+  return {
+    move: draw,
+    up() {
+      app.gradLine = null;
+      if (moved) {
+        commitPixel(before, layerId, frameId);
+        recentColor(c1);
+      }
+      refreshUI();
     },
   };
 }
@@ -2382,6 +2449,22 @@ export function drawToolOverlay(ctx, z, ox, oy) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const X = (v) => ox + v * z, Y = (v) => oy + v * z;
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f8cff';
+  if (app.gradLine) {
+    // ligne du dégradé : de la couleur 1 vers la couleur 2
+    const { a, b } = app.gradLine;
+    ctx.save();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = 'rgba(0,0,0,.6)';
+    ctx.beginPath(); ctx.moveTo(X(a.x), Y(a.y)); ctx.lineTo(X(b.x), Y(b.y)); ctx.stroke();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = '#fff';
+    ctx.stroke();
+    for (const [pt, col] of [[a, app.color], [b, app.color2]]) {
+      ctx.fillStyle = col === TRANSPARENT ? '#fff' : col;
+      ctx.beginPath(); ctx.arc(X(pt.x), Y(pt.y), 5, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    ctx.restore();
+  }
   if (app.lasso?.length > 1) {
     // tracé du lasso en cours (fermé en pointillés jusqu'au point de départ)
     const pth = new Path2D();
