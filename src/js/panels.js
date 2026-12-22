@@ -116,6 +116,11 @@ function renderPanel() {
     c.innerHTML = `<input type="checkbox" ${app.smoothing ? 'checked' : ''}><span>Lissage du trait</span>`;
     c.querySelector('input').onchange = (e) => (app.smoothing = e.target.checked);
     toolBox.appendChild(c);
+    const pz = el('label', 'rcheck');
+    pz.innerHTML = `<input type="checkbox" ${app.pressure ? 'checked' : ''}><span>Pression du stylet (tablette graphique)</span>`;
+    pz.title = 'Avec un stylet, appuyer plus fort épaissit le trait (pinceau rond, feutre et néon)';
+    pz.querySelector('input').onchange = (e) => { app.pressure = e.target.checked; try { localStorage.setItem('animotion.pressure', app.pressure ? '1' : '0'); } catch {} };
+    toolBox.appendChild(pz);
   }
   const tips = {
     pencil: 'Clic gauche : couleur 1 · clic droit : couleur 2 · Maj+clic : ligne depuis le dernier point',

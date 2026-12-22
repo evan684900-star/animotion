@@ -79,8 +79,66 @@ export const VECTOR_BRUSHES = [
   ['round', '●', 'Rond'], ['square', '■', 'Carré'], ['calli', '✒️', 'Calligraphie'], ['dash', '┅', 'Tirets'],
   ['dots', '⋯', 'Pointillés'], ['marker', '🖍️', 'Feutre (transparent)'], ['neon', '💡', 'Néon'], ['double', '〓', 'Double trait'],
 ];
+/**
+ * Trait à épaisseur variable (pression du stylet) : on suit la même courbe lisse que shapePath,
+ * on calcule l'épaisseur en chaque point, puis on remplit le contour obtenu (bouts arrondis).
+ */
+function pressureOutline(s) {
+  const pts = s.pts, n = pts.length, pw = s.pw, w = s.width;
+  const get = (i) => pts[Math.max(0, Math.min(n - 1, i))];
+  const smp = [];
+  const push = (x, y, pr) => smp.push([x, y, Math.max(0.06, pr) * w / 2]);
+  if (!s.smooth || n < 3) {
+    for (let i = 0; i < n - 1; i++) {
+      for (let k = 0; k < 4; k++) { const t = k / 4; push(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t, pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t, pw[i] + (pw[i + 1] - pw[i]) * t); }
+    }
+  } else {
+    for (let i = 0; i < n - 1; i++) {
+      const p0 = get(i - 1), p1 = get(i), p2 = get(i + 1), p3 = get(i + 2);
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      const len = Math.hypot(p2[0] - p1[0], p2[1] - p1[1]), steps = Math.max(2, Math.min(16, Math.ceil(len / 2)));
+      for (let k = 0; k < steps; k++) {
+        const t = k / steps, u = 1 - t;
+        const x = u * u * u * p1[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * p2[0];
+        const y = u * u * u * p1[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * p2[1];
+        push(x, y, pw[i] + (pw[i + 1] - pw[i]) * t);
+      }
+    }
+  }
+  push(pts[n - 1][0], pts[n - 1][1], pw[n - 1]);
+  const L = [], Rr = [];
+  for (let k = 0; k < smp.length; k++) {
+    const a = smp[Math.max(0, k - 1)], b = smp[Math.min(smp.length - 1, k + 1)];
+    let nx = -(b[1] - a[1]), ny = b[0] - a[0];
+    const d = Math.hypot(nx, ny) || 1;
+    nx /= d; ny /= d;
+    const [x, y, r] = smp[k];
+    L.push([x + nx * r, y + ny * r]);
+    Rr.push([x - nx * r, y - ny * r]);
+  }
+  const path = new Path2D();
+  path.moveTo(L[0][0], L[0][1]);
+  for (const q of L.slice(1)) path.lineTo(q[0], q[1]);
+  const e = smp[smp.length - 1], st = smp[0];
+  path.arc(e[0], e[1], e[2], Math.atan2(L[L.length - 1][1] - e[1], L[L.length - 1][0] - e[0]), Math.atan2(Rr[Rr.length - 1][1] - e[1], Rr[Rr.length - 1][0] - e[0]));
+  for (let k = Rr.length - 1; k >= 0; k--) path.lineTo(Rr[k][0], Rr[k][1]);
+  path.arc(st[0], st[1], st[2], Math.atan2(Rr[0][1] - st[1], Rr[0][0] - st[0]), Math.atan2(L[0][1] - st[1], L[0][0] - st[0]));
+  path.closePath();
+  return path;
+}
+
 export function strokeBrush(ctx, s, p) {
   const w = s.width;
+  // pression du stylet : épaisseur variable (pinceau rond, feutre, néon)
+  if (s.pw && s.pw.length === s.pts.length && s.pts.length > 1 && !s.closed && (!s.brush || s.brush === 'marker' || s.brush === 'neon')) {
+    ctx.save();
+    ctx.fillStyle = s.stroke;
+    if (s.brush === 'marker') ctx.globalAlpha *= 0.5;
+    if (s.brush === 'neon') { ctx.shadowColor = s.stroke; ctx.shadowBlur = w * 2.5; }
+    ctx.fill(pressureOutline(s), 'nonzero');
+    ctx.restore();
+    return;
+  }
   ctx.save();
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';

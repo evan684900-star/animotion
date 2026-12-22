@@ -28,6 +28,7 @@ export const app = {
   tile: '',
   wandAll: localStorage.getItem('animotion.wandAll') === '1',
   smoothing: true,
+  pressure: localStorage.getItem('animotion.pressure') !== '0', // pression du stylet (tablette graphique)
   layerIndex: 0,
   frameIndex: 0,
   zoom: 1,

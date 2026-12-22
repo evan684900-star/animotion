@@ -1448,6 +1448,8 @@ export const EN = {
  "Produit : assombrit (ombres) · Écran / Addition : éclaircit (lumières) · Incrustation : renforce le contraste · Couleur : recolore": "Multiply: darkens (shadows) · Screen / Add: lightens (lights) · Overlay: boosts contrast · Color: recolors",
  "Ombrage : clic gauche éclaircit, clic droit assombrit (couleurs de la palette)": "Shading: left click lightens, right click darkens (palette colors)",
  "Passe sur un dessin pour l’ombrer : chaque pixel prend la couleur voisine de la palette, de la même famille (comme l’encre d’ombrage d’Aseprite)": "Stroke over a drawing to shade it: each pixel takes the neighbouring palette color of the same family (like Aseprite’s shading ink)",
+ "Pression du stylet (tablette graphique)": "Pen pressure (graphics tablet)",
+ "Avec un stylet, appuyer plus fort épaissit le trait (pinceau rond, feutre et néon)": "With a pen, pressing harder makes the stroke thicker (round brush, marker and neon)",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",

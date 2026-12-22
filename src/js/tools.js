@@ -1613,7 +1613,7 @@ function smoothPoints(pts, passes) {
     out = out.map((p, i) => {
       if (i === 0 || i === out.length - 1) return p;
       const a = out[i - 1], c = out[i + 1];
-      return [(a[0] + 2 * p[0] + c[0]) / 4, (a[1] + 2 * p[1] + c[1]) / 4];
+      return [(a[0] + 2 * p[0] + c[0]) / 4, (a[1] + 2 * p[1] + c[1]) / 4, ...p.slice(2)];
     });
   }
   return out;
@@ -1654,20 +1654,27 @@ function vectorDown(p, e) {
   if (tool === 'brush') {
     const s = { id: newId(), pts: [[R2(p.x), R2(p.y)]], smooth: true, closed: false, stroke: color, width: app.vectorSize, fill: null, ...(app.vectorBrush && app.vectorBrush !== 'round' ? { brush: app.vectorBrush } : {}) };
     cel.shapes.push(s);
-    const raw = [[p.x, p.y]];
+    // stylet d'une tablette graphique : on note la pression en chaque point (la souris n'en a pas)
+    const pen = app.pressure && e.pointerType === 'pen';
+    const pr = (ev) => (ev && ev.pressure > 0 ? ev.pressure : 0.5);
+    const raw = [pen ? [p.x, p.y, pr(e)] : [p.x, p.y]];
+    const sync = (list) => {
+      s.pts = list.map((r) => [R2(r[0]), R2(r[1])]);
+      if (pen) s.pw = list.map((r) => Math.round(r[2] * 100) / 100);
+    };
     return {
-      move(q) {
+      move(q, ev) {
         const last = raw[raw.length - 1];
         if (Math.hypot(q.x - last[0], q.y - last[1]) < 0.75 / app.zoom) return;
-        raw.push([q.x, q.y]);
-        s.pts = raw.map((r) => [R2(r[0]), R2(r[1])]); // courbe lisse dès le tracé
+        raw.push(pen ? [q.x, q.y, pr(ev)] : [q.x, q.y]);
+        sync(raw); // courbe lisse dès le tracé
       },
       up() {
         if (raw.length > 2) {
           // on gomme les tremblements de la main (moyenne glissante), puis on simplifie sans créer d'angles
           const pts = app.smoothing ? smoothPoints(raw, 2) : raw;
           const eps = (app.smoothing ? 0.7 : 0.3) / app.zoom;
-          s.pts = rdp(pts, eps).map((r) => [R2(r[0]), R2(r[1])]);
+          sync(rdp(pts, eps));
           s.smooth = s.pts.length > 2;
         }
         commitVector(before);

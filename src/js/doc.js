@@ -471,8 +471,12 @@ export function normalizeShape(s) {
   if (!pts || !pts.length) return null;
   const r2 = (v) => Math.round(v * 100) / 100;
   pts = pts.map((p) => (Array.isArray(p) ? [r2(n(p[0])), r2(n(p[1]))] : [r2(n(p.x)), r2(n(p.y))]));
+  // image importée : ses 4 coins et sa taille d'origine (avant, elle redevenait un simple rectangle à la réouverture)
+  if (typeof s.img === 'string' && s.img && pts.length === 4) {
+    return { id: s.id ? String(s.id) : newId(), img: s.img, iw: Math.max(1, n(s.iw, 1)), ih: Math.max(1, n(s.ih, 1)), pts };
+  }
   const filled = s.fill && s.fill !== 'none' && s.fill !== 'transparent' ? s.fill : null;
-  return {
+  const out = {
     id: s.id ? String(s.id) : newId(),
     pts, smooth, closed,
     stroke: s.stroke === null || s.stroke === 'none' ? null : s.stroke || (filled ? null : '#000000'),
@@ -480,4 +484,8 @@ export function normalizeShape(s) {
     width: n(s.strokeWidth ?? (s.type === 'rect' ? undefined : s.width), 3),
     fill: filled,
   };
+  // style du pinceau (néon, calligraphie…) et pression du stylet point par point : gardés eux aussi
+  if (typeof s.brush === 'string' && s.brush && s.brush !== 'round') out.brush = s.brush;
+  if (Array.isArray(s.pw) && s.pw.length === pts.length) out.pw = s.pw.map((v) => Math.max(0, Math.min(1, r2(n(v, 1)))));
+  return out;
 }
