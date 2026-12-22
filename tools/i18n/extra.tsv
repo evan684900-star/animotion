@@ -113,3 +113,7 @@ Préparation de la scène : {0} / {1}…	Preparing the scene: {0} / {1}…
 Enregistrement de la scène : image {0} / {1}…	Saving the scene: image {0} / {1}…
 Le contenu de ce preset est introuvable	This preset’s content can’t be found
 Impossible d’enregistrer le preset (plus de place sur le disque ?)	Couldn’t save the preset (out of disk space?)
+Entoure une zone à main levée pour la sélectionner, puis glisse-la pour la déplacer · Maj : ajouter · Alt : retirer	Circle an area freehand to select it, then drag it to move it · Shift: add · Alt: remove
+Entoure des traits à main levée pour les sélectionner · Maj : ajouter · Alt : retirer	Circle strokes freehand to select them · Shift: add · Alt: remove
+Lasso (sélection à main levée)	Lasso (freehand selection)
+Lasso	Lasso

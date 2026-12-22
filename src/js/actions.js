@@ -89,7 +89,7 @@ export function setAllLayers(on = true) {
   requestRender();
   refreshUI();
 }
-const isSelToolName = (t) => t === 'select' || t === 'pointer' || t === 'wand';
+const isSelToolName = (t) => t === 'select' || t === 'pointer' || t === 'wand' || t === 'lasso';
 
 // ------------------------------------------------------------ Calques
 export function addLayer() {

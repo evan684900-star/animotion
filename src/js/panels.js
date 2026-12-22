@@ -86,7 +86,7 @@ function renderPanel() {
   // Outil
   const d = TOOL_DEFS[app.tool];
   const toolBox = el('div', 'tool-opts');
-  const hasSize = !['picker', 'select', 'pointer', 'hand', 'bucket', 'wand'].includes(app.tool);
+  const hasSize = !['picker', 'select', 'pointer', 'hand', 'bucket', 'wand', 'lasso'].includes(app.tool);
   if (hasSize) toolBox.append(el('span', 'muted', 'Taille'), sizeControl());
   // forme du pinceau : crayon/gomme/formes en pixel art, pinceau en dessin
   const pixelShape = app.mode === 'pixel' && ['pencil', 'eraser', 'line', 'rect', 'ellipse'].includes(app.tool);
@@ -127,12 +127,15 @@ function renderPanel() {
       ? 'Glisse pour sélectionner une zone, déplace-la, tire les poignées blanches pour agrandir ou réduire la zone, et le rond au-dessus pour la tourner (Maj : par 15°)'
       : 'Clique un trait (Maj : plusieurs) ou encadre-les, déplace-les, tire les poignées blanches pour les redimensionner et le rond au-dessus pour les tourner (Maj : par 15°)',
     hand: 'Attrape la toile pour déplacer la vue (aussi : Espace + glisser, ou clic molette)',
+    lasso: app.mode === 'pixel'
+      ? 'Entoure une zone à main levée pour la sélectionner, puis glisse-la pour la déplacer · Maj : ajouter · Alt : retirer'
+      : 'Entoure des traits à main levée pour les sélectionner · Maj : ajouter · Alt : retirer',
     wand: 'Clique une zone pour la sélectionner, puis glisse-la pour la déplacer · Maj+clic : ajouter · Alt+clic : retirer · Pointeur (V) pour agrandir ou réduire la zone',
     select: app.mode === 'pixel'
       ? 'Glisse pour sélectionner, puis glisse la sélection pour la déplacer. Flèches : décaler d’1 px'
       : 'Clique un trait pour le sélectionner (Maj : plusieurs), déplace-le, ou tire ses points blancs pour le remodeler',
   };
-  if (['select', 'pointer', 'hand', 'bucket', 'wand'].includes(app.tool)) toolBox.appendChild(el('p', 'tip', escapeHtml(tips[app.tool] || '')));
+  if (['select', 'pointer', 'hand', 'bucket', 'wand', 'lasso'].includes(app.tool)) toolBox.appendChild(el('p', 'tip', escapeHtml(tips[app.tool] || '')));
   p.appendChild(section(`Outil · ${d.label}`, toolBox));
 
 

@@ -28,13 +28,14 @@ export const TOOL_DEFS = {
   ellipse: { label: 'Ellipse', icon: 'ellipse', key: 'O' },
   select: { label: 'Sélection', icon: 'select', key: 'M' },
   wand: { label: 'Baguette magique', icon: 'wand', key: 'W' },
+  lasso: { label: 'Lasso', icon: 'lasso', key: 'Q' },
 };
 export const toolsFor = (mode) =>
   mode === 'pixel'
-    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'wand']
-    : ['pointer', 'hand', 'brush', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select'];
+    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso', 'wand']
+    : ['pointer', 'hand', 'brush', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso'];
 // outils qui manipulent la sélection
-export const isSelTool = (t = app.tool) => t === 'select' || t === 'pointer' || t === 'wand';
+export const isSelTool = (t = app.tool) => t === 'select' || t === 'pointer' || t === 'wand' || t === 'lasso';
 
 export function setTool(t) {
   if (t === 'pencil' && app.mode === 'vector') t = 'brush';
@@ -326,6 +327,7 @@ function pixelDown(p, e) {
     return h ? (h.id === 'rot' ? pixelRotate(p) : pixelResize(h)) : pixelSelectDown(x, y, e);
   }
   if (tool === 'select') return pixelSelectDown(x, y, e);
+  if (tool === 'lasso') return pixelLassoDown(p, e);
   if (tool === 'wand') {
     // glisser dans la sélection la déplace ; un simple clic fait une nouvelle sélection
     const mod = e.shiftKey || e.altKey || e.ctrlKey;
@@ -530,6 +532,90 @@ function pixelSelectDown(x, y, e) {
         app.sel = prev;
         app.sel = combineSel(r, e);
       }
+      refreshUI();
+    },
+  };
+}
+
+// ---------------------------------------------------------------- Lasso : sélection à main levée
+/** Le tracé du lasso, fermé automatiquement entre le dernier point et le premier */
+function lassoTrace(p) {
+  app.lasso = [[p.x, p.y]];
+  return (q) => {
+    const l = app.lasso, [lx, ly] = l[l.length - 1];
+    // un point tous les quelques pixels d'écran suffit, et garde le tracé léger
+    if (Math.hypot(q.x - lx, q.y - ly) * app.zoom >= 2) l.push([q.x, q.y]);
+  };
+}
+/** Pixels à l'intérieur du tracé (règle pair-impair, comme un remplissage de forme) → tableau W×H */
+function lassoRegion(pts) {
+  const w = W(), h = H(), a = new Uint8Array(w * h), n = pts.length;
+  for (let y = 0; y < h; y++) {
+    const cy = y + 0.5, xs = [];
+    for (let i = 0, j = n - 1; i < n; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > cy) !== (yj > cy)) xs.push(xi + ((cy - yi) / (yj - yi)) * (xj - xi));
+    }
+    xs.sort((u, v) => u - v);
+    for (let k = 0; k + 1 < xs.length; k += 2) {
+      const x0 = Math.max(0, Math.ceil(xs[k] - 0.5)), x1 = Math.min(w - 1, Math.floor(xs[k + 1] - 0.5));
+      for (let x = x0; x <= x1; x++) a[y * w + x] = 1;
+    }
+  }
+  return a;
+}
+function pixelLassoDown(p, e) {
+  const x = Math.floor(p.x), y = Math.floor(p.y), mod = e && (e.shiftKey || e.altKey || e.ctrlKey);
+  // dans la sélection : on la déplace, comme avec l'outil Sélection
+  if (!mod && app.floating && inRect(x, y, floatRect(app.floating))) return dragFloating(x, y);
+  if (!mod && app.sel && !app.floating && inRect(x, y, app.sel)) {
+    if (!selEditable()) return null;
+    lift();
+    return dragFloating(x, y);
+  }
+  commitFloating();
+  const add = lassoTrace(p);
+  return {
+    move: add,
+    up() {
+      const pts = app.lasso;
+      app.lasso = null;
+      if (pts.length < 3) {
+        if (!mod) app.sel = null;
+      } else app.sel = combineSel(lassoRegion(pts), e) || (mod ? app.sel : null);
+      refreshUI();
+    },
+  };
+}
+/** Point dans un polygone (règle pair-impair) */
+function inPoly(px, py, pts) {
+  let inside = false;
+  for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+    const [xi, yi] = pts[i], [xj, yj] = pts[j];
+    if ((yi > py) !== (yj > py) && px < xi + ((py - yi) / (yj - yi)) * (xj - xi)) inside = !inside;
+  }
+  return inside;
+}
+function vectorLassoDown(p, e) {
+  const cel = vcel();
+  // sur un trait déjà sélectionné : on déplace la sélection
+  const h = topHit(cel.shapes, p.x, p.y, 5 / app.zoom);
+  if (h && app.vsel.has(h.id) && !e.shiftKey && !e.altKey) return vectorSelectDown(p, e);
+  const add = lassoTrace(p);
+  return {
+    move: add,
+    up() {
+      const pts = app.lasso;
+      app.lasso = null;
+      if (!e.shiftKey && !e.altKey) app.vsel.clear();
+      if (pts.length >= 3) {
+        // un trait est pris quand la plupart de ses points sont dans le lasso
+        for (const s of cel.shapes) {
+          const q = s.pts.length ? s.pts : [];
+          const inside = q.filter(([u, v]) => inPoly(u, v, pts)).length;
+          if (q.length && inside / q.length >= 0.6) e.altKey ? app.vsel.delete(s.id) : app.vsel.add(s.id);
+        }
+      } else if (h) app.vsel.add(h.id);
       refreshUI();
     },
   };
@@ -1433,6 +1519,7 @@ function vectorDown(p, e) {
     return h ? (h.id === 'rot' ? vectorRotate(p, h.b) : vectorResize(h)) : vectorSelectDown(p, e);
   }
   if (tool === 'select') return vectorSelectDown(p, e);
+  if (tool === 'lasso') return vectorLassoDown(p, e);
   if (!editable()) return null;
   const cel = vcel();
   const before = structuredClone(cel.shapes);
@@ -2225,7 +2312,7 @@ function drawHandles(ctx, X, Y, accent) {
 /** Curseur de la souris selon l'outil et ce qu'il y a sous la souris */
 export function cursorAt(p) {
   if (app.tool === 'hand') return 'grab';
-  if (app.mode === 'pixel' && (app.tool === 'wand' || app.tool === 'select')) {
+  if (app.mode === 'pixel' && (app.tool === 'wand' || app.tool === 'select' || app.tool === 'lasso')) {
     // au-dessus de la sélection : on peut la déplacer
     const inside = app.floating ? inRect(p.x, p.y, floatRect(app.floating)) : app.sel && inRect(p.x, p.y, app.sel);
     return inside ? 'move' : 'crosshair';
@@ -2295,6 +2382,23 @@ export function drawToolOverlay(ctx, z, ox, oy) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   const X = (v) => ox + v * z, Y = (v) => oy + v * z;
   const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#2f8cff';
+  if (app.lasso?.length > 1) {
+    // tracé du lasso en cours (fermé en pointillés jusqu'au point de départ)
+    const pth = new Path2D();
+    app.lasso.forEach(([u, v], i) => (i ? pth.lineTo(X(u), Y(v)) : pth.moveTo(X(u), Y(v))));
+    pth.closePath();
+    ctx.save();
+    ctx.fillStyle = 'rgba(47,140,255,.10)';
+    ctx.fill(pth, 'evenodd');
+    ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]);
+    ctx.strokeStyle = '#000';
+    ctx.stroke(pth);
+    ctx.strokeStyle = '#fff';
+    ctx.lineDashOffset = 4;
+    ctx.stroke(pth);
+    ctx.restore();
+  }
   if (app.mode === 'pixel') {
     if (app.sel?.mask) antsMask(ctx, app.sel, X, Y);
     else if (app.sel) ants(ctx, Math.round(X(app.sel.x)) + 0.5, Math.round(Y(app.sel.y)) + 0.5, Math.round(app.sel.w * z) - 1, Math.round(app.sel.h * z) - 1);
