@@ -1423,6 +1423,8 @@ export const EN = {
  "Derrière le reste du calque": "Behind the rest of the layer",
  "Monter d’un calque": "Move up one layer",
  "Descendre d’un calque": "Move down one layer",
+ "Le contenu de ce preset est introuvable": "This preset’s content can’t be found",
+ "Impossible d’enregistrer le preset (plus de place sur le disque ?)": "Couldn’t save the preset (out of disk space?)",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -2085,6 +2087,14 @@ export const EN_PATTERNS = [
  [
   "Installation de la version {0} avant de fermer…",
   "Installing version {0} before closing…"
+ ],
+ [
+  "Préparation de la scène : {0} / {1}…",
+  "Preparing the scene: {0} / {1}…"
+ ],
+ [
+  "Enregistrement de la scène : image {0} / {1}…",
+  "Saving the scene: image {0} / {1}…"
  ],
  [
   "Canevas : {0} ×",

@@ -329,7 +329,7 @@ function pixelDown(p, e) {
   if (tool === 'wand') {
     // glisser dans la sélection la déplace ; un simple clic fait une nouvelle sélection
     const mod = e.shiftKey || e.altKey || e.ctrlKey;
-    const inside = app.floating ? inRect(x, y, floatRect(app.floating)) : app.sel && inSel(x, y, app.sel);
+    const inside = app.floating ? inRect(x, y, floatRect(app.floating)) : app.sel && inRect(x, y, app.sel);
     if (!mod && inside && selEditable()) {
       let drag = null;
       return {
@@ -444,11 +444,6 @@ function maskData(m) {
   }
   return m._a;
 }
-function inSel(x, y, s) {
-  if (!inRect(x, y, s)) return false;
-  if (!s.mask) return true;
-  return !!maskData(s.mask)[(Math.floor(y) - s.y) * s.mask.width + (Math.floor(x) - s.x)];
-}
 /** Copie de la zone sélectionnée (les pixels hors du masque restent transparents) */
 export function selCrop(src, s) {
   const c = makeCanvas(s.w, s.h), x = ctx2d(c);
@@ -510,7 +505,9 @@ function combineSel(region, e) {
 function pixelSelectDown(x, y, e) {
   const mod = e && (e.shiftKey || e.altKey || e.ctrlKey);
   if (!mod && app.floating && inRect(x, y, floatRect(app.floating))) return dragFloating(x, y);
-  if (!mod && app.sel && !app.floating && inSel(x, y, app.sel)) {
+  // dans le cadre de la sélection = on la déplace, même en cliquant dans un petit trou
+  // (une sélection à la baguette sur un dessin très détaillé en a plein)
+  if (!mod && app.sel && !app.floating && inRect(x, y, app.sel)) {
     if (!selEditable()) return null;
     lift();
     return dragFloating(x, y);
@@ -2230,7 +2227,7 @@ export function cursorAt(p) {
   if (app.tool === 'hand') return 'grab';
   if (app.mode === 'pixel' && (app.tool === 'wand' || app.tool === 'select')) {
     // au-dessus de la sélection : on peut la déplacer
-    const inside = app.floating ? inRect(p.x, p.y, floatRect(app.floating)) : app.sel && inSel(p.x, p.y, app.sel);
+    const inside = app.floating ? inRect(p.x, p.y, floatRect(app.floating)) : app.sel && inRect(p.x, p.y, app.sel);
     return inside ? 'move' : 'crosshair';
   }
   if (app.tool !== 'pointer') return 'crosshair';

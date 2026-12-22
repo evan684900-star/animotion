@@ -980,10 +980,10 @@ const TOOLS = {
     return text(P.getPresets().map((p) => ({ id: p.id, nom: p.name, type: p.scene ? 'scene' : p.kind === 'fond' ? 'fond' : 'element', mode: p.mode, taille: `${p.w}×${p.h}`, info: P.presetInfo(p) || undefined })));
   },
 
-  save_preset({ source = 'selection', name, kind }) {
+  async save_preset({ source = 'selection', name, kind }) {
     requireDoc();
     need(['selection', 'layer', 'frame'].includes(source), "source : 'selection', 'layer' (le calque actuel) ou 'frame' (toute l’image : tous les calques et toutes les frames).");
-    const p = P.createPreset(source, name || (source === 'selection' ? 'Élément' : 'Scène'), kind);
+    const p = await P.createPreset(source, name || (source === 'selection' ? 'Élément' : 'Scène'), kind);
     need(p, source === 'selection' ? 'Rien n’est sélectionné.' : 'Il n’y a rien à enregistrer.');
     return text({ preset: p.name, id: p.id, type: p.scene ? 'scene' : p.kind, info: P.presetInfo(p) || undefined });
   },

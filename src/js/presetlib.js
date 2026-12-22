@@ -68,14 +68,24 @@ export async function showPresetLibrary() {
 }
 
 /** Bande compacte pour le ruban : les presets récents + « Tout voir » */
+let strip = null;
 export function presetStrip() {
+  // le ruban se reconstruit à chaque action : on réutilise la même bande tant que la liste n'a pas changé
+  // (sinon toutes les vignettes sont recréées et redécodées à chaque coup de crayon)
+  const max = Math.max(3, Math.min(10, Math.floor((window.innerWidth - 760) / 52)));
+  const key = P.presetsVersion() + ':' + max + ':' + document.documentElement.lang;
+  if (strip?.key === key) return strip.node;
+  const node = buildStrip(max);
+  strip = { key, node };
+  return node;
+}
+function buildStrip(max) {
   const wrap = el('div', 'preset-strip');
   const list = P.getPresets();
   if (!list.length) {
     wrap.appendChild(el('span', 'muted preset-empty', 'Clic droit sur le dessin › Enregistrer dans les presets : tes fonds, persos et scènes apparaîtront ici.'));
     return wrap;
   }
-  const max = Math.max(3, Math.min(10, Math.floor((window.innerWidth - 760) / 52)));
   for (const p of list.slice(0, max)) {
     const t = typeOf(p);
     const b = el('button', 'preset-tile t-' + t + (p.scene ? ' is-scene' : ''));
