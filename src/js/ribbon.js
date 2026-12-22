@@ -160,6 +160,7 @@ function groups(tab) {
         { title: 'Couleurs', items: [N(colorPair)] },
         { title: 'Image', items: [
           B('image', 'Importer', () => A.importImage(), { tip: 'Ajouter une image (ou glisse-la sur la fenêtre)' }),
+          B('swap', 'Remplacer couleur', () => A.replaceColorDialog(), { tip: 'Remplacer une couleur par une autre dans le calque, la frame ou toute l’animation' }),
           B('palette', 'Modifier l’image', showImageAdjust, { tip: isPixel ? 'Luminosité, couleurs, effet pixel art… sur la sélection ou la frame' : 'Luminosité, couleurs… sur l’image sélectionnée avec le Pointeur' }),
         ] },
         { title: 'Édition', items: [

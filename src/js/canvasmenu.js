@@ -54,6 +54,7 @@ export function openCanvasMenu(e) {
     { label: 'Miroir vertical', icon: 'flipV', kbd: 'Maj+V', act: () => Tl.transform('flipV') },
     pixel ? { label: 'Pivoter de 90°', icon: 'rotCW', act: () => Tl.transform('rotCW') } : null,
     { label: 'Modifier l’image…', icon: 'wand', act: () => showImageAdjust() },
+    { label: 'Remplacer une couleur…', icon: 'swap', act: () => A.replaceColorDialog() },
     '-',
     { label: 'Tout sélectionner', icon: 'select', kbd: 'Ctrl+A', act: () => Tl.selectAll() },
     { label: 'Désélectionner', icon: 'close', kbd: 'Échap', disabled: !sel, act: () => Tl.deselect() },

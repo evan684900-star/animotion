@@ -5,7 +5,7 @@ import { requestRender, fitView, fitTiles } from './view.js';
 import { commitFloating, applyToSelection, setTool } from './tools.js';
 import { toast, form, modal, confirmDialog, progress } from './dialogs.js';
 import { saveFile, openFile, readPath, isTauri, setWindowTitle, logActivity } from './platform.js';
-import { ctx2d, makeCanvas, loadImage, bytesToDataURL, mimeFromName, baseName, normalizeHex, parseLooseJSON } from './util.js';
+import { ctx2d, makeCanvas, hexToRgba, loadImage, bytesToDataURL, mimeFromName, baseName, normalizeHex, parseLooseJSON } from './util.js';
 import { PALETTES, SIZE_PRESETS } from './palettes.js';
 import { showStart, hideStart } from './start.js';
 import { maybeTour } from './tour.js';
@@ -630,4 +630,67 @@ export function toggleOnion() {
   app.onion.enabled = !app.onion.enabled;
   requestRender();
   refreshUI();
+}
+
+// ------------------------------------------------------------ Remplacer une couleur partout
+/**
+ * Remplace une couleur par une autre. scope : 'cel' (ce calque, cette frame), 'layer' (ce calque, toutes les frames),
+ * 'frame' (tous les calques, cette frame), 'all' (toute l'animation). tol : tolérance 0 à 100.
+ * Les calques verrouillés ne sont pas touchés. Renvoie le nombre de pixels (ou de traits) changés.
+ */
+export function replaceColor(from, to, scope = 'all', tol = 0) {
+  const d = app.doc;
+  if (!d || !from) return 0;
+  const clear = !to || to === 'transparent';
+  const [fr, fg, fb] = hexToRgba(from), T = clear ? null : hexToRgba(to), lim = Math.round((tol / 100) * 255);
+  const near = (r, g, b) => Math.max(Math.abs(r - fr), Math.abs(g - fg), Math.abs(b - fb)) <= lim;
+  const layers = (scope === 'cel' || scope === 'layer' ? [curLayer()] : d.layers).filter((l) => !l.locked);
+  const frames = scope === 'cel' || scope === 'frame' ? [d.frames[app.frameIndex]] : d.frames;
+  let n = 0;
+  const ok = structural(() => {
+    for (const l of layers) for (const f of frames) {
+      if (d.mode === 'pixel') {
+        if (!d.hasContent(l.id, f.id)) continue;
+        const ctx = ctx2d(d.getCel(l.id, f.id)), img = ctx.getImageData(0, 0, d.width, d.height), D = img.data;
+        let k = 0;
+        for (let i = 0; i < D.length; i += 4) {
+          if (!D[i + 3] || !near(D[i], D[i + 1], D[i + 2])) continue;
+          if (clear) D[i + 3] = 0;
+          else { D[i] = T[0]; D[i + 1] = T[1]; D[i + 2] = T[2]; }
+          k++;
+        }
+        if (k) { ctx.putImageData(img, 0, 0); d.updateFlag(l.id, f.id); n += k; }
+      } else {
+        const cel = d.cels.get(d.key(l.id, f.id));
+        if (!cel?.shapes?.length) continue;
+        const hits = (c) => c && c !== 'transparent' && /^#?[0-9a-f]{6}/i.test(c) && near(...hexToRgba(c));
+        if (!cel.shapes.some((s) => hits(s.stroke) || hits(s.fill))) continue;
+        const mine = d.getCel(l.id, f.id);
+        for (const s of mine.shapes) {
+          let changed = false;
+          if (hits(s.stroke)) { s.stroke = clear ? null : to; changed = true; }
+          if (hits(s.fill)) { s.fill = clear ? null : to; changed = true; }
+          if (changed) n++;
+        }
+      }
+    }
+    if (!n) return false;
+  });
+  if (ok) { requestRender(); refreshUI(); }
+  return n;
+}
+
+export async function replaceColorDialog(from = null, to = null) {
+  if (!app.doc) return;
+  const hex = (c, def) => (c && c !== 'transparent' ? c : def);
+  const r = await form('Remplacer une couleur', [
+    { name: 'from', label: 'Couleur à remplacer', type: 'color', value: hex(from || app.color, '#000000') },
+    { name: 'to', label: 'Nouvelle couleur', type: 'color', value: hex(to || app.color2, '#ffffff') },
+    { name: 'clear', label: 'Effacer cette couleur au lieu de la remplacer (transparent)', type: 'checkbox', value: (to || app.color2) === 'transparent' },
+    { name: 'scope', label: 'Où', type: 'select', value: 'all', options: [['cel', 'Ce calque, cette frame'], ['layer', 'Ce calque, toutes les frames'], ['frame', 'Tous les calques, cette frame'], ['all', 'Toute l’animation (tous les calques, toutes les frames)']] },
+    { name: 'tol', label: 'Tolérance (0 = exactement cette couleur)', type: 'number', value: 0, min: 0, max: 100, hint: app.mode === 'pixel' ? 'Monte un peu pour prendre aussi les couleurs très proches' : 'Change les traits et les remplissages de cette couleur' },
+  ], 'Remplacer');
+  if (!r) return;
+  const n = replaceColor(r.from, r.clear ? 'transparent' : r.to, r.scope, Math.max(0, Math.min(100, r.tol || 0)));
+  toast(n ? (app.mode === 'pixel' ? `${n} pixels changés` : `${n} traits changés`) + ' (Ctrl+Z pour annuler)' : 'Cette couleur n’a été trouvée nulle part (essaie avec un peu de tolérance)', n ? 'ok' : 'warn', 4000);
 }

@@ -1450,6 +1450,23 @@ export const EN = {
  "Passe sur un dessin pour l’ombrer : chaque pixel prend la couleur voisine de la palette, de la même famille (comme l’encre d’ombrage d’Aseprite)": "Stroke over a drawing to shade it: each pixel takes the neighbouring palette color of the same family (like Aseprite’s shading ink)",
  "Pression du stylet (tablette graphique)": "Pen pressure (graphics tablet)",
  "Avec un stylet, appuyer plus fort épaissit le trait (pinceau rond, feutre et néon)": "With a pen, pressing harder makes the stroke thicker (round brush, marker and neon)",
+ "Remplacer couleur": "Replace color",
+ "Remplacer une couleur": "Replace a color",
+ "Remplacer une couleur…": "Replace a color…",
+ "Remplacer une couleur par une autre dans le calque, la frame ou toute l’animation": "Replace one color with another in the layer, the frame or the whole animation",
+ "Couleur à remplacer": "Color to replace",
+ "Nouvelle couleur": "New color",
+ "Effacer cette couleur au lieu de la remplacer (transparent)": "Erase this color instead of replacing it (transparent)",
+ "Où": "Where",
+ "Ce calque, cette frame": "This layer, this frame",
+ "Ce calque, toutes les frames": "This layer, all frames",
+ "Tous les calques, cette frame": "All layers, this frame",
+ "Toute l’animation (tous les calques, toutes les frames)": "The whole animation (all layers, all frames)",
+ "Tolérance (0 = exactement cette couleur)": "Tolerance (0 = exactly this color)",
+ "Monte un peu pour prendre aussi les couleurs très proches": "Raise it a little to also catch very close colors",
+ "Change les traits et les remplissages de cette couleur": "Changes the strokes and fills of this color",
+ "Remplacer": "Replace",
+ "Cette couleur n’a été trouvée nulle part (essaie avec un peu de tolérance)": "This color wasn’t found anywhere (try a little tolerance)",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1482,7 +1499,9 @@ export const EN = {
  "— clique pour l’appliquer au clip sélectionné": "— click to apply it to the selected clip",
  "Crédits :": "Credits:",
  "partout": "everywhere",
- "sur": "of"
+ "sur": "of",
+ "pixels changés (Ctrl+Z pour annuler)": "pixels changed (Ctrl+Z to undo)",
+ "traits changés (Ctrl+Z pour annuler)": "strokes changed (Ctrl+Z to undo)"
 };
 export const EN_PATTERNS = [
  [
@@ -2120,6 +2139,14 @@ export const EN_PATTERNS = [
  [
   "Enregistrement de la scène : image {0} / {1}…",
   "Saving the scene: image {0} / {1}…"
+ ],
+ [
+  "{0} pixels changés (Ctrl+Z pour annuler)",
+  "{0} pixels changed (Ctrl+Z to undo)"
+ ],
+ [
+  "{0} traits changés (Ctrl+Z pour annuler)",
+  "{0} strokes changed (Ctrl+Z to undo)"
  ],
  [
   "Canevas : {0} ×",
