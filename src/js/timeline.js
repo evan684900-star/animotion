@@ -1,5 +1,5 @@
 import { app, on } from './state.js';
-import { openLayerMenu, openFrameMenu } from './canvasmenu.js';
+import { openLayerMenu, openFrameMenu, openTagMenu } from './canvasmenu.js';
 import { el, escapeHtml } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
@@ -99,6 +99,30 @@ function render() {
   };
   plusTh.appendChild(plus);
   hr.appendChild(plusTh);
+  // tags d'animation : des bandes de couleur au-dessus des numéros de frames (rangées si elles se chevauchent)
+  tagLanes(d).forEach((lane, li) => {
+    const tr = el('tr', 'tag-row');
+    const lead = el('th', 'lname tag-lead');
+    lead.innerHTML = `<div class="lname-inner">${li ? '' : '<span class="tag-title">Tags</span>'}</div>`;
+    tr.appendChild(lead);
+    let i = 0;
+    for (const { t, a, b } of lane) {
+      for (; i < a; i++) tr.appendChild(el('th', 'tag-gap'));
+      const th = el('th', 'tag-cell');
+      th.colSpan = b - a + 1;
+      const bar = el('button', 'tag-bar' + (app.playTag === t.id ? ' on' : ''), `<span>${escapeHtml(t.name)}</span>`);
+      bar.style.setProperty('--tag', t.color);
+      bar.title = `${t.name} — frames ${a + 1} à ${b + 1} · clic : lire en boucle (re-clic : tout lire) · double-clic : modifier · clic droit : options`;
+      bar.onclick = () => A.selectTag(t.id);
+      bar.ondblclick = () => A.tagDialog(t.id);
+      bar.oncontextmenu = (e) => { e.preventDefault(); openTagMenu(e, t); };
+      th.appendChild(bar);
+      tr.appendChild(th);
+      i = b + 1;
+    }
+    for (; i < d.frames.length + 1; i++) tr.appendChild(el('th', 'tag-gap'));
+    thead.appendChild(tr);
+  });
   thead.appendChild(hr);
   table.appendChild(thead);
 
@@ -165,6 +189,18 @@ function render() {
   scroll.scrollLeft = sl;
   scroll.scrollTop = st;
   ensureVisible();
+}
+
+/** Tags rangés en lignes : deux tags qui se chevauchent vont sur deux lignes différentes */
+function tagLanes(d) {
+  const items = (d.tags || []).map((t) => { const r = d.tagRange(t); return r && { t, a: r[0], b: r[1] }; }).filter(Boolean).sort((x, y) => x.a - y.a);
+  const lanes = [];
+  for (const it of items) {
+    const lane = lanes.find((l) => l[l.length - 1].b < it.a);
+    if (lane) lane.push(it);
+    else lanes.push([it]);
+  }
+  return lanes;
 }
 
 function ensureVisible() {

@@ -1117,3 +1117,17 @@ body.resizing.h { cursor: row-resize !important; }
 .jr-line.err span { color: #ff8080; }
 .jr-folder { margin: 0; font-size: 11.5px; color: var(--muted); }
 .jr-folder code { user-select: all; }
+
+/* --- Tags d'animation (bandes de couleur au-dessus des numéros de frames) */
+.tl thead tr.tag-row th { position: static; background: var(--bg2); height: 20px; }
+.tl thead tr.tag-row th.lname { position: sticky; left: 0; z-index: 3; }
+.tl .tag-title { font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); padding-left: 8px; }
+.tl .tag-cell { padding: 2px 1px; }
+.tag-bar {
+  display: flex; align-items: center; width: 100%; height: 16px; padding: 0 6px; border: 0; border-radius: 4px; cursor: pointer;
+  background: color-mix(in srgb, var(--tag) 30%, transparent); box-shadow: inset 3px 0 var(--tag);
+  color: var(--text); font: 600 10.5px/1 inherit; overflow: hidden; white-space: nowrap;
+}
+.tag-bar span { overflow: hidden; text-overflow: ellipsis; }
+.tag-bar:hover { background: color-mix(in srgb, var(--tag) 45%, transparent); }
+.tag-bar.on { background: var(--tag); color: #10131a; box-shadow: 0 0 0 1px #fff inset; }

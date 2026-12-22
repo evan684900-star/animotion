@@ -6,6 +6,7 @@ import * as P from './presets.js';
 import { showMenu } from './ctxmenu.js';
 import { showImageAdjust } from './imageedit.js';
 import { BLEND_MODES } from './render.js';
+import { showExportDialog } from './exportdialog.js';
 
 const hasSel = () => (app.mode === 'pixel' ? !!(app.floating || app.sel) : app.vsel.size > 0);
 
@@ -94,6 +95,19 @@ export function openFrameMenu(e, fi) {
     { label: 'Déplacer à gauche', icon: 'left', disabled: fi <= 0, act: () => A.moveFrame(-1) },
     { label: 'Déplacer à droite', icon: 'right', disabled: fi >= d.frames.length - 1, act: () => A.moveFrame(1) },
     '-',
+    { label: 'Créer un tag d’animation ici…', icon: 'flag', act: () => A.tagDialog(null, fi) },
+    '-',
     { label: 'Supprimer la frame', icon: 'trash', danger: true, disabled: d.frames.length <= 1, act: () => A.deleteFrame() },
   ], `Frame ${fi + 1}`);
+}
+
+export function openTagMenu(e, t) {
+  const d = app.doc, r = d.tagRange(t) || [0, 0];
+  showMenu(e.clientX, e.clientY, [
+    { label: app.playTag === t.id ? 'Lire toute l’animation' : 'Lire en boucle', icon: 'loop', act: () => { A.selectTag(t.id); if (app.playTag && !app.playing) A.startPlay(); } },
+    { label: 'Modifier (nom, frames, couleur)…', icon: 'rename', act: () => A.tagDialog(t.id) },
+    { label: 'Exporter ce tag…', icon: 'export', act: () => showExportDialog(null, { from: r[0], to: r[1] }) },
+    '-',
+    { label: 'Supprimer le tag', icon: 'trash', danger: true, act: () => A.deleteTag(t.id) },
+  ], `${t.name} · frames ${r[0] + 1}–${r[1] + 1}`);
 }

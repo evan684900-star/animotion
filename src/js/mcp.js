@@ -105,6 +105,7 @@ function summary() {
       index: i, id: f.id, duree_ms: Math.round(d.duration(i)),
       calques_dessines: d.layers.map((l, li) => (d.hasContent(l.id, f.id) ? li : null)).filter((v) => v !== null),
     })),
+    tags: d.tags?.length ? d.tags.map((t) => { const r = d.tagRange(t); return r && { nom: t.name, de_frame: r[0], a_frame: r[1] }; }).filter(Boolean) : undefined,
     selection: { frame: app.frameIndex, calque: app.allLayers ? 'Tout' : app.layerIndex },
     couleurs: { principale: app.color, secondaire: app.color2 },
     palette: app.palette,

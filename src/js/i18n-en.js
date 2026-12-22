@@ -1467,6 +1467,19 @@ export const EN = {
  "Change les traits et les remplissages de cette couleur": "Changes the strokes and fills of this color",
  "Remplacer": "Replace",
  "Cette couleur n’a été trouvée nulle part (essaie avec un peu de tolérance)": "This color wasn’t found anywhere (try a little tolerance)",
+ "Créer un tag d’animation ici…": "Create an animation tag here…",
+ "Lire en boucle": "Play in a loop",
+ "Lire toute l’animation": "Play the whole animation",
+ "Modifier (nom, frames, couleur)…": "Edit (name, frames, color)…",
+ "Exporter ce tag…": "Export this tag…",
+ "Supprimer le tag": "Delete the tag",
+ "Modifier le tag": "Edit the tag",
+ "Nouveau tag d’animation": "New animation tag",
+ "marche, saut, attente…": "walk, jump, idle…",
+ "De la frame": "From frame",
+ "À la frame": "To frame",
+ "Créer le tag": "Create the tag",
+ "Toutes les frames": "All frames",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -2149,6 +2162,14 @@ export const EN_PATTERNS = [
   "{0} strokes changed (Ctrl+Z to undo)"
  ],
  [
+  "Tag « {0} » créé : clique-le au-dessus de la timeline pour le lire en boucle",
+  "Tag “{0}” created: click it above the timeline to play it in a loop"
+ ],
+ [
+  "{0} — frames {1} à {2} · clic : lire en boucle (re-clic : tout lire) · double-clic : modifier · clic droit : options",
+  "{0} — frames {1} to {2} · click: play in a loop (click again: play everything) · double-click: edit · right click: options"
+ ],
+ [
   "Canevas : {0} ×",
   "Canvas: {0} ×"
  ],
@@ -2295,5 +2316,9 @@ export const EN_PATTERNS = [
  [
   "Crédits du montage{1}",
   "Edit credits{1}"
+ ],
+ [
+  "— frames {1} à {2} · clic : lire en boucle (re-clic : tout lire) · double-clic : modifier · clic droit : options",
+  "— frames {1} to {2} · click: play in a loop (click again: play everything) · double-click: edit · right click: options"
  ]
 ];

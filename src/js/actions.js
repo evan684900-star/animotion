@@ -1,5 +1,5 @@
 import { app, curLayer, curFrame, refreshUI, emit, store, markDirty, hooks, montageOpen } from './state.js';
-import { Doc, newId } from './doc.js';
+import { Doc, newId, TAG_COLORS } from './doc.js';
 import { structural, clearHistory } from './history.js';
 import { requestRender, fitView, fitTiles } from './view.js';
 import { commitFloating, applyToSelection, setTool } from './tools.js';
@@ -214,6 +214,7 @@ export function deleteFrame() {
   if (app.doc.frames.length < 2) return toast('Il faut garder au moins une frame');
   structural(() => {
     const d = app.doc;
+    fixTagsBeforeDelete(d, app.frameIndex);
     d.removeCels({ frameId: curFrame().id });
     d.frames.splice(app.frameIndex, 1);
     app.frameIndex = Math.min(app.frameIndex, d.frames.length - 1);
@@ -254,6 +255,9 @@ export function togglePlay() {
 }
 export function startPlay() {
   if (app.doc.frames.length < 2) return toast('Ajoute au moins 2 frames pour lancer l’animation');
+  // un tag choisi : la lecture boucle sur ses frames
+  const r = playRange();
+  if (app.frameIndex < r[0] || app.frameIndex > r[1]) app.frameIndex = r[0];
   commitFloating();
   app.playing = true;
   last = performance.now();
@@ -270,22 +274,28 @@ export function stopPlay() {
   refreshUI();
   requestRender();
 }
+/** Frames lues : tout, ou seulement celles du tag choisi */
+function playRange() {
+  const d = app.doc, t = app.playTag && d.tags?.find((x) => x.id === app.playTag), r = t && d.tagRange(t);
+  return r || [0, d.frames.length - 1];
+}
 function tick(t) {
   acc += t - last;
   last = t;
-  const n = app.doc.frames.length;
+  const [lo, hi] = playRange();
   let guard = 0;
   while (acc >= app.doc.duration(app.frameIndex) && guard++ < 100) {
     acc -= app.doc.duration(app.frameIndex);
     let i = app.frameIndex;
+    if (i < lo || i > hi) i = lo - 1;
     if (app.playMode === 'pingpong') {
-      if (i + dir < 0 || i + dir >= n) dir = -dir;
+      if (i + dir < lo || i + dir > hi) dir = -dir;
       i += dir;
     } else if (app.playMode === 'once') {
-      if (i >= n - 1) return stopPlay();
+      if (i >= hi) return stopPlay();
       i++;
-    } else i = (i + 1) % n;
-    app.frameIndex = Math.max(0, Math.min(n - 1, i));
+    } else i = i + 1 > hi ? lo : i + 1;
+    app.frameIndex = Math.max(lo, Math.min(hi, i));
     emit('frame');
   }
   requestRender();
@@ -304,6 +314,7 @@ export function setDoc(doc, meta = {}) {
   logActivity(`Projet ouvert : ${meta.name || 'Sans titre'} (${doc.mode}, ${doc.width}×${doc.height}, ${doc.frames.length} frames, ${doc.layers.length} calques)`);
   stopPlay();
   app.doc = doc;
+  app.playTag = null;
   app.mode = doc.mode;
   app.layerIndex = doc.layers.length - 1;
   app.frameIndex = 0;
@@ -693,4 +704,74 @@ export async function replaceColorDialog(from = null, to = null) {
   if (!r) return;
   const n = replaceColor(r.from, r.clear ? 'transparent' : r.to, r.scope, Math.max(0, Math.min(100, r.tol || 0)));
   toast(n ? (app.mode === 'pixel' ? `${n} pixels changés` : `${n} traits changés`) + ' (Ctrl+Z pour annuler)' : 'Cette couleur n’a été trouvée nulle part (essaie avec un peu de tolérance)', n ? 'ok' : 'warn', 4000);
+}
+
+// ------------------------------------------------------------ Tags d'animation (boucles nommées : marche, saut…)
+/** Avant de supprimer la frame i : un tag qui commençait ou finissait dessus se resserre (ou disparaît s'il n'avait qu'elle) */
+function fixTagsBeforeDelete(d, i) {
+  const id = d.frames[i]?.id;
+  if (!id || !d.tags?.length) return;
+  d.tags = d.tags.filter((t) => {
+    const r = d.tagRange(t);
+    if (!r) return false;
+    if (r[0] === r[1] && r[0] === i) return false;
+    if (t.from === id || t.to === id) {
+      const [a, b] = r, na = a === i ? a + 1 : a, nb = b === i ? b - 1 : b;
+      t.from = d.frames[na].id;
+      t.to = d.frames[nb].id;
+    }
+    return true;
+  });
+}
+export function addTag(name, from, to, color = null) {
+  const d = app.doc, n = d.frames.length;
+  const a = Math.max(0, Math.min(n - 1, from)), b = Math.max(0, Math.min(n - 1, to));
+  const t = { id: newId(), name: String(name || 'Tag').trim().slice(0, 40) || 'Tag', color: color || TAG_COLORS[(d.tags?.length || 0) % TAG_COLORS.length], from: d.frames[Math.min(a, b)].id, to: d.frames[Math.max(a, b)].id };
+  structural(() => { d.tags = [...(d.tags || []), t]; });
+  return t;
+}
+export function updateTag(id, props) {
+  const d = app.doc;
+  structural(() => {
+    const t = d.tags.find((x) => x.id === id);
+    if (!t) return false;
+    if (props.name !== undefined) t.name = String(props.name).trim().slice(0, 40) || t.name;
+    if (props.color) t.color = props.color;
+    if (props.from !== undefined || props.to !== undefined) {
+      const r = d.tagRange(t) || [0, 0], n = d.frames.length;
+      const a = Math.max(0, Math.min(n - 1, props.from ?? r[0])), b = Math.max(0, Math.min(n - 1, props.to ?? r[1]));
+      t.from = d.frames[Math.min(a, b)].id;
+      t.to = d.frames[Math.max(a, b)].id;
+    }
+  });
+}
+export function deleteTag(id) {
+  if (app.playTag === id) app.playTag = null;
+  structural(() => { app.doc.tags = app.doc.tags.filter((x) => x.id !== id); });
+}
+/** Choisir un tag : la lecture boucle dessus (re-cliquer le retire) */
+export function selectTag(id) {
+  const d = app.doc, t = d.tags.find((x) => x.id === id);
+  app.playTag = app.playTag === id ? null : id;
+  if (app.playTag && t) {
+    const r = d.tagRange(t);
+    if (r && (app.frameIndex < r[0] || app.frameIndex > r[1])) setFrame(r[0]);
+  }
+  refreshUI();
+}
+export async function tagDialog(id = null, fi = app.frameIndex) {
+  const d = app.doc, t = id && d.tags.find((x) => x.id === id), r = t ? d.tagRange(t) : [fi, Math.min(d.frames.length - 1, fi + 3)];
+  const res = await form(t ? 'Modifier le tag' : 'Nouveau tag d’animation', [
+    { name: 'name', label: 'Nom', value: t ? t.name : `Tag ${(d.tags?.length || 0) + 1}`, placeholder: 'marche, saut, attente…' },
+    { name: 'from', label: 'De la frame', type: 'number', value: r[0] + 1, min: 1, max: d.frames.length },
+    { name: 'to', label: 'À la frame', type: 'number', value: r[1] + 1, min: 1, max: d.frames.length },
+    { name: 'color', label: 'Couleur', type: 'color', value: t ? t.color : TAG_COLORS[(d.tags?.length || 0) % TAG_COLORS.length] },
+  ], t ? 'Enregistrer' : 'Créer le tag');
+  if (!res) return;
+  const from = (res.from || 1) - 1, to = (res.to || res.from || 1) - 1;
+  if (t) updateTag(t.id, { name: res.name, from, to, color: res.color });
+  else {
+    const nt = addTag(res.name, from, to, res.color);
+    toast(`Tag « ${nt.name} » créé : clique-le au-dessus de la timeline pour le lire en boucle`, 'ok', 4000);
+  }
 }

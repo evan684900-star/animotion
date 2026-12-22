@@ -54,6 +54,7 @@ export const app = {
   onion: { enabled: false, before: 1, after: 1 },
   playing: false,
   playMode: 'loop',
+  playTag: null, // tag d'animation choisi : la lecture boucle sur ses frames
   filePath: null,
   fileName: 'Sans titre',
   dirty: false,

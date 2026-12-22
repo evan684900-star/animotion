@@ -120,6 +120,8 @@ let counter = 0;
 export const newId = () =>
   Date.now().toString(36).slice(-4) + (counter++).toString(36) + Math.random().toString(36).slice(2, 5);
 
+export const TAG_COLORS = ['#ff5d73', '#ffb347', '#ffe066', '#5ad17a', '#4cc9f0', '#8c7bff', '#ff7ce0'];
+
 export class Doc {
   constructor(mode, width, height, fps = 12) {
     this.mode = mode;
@@ -131,6 +133,14 @@ export class Doc {
     this.cels = new CelStore(); // "layerId:frameId" -> canvas ou cel compressée (pixel) | {shapes} (vectoriel)
     this.flags = new Map(); // pixel : la cel contient-elle quelque chose ?
     this.stamps = new Map(); // pixel : numéro de version de chaque cel (change à chaque modification)
+    this.tags = []; // tags d'animation : { id, name, color, from, to } (ids de frames, bornes incluses)
+  }
+
+  /** Frames couvertes par un tag : [début, fin] en numéros de frame, ou null si une borne a disparu */
+  tagRange(t) {
+    const a = this.frames.findIndex((f) => f.id === t.from), b = this.frames.findIndex((f) => f.id === t.to);
+    if (a < 0 || b < 0) return null;
+    return a <= b ? [a, b] : [b, a];
   }
 
   static create(mode, w, h, fps) {
@@ -234,6 +244,7 @@ export class Doc {
       fps: this.fps,
       layers: structuredClone(this.layers),
       frames: structuredClone(this.frames),
+      tags: structuredClone(this.tags || []),
       cels: new Map([...this.cels].map(([k, c]) => ((c._shared = true), [k, c]))),
       flags: new Map(this.flags),
     };
@@ -244,6 +255,7 @@ export class Doc {
     this.fps = s.fps;
     this.layers = structuredClone(s.layers);
     this.frames = structuredClone(s.frames);
+    this.tags = structuredClone(s.tags || []);
     this.cels = new CelStore(s.cels); // partagées : copiées seulement si on les modifie (getCel)
     this.flags = new Map(s.flags);
   }
@@ -323,6 +335,7 @@ export class Doc {
       fps: this.fps,
       layers: this.layers,
       frames: this.frames,
+      ...(this.tags?.length ? { tags: this.tags.filter((t) => this.tagRange(t)) } : {}),
       cels,
     };
   }
@@ -353,6 +366,13 @@ export class Doc {
       id: String(f?.id ?? 'f' + (i + 1)).replace(/:/g, '_'),
       duration: Number.isFinite(+f?.duration) && f?.duration ? Math.max(10, Math.round(+f.duration)) : null,
     }));
+    // tags d'animation : bornes en ids de frame ou en numéros (à partir de 0)
+    const fid = (v) => (d.frames.find((f) => f.id === String(v)) || (Number.isInteger(+v) ? d.frames[+v] : null))?.id;
+    d.tags = (Array.isArray(o.tags) ? o.tags : []).map((t, i) => ({
+      id: String(t?.id ?? 'tag' + (i + 1)), name: String(t?.name ?? 'Tag ' + (i + 1)).slice(0, 40),
+      color: /^#[0-9a-f]{6}$/i.test(t?.color) ? t.color : TAG_COLORS[i % TAG_COLORS.length],
+      from: fid(t?.from), to: fid(t?.to ?? t?.from),
+    })).filter((t) => t.from && t.to);
     // "calque:frame" -> clé interne (accepte les ids ou les numéros)
     const resolve = (key) => {
       const [lk, fk] = String(key).split(':');

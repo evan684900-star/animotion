@@ -14,12 +14,13 @@ const TABS = [
   ['sheet', 'Spritesheet', 'Toutes les frames côte à côte sur une seule image : idéal pour les jeux vidéo.'],
 ];
 
-export function showExportDialog(tab = null) {
+export function showExportDialog(tab = null, range = null) {
   if (!app.doc) return;
   commitFloating();
   const d = app.doc;
   const pixel = d.mode === 'pixel';
   const o = X.exportOptions();
+  if (range) { o.from = range.from; o.to = range.to; }
   let current = tab || store('exportTab') || 'gif';
   if (!TABS.some((t) => t[0] === current)) current = 'gif';
   let videoKind = store('exportVideo') || (X.videoMime('mp4') ? 'mp4' : 'webm');
@@ -40,6 +41,7 @@ export function showExportDialog(tab = null) {
       <div class="xp-row"><label>Résolution</label><input type="number" class="xp-w" min="1"><span class="xp-x">×</span><input type="number" class="xp-h" min="1"><span class="muted">px</span></div>
       <h4>Frames et fond</h4>
       <div class="xp-row"><label>Frames</label><span class="muted">de</span><input type="number" class="xp-from" min="1" max="${d.frames.length}"><span class="muted">à</span><input type="number" class="xp-to" min="1" max="${d.frames.length}"><span class="muted">sur ${d.frames.length}</span></div>
+      ${d.tags?.length ? `<div class="xp-row"><label>Tag</label><select class="xp-tag"><option value="">Toutes les frames</option>${d.tags.map((t) => { const r = d.tagRange(t); return r ? `<option value="${r[0]}-${r[1]}">${escapeHtml(t.name)} (${r[0] + 1}–${r[1] + 1})</option>` : ''; }).join('')}</select></div>` : ''}
       <div class="xp-row"><label>Fond</label><label class="rcheck"><input type="checkbox" class="xp-transp"><span>Transparent</span></label><input type="color" class="xp-bg"></div>
       <div class="xp-tabs"></div>
       <p class="xp-desc"></p>
@@ -73,6 +75,17 @@ export function showExportDialog(tab = null) {
     updateInfo();
   };
   fromIn.onchange = toIn.onchange = syncRange;
+  const tagSel = $('.xp-tag');
+  if (tagSel) {
+    // un tag : ses frames d'un coup (marche, saut… exportés séparément)
+    tagSel.value = [...tagSel.options].find((op) => op.value === `${o.from}-${o.to}`)?.value || '';
+    tagSel.onchange = () => {
+      const [a, b] = tagSel.value ? tagSel.value.split('-').map(Number) : [0, d.frames.length - 1];
+      fromIn.value = a + 1;
+      toIn.value = b + 1;
+      syncRange();
+    };
+  }
   transp.checked = o.transparent;
   bgIn.value = o.bg;
   bgIn.disabled = o.transparent;

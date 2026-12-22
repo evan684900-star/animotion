@@ -174,3 +174,20 @@ Remplacer	Replace
 {0} pixels changés (Ctrl+Z pour annuler)	{0} pixels changed (Ctrl+Z to undo)
 {0} traits changés (Ctrl+Z pour annuler)	{0} strokes changed (Ctrl+Z to undo)
 Cette couleur n’a été trouvée nulle part (essaie avec un peu de tolérance)	This color wasn’t found anywhere (try a little tolerance)
+Tags	Tags
+Créer un tag d’animation ici…	Create an animation tag here…
+Lire en boucle	Play in a loop
+Lire toute l’animation	Play the whole animation
+Modifier (nom, frames, couleur)…	Edit (name, frames, color)…
+Exporter ce tag…	Export this tag…
+Supprimer le tag	Delete the tag
+Modifier le tag	Edit the tag
+Nouveau tag d’animation	New animation tag
+marche, saut, attente…	walk, jump, idle…
+De la frame	From frame
+À la frame	To frame
+Créer le tag	Create the tag
+Tag	Tag
+Toutes les frames	All frames
+Tag « {0} » créé : clique-le au-dessus de la timeline pour le lire en boucle	Tag “{0}” created: click it above the timeline to play it in a loop
+{0} — frames {1} à {2} · clic : lire en boucle (re-clic : tout lire) · double-clic : modifier · clic droit : options	{0} — frames {1} to {2} · click: play in a loop (click again: play everything) · double-click: edit · right click: options
