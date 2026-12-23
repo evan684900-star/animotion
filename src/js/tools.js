@@ -12,7 +12,8 @@ import { pushHistory, celEntry } from './history.js';
 import { makeCanvas, ctx2d, hexToRgba, rgbToHex, clamp, cloneCanvas, scaleNearest } from './util.js';
 import { shapePath, compositeFrame, bbox } from './render.js';
 import { newId } from './doc.js';
-import { toast } from './dialogs.js';
+import { toast, form } from './dialogs.js';
+import { measurePixelText, drawPixelText } from './pixelfont.js';
 import { setColor, recentColor } from './actions.js';
 
 export const TOOL_DEFS = {
@@ -30,11 +31,12 @@ export const TOOL_DEFS = {
   select: { label: 'Sélection', icon: 'select', key: 'M' },
   wand: { label: 'Baguette magique', icon: 'wand', key: 'W' },
   lasso: { label: 'Lasso', icon: 'lasso', key: 'Q' },
+  text: { label: 'Texte', icon: 'text', key: 'T' },
 };
 export const toolsFor = (mode) =>
   mode === 'pixel'
-    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'gradient', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso', 'wand']
-    : ['pointer', 'hand', 'brush', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'select', 'lasso'];
+    ? ['pointer', 'hand', 'pencil', 'eraser', 'bucket', 'gradient', 'picker', 'line', 'rect', 'ellipse', 'text', 'select', 'lasso', 'wand']
+    : ['pointer', 'hand', 'brush', 'eraser', 'bucket', 'picker', 'line', 'rect', 'ellipse', 'text', 'select', 'lasso'];
 // outils qui manipulent la sélection
 export const isSelTool = (t = app.tool) => t === 'select' || t === 'pointer' || t === 'wand' || t === 'lasso';
 
@@ -385,6 +387,7 @@ function pixelDown(p, e) {
   }
   if (tool === 'select') return pixelSelectDown(x, y, e);
   if (tool === 'lasso') return pixelLassoDown(p, e);
+  if (tool === 'text') { if (editable()) textAt(p); return null; }
   if (tool === 'wand') {
     // glisser dans la sélection la déplace ; un simple clic fait une nouvelle sélection
     const mod = e.shiftKey || e.altKey || e.ctrlKey;
@@ -661,6 +664,61 @@ function pixelSelectDown(x, y, e) {
       refreshUI();
     },
   };
+}
+
+// ---------------------------------------------------------------- Texte
+// Pixel art : police pixel nette (le texte arrive « flottant », à placer) · Dessin : le texte devient une image, à déplacer/tourner
+export const TEXT_FONTS = [['sans', 'Sans', 'system-ui, sans-serif'], ['serif', 'Serif', 'Georgia, serif'], ['mono', 'Machine à écrire', 'ui-monospace, Consolas, monospace'], ['round', 'Arrondie', '"Comic Sans MS", "Chalkboard SE", system-ui, sans-serif'], ['impact', 'Affiche', 'Impact, "Arial Black", sans-serif']];
+let lastText = '';
+async function textAt(p) {
+  const pixel = app.mode === 'pixel';
+  const r = await form('Ajouter du texte', [
+    { name: 'text', label: 'Texte (\\n ou | pour aller à la ligne)', value: lastText || 'Bonjour !' },
+    pixel
+      ? { name: 'scale', label: 'Taille (×1 = 7 pixels de haut)', type: 'number', value: app.textScale || 1, min: 1, max: 16 }
+      : { name: 'size', label: 'Taille (pixels)', type: 'number', value: app.textSize || 48, min: 6, max: 600 },
+    ...(pixel ? [] : [{ name: 'font', label: 'Police', type: 'select', value: app.textFont || 'sans', options: TEXT_FONTS.map(([id, label]) => [id, label]) },
+      { name: 'bold', label: 'Gras', type: 'checkbox', value: !!app.textBold }]),
+  ], 'Ajouter');
+  if (!r || !String(r.text || '').trim()) return;
+  lastText = r.text;
+  const text = String(r.text).replace(/\\n|\|/g, '\n');
+  const color = app.color === TRANSPARENT ? '#000000' : app.color;
+  if (pixel) {
+    app.textScale = Math.max(1, Math.min(16, Math.round(r.scale || 1)));
+    const m = measurePixelText(text, app.textScale), c = makeCanvas(m.w, m.h);
+    drawPixelText(ctx2d(c), text, 0, 0, color, app.textScale);
+    commitFloating();
+    const ctx = celCtx(), before = ctx.getImageData(0, 0, W(), H()), x = Math.floor(p.x), y = Math.floor(p.y);
+    app.floating = { canvas: c, x, y, before, layerId: curLayer().id, frameId: curFrame().id, mask: null };
+    app.sel = { x, y, w: c.width, h: c.height };
+    setTool('pointer');
+    toast('Texte ajouté : déplace-le avec le Pointeur, puis clique à côté pour le poser', 'ok');
+  } else {
+    app.textSize = Math.max(6, Math.min(600, r.size || 48));
+    app.textFont = r.font;
+    app.textBold = !!r.bold;
+    const fam = (TEXT_FONTS.find((f) => f[0] === r.font) || TEXT_FONTS[0])[2];
+    // rendu en haute définition, puis posé comme une image (déplaçable, redimensionnable, tournable)
+    const k = 3, size = app.textSize, font = `${r.bold ? 'bold ' : ''}${size * k}px ${fam}`, lines = text.split('\n');
+    const mc = makeCanvas(1, 1).getContext('2d');
+    mc.font = font;
+    const lh = size * 1.25 * k, w = Math.ceil(Math.max(...lines.map((l) => mc.measureText(l).width)) + size * 0.2 * k), h = Math.ceil(lh * lines.length);
+    const c = makeCanvas(w, h), x = c.getContext('2d');
+    x.font = font;
+    x.fillStyle = color;
+    x.textBaseline = 'top';
+    lines.forEach((l, i) => x.fillText(l, size * 0.1 * k, i * lh + size * 0.1 * k));
+    const cel = vcel(), before = structuredClone(cel.shapes), W2 = w / k, H2 = h / k;
+    const s = { id: newId(), img: c.toDataURL('image/png'), iw: W2, ih: H2, pts: [[p.x, p.y], [p.x + W2, p.y], [p.x + W2, p.y + H2], [p.x, p.y + H2]].map(([a, b]) => [R2(a), R2(b)]) };
+    cel.shapes.push(s);
+    commitVector(before);
+    app.vsel = new Set([s.id]);
+    setTool('pointer');
+    toast('Texte ajouté : déplace-le, agrandis-le ou tourne-le avec le Pointeur', 'ok');
+  }
+  requestRender();
+  refreshUI();
 }
 
 // ---------------------------------------------------------------- Lasso : sélection à main levée
@@ -1646,6 +1704,7 @@ function vectorDown(p, e) {
   }
   if (tool === 'select') return vectorSelectDown(p, e);
   if (tool === 'lasso') return vectorLassoDown(p, e);
+  if (tool === 'text') { if (editable()) textAt(p); return null; }
   if (!editable()) return null;
   const cel = vcel();
   const before = structuredClone(cel.shapes);
