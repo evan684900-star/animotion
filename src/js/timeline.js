@@ -16,12 +16,40 @@ function btn(ic, title, fn, cls = '') {
   return b;
 }
 
+// Sur un gros projet (des milliers de cases), reconstruire toute la timeline à chaque coup de crayon
+// coûtait jusqu'à 0,2 s : on ne la reconstruit que si sa structure change, sinon on met à jour l'essentiel.
+let built = null;
+function structKey(d) {
+  return JSON.stringify([
+    d.mode, d.fps, app.allLayers, app.playing, app.playMode, app.onion.enabled, app.playTag, layout.cell, document.documentElement.lang,
+    d.layers.map((l) => [l.id, l.name, l.visible, l.locked, l.opacity, l.ref, l.blend]),
+    d.frames.map((f) => [f.id, f.duration]),
+    (d.tags || []).map((t) => [t.id, t.name, t.color, t.from, t.to]),
+  ]);
+}
+function lightUpdate(d) {
+  const b = built;
+  // calque actuel
+  for (const [li, tr] of b.rows) {
+    tr.classList.toggle('cur', li === app.layerIndex && !(app.allLayers && d.mode === 'pixel'));
+    tr.classList.toggle('cur-soft', li === app.layerIndex && app.allLayers && d.mode === 'pixel');
+  }
+  // cases dessinées ou vides (seules celles qui ont changé sont touchées)
+  for (const [l, tds] of b.cells) d.frames.forEach((f, i) => { const has = d.hasContent(l.id, f.id); if (tds[i] && tds[i].classList.contains('has') !== has) tds[i].classList.toggle('has', has); });
+  if (b.allCells) d.frames.forEach((f, i) => { const has = d.layers.some((l) => l.visible && d.hasContent(l.id, f.id)); if (b.allCells[i].classList.contains('has') !== has) b.allCells[i].classList.toggle('has', has); });
+  updateCurrent();
+}
+
 function render() {
   const d = app.doc;
   if (!d) {
     root.innerHTML = '';
+    built = null;
     return;
   }
+  const key = structKey(d);
+  if (built && built.doc === d && built.key === key && root.querySelector('table.tl')) return lightUpdate(d);
+  built = { doc: d, key, rows: [], cells: [], allCells: null };
   const oldScroll = root.querySelector('.tl-scroll');
   const sl = oldScroll?.scrollLeft || 0, st = oldScroll?.scrollTop || 0;
   root.innerHTML = '';
@@ -139,9 +167,12 @@ function render() {
     name.title = 'Sélectionner et déplacer sur tous les calques visibles à la fois (les calques verrouillés ne bougent pas)';
     name.onclick = () => A.setAllLayers(true);
     tr.appendChild(name);
+    built.allCells = [];
     d.frames.forEach((f, fi2) => {
       const has = d.layers.some((l) => l.visible && d.hasContent(l.id, f.id));
       const td = el('td', 'cell' + (fi2 === app.frameIndex ? ' col' : '') + (has ? ' has' : ''));
+      td.dataset.f = fi2;
+      built.allCells.push(td);
       td.onclick = () => { A.setAllLayers(true); A.setFrame(fi2); };
       tr.appendChild(td);
     });
@@ -151,6 +182,9 @@ function render() {
   for (let li = d.layers.length - 1; li >= 0; li--) {
     const l = d.layers[li];
     const tr = el('tr', li === app.layerIndex ? (app.allLayers && d.mode === 'pixel' ? 'cur-soft' : 'cur') : '');
+    built.rows.push([li, tr]);
+    const tds = [];
+    built.cells.push([l, tds]);
     const name = el('td', 'lname');
     const eye = btn(l.visible ? 'eye' : 'eyeOff', 'Afficher / masquer', (e) => {
       e.stopPropagation();
@@ -173,6 +207,7 @@ function render() {
     d.frames.forEach((f, fi2) => {
       const td = el('td', 'cell' + (fi2 === app.frameIndex ? ' col' : '') + (d.hasContent(l.id, f.id) ? ' has' : ''));
       td.dataset.f = fi2;
+      tds.push(td);
       td.onclick = () => {
         A.setLayer(li);
         A.setFrame(fi2);

@@ -5,7 +5,10 @@ import { makeCanvas, ctx2d, loadImage } from './util.js';
 // décompressée : à l'ouverture, l'appli plantait. On garde donc les cels compressées (le pixel art fait de
 // grands aplats : une cel de 1 Mo tient en quelques Ko) et on ne décompresse que celles qu'on utilise.
 // La compression est synchrone et très rapide (1 à 2 ms par cel), donc invisible pour le reste du code.
-let HOT_BUDGET = 160 * 1024 * 1024; // pixels décompressés gardés prêts (au-delà : on recompresse les plus anciennes)
+// pixels décompressés gardés prêts (au-delà : on recompresse les plus anciennes) ; plus large sur un PC bien équipé,
+// pour passer d'une frame à l'autre sans tout redécompresser sur les gros projets
+const MEM_GB = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4;
+let HOT_BUDGET = (MEM_GB >= 8 ? 320 : 160) * 1024 * 1024;
 let KEEP_RECENT = 32; // les cels utilisées pendant les 32 derniers accès ne sont jamais recompressées
 
 /** Cel compressée (immuable) : { packed, w, h, empty, rle | raw } */

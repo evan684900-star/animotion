@@ -84,6 +84,7 @@ export function emit(ev, data) {
 
 let uiPending = false;
 export function refreshUI() {
+  renderVersion.n++;
   if (uiPending) return;
   uiPending = true;
   requestAnimationFrame(() => {
@@ -103,7 +104,10 @@ export const montageOpen = () => !!hooks.montage?.isOpen();
 export const curLayer = () => app.doc.layers[app.layerIndex];
 export const curFrame = () => app.doc.frames[app.frameIndex];
 
+/** Numéro de version de ce qui est affiché : change à chaque modification (la vue garde son image tant qu'il ne bouge pas) */
+export const renderVersion = { n: 0 };
 export function markDirty() {
+  renderVersion.n++;
   if (!app.dirty) {
     app.dirty = true;
     emit('title');

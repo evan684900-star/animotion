@@ -1,5 +1,5 @@
 import { app, hooks, curLayer, curFrame, refreshUI, emit } from './state.js';
-import { requestRender, screenToDoc, gridStep } from './view.js';
+import { requestRender, requestHover, screenToDoc, gridStep } from './view.js';
 
 // Magnétisme : en mode dessin, arrondit un point (ou un déplacement) au pas de la grille
 const snapOn = () => app.mode === 'vector' && app.grid.snap;
@@ -108,8 +108,10 @@ export function pointerDown(e) {
 export function pointerMove(e) {
   const p = screenToDoc(e.clientX, e.clientY);
   app.hover = p;
-  if (active?.move) active.move(p, e);
-  requestRender();
+  if (active?.move) {
+    active.move(p, e);
+    requestRender();
+  } else requestHover();
 }
 export function pointerUp(e) {
   if (active?.up) active.up(screenToDoc(e.clientX, e.clientY), e);
@@ -117,6 +119,18 @@ export function pointerUp(e) {
   requestRender();
 }
 export const isDrawing = () => !!active;
+/**
+ * Mode Dessin, pendant un geste : les traits qui bougent (le trait qu'on trace, ou la sélection qu'on déplace).
+ * La vue garde tout le reste en image et ne redessine qu'eux : fluide même avec des milliers de traits.
+ */
+export function liveShapes() {
+  if (!active || app.mode !== 'vector' || app.marquee || app.lasso) return null;
+  const cel = app.doc.cels.get(app.doc.key(curLayer().id, curFrame().id));
+  if (!cel?.shapes.length) return null;
+  if (['brush', 'line', 'rect', 'ellipse'].includes(app.tool)) return { layerId: curLayer().id, ids: new Set([cel.shapes[cel.shapes.length - 1].id]) };
+  if ((app.tool === 'pointer' || app.tool === 'select' || app.tool === 'lasso') && app.vsel.size) return { layerId: curLayer().id, ids: new Set(app.vsel) };
+  return null;
+}
 
 function pickColor(x, y, secondary) {
   const d = app.doc;

@@ -1,7 +1,7 @@
-import { app, emit } from './state.js';
-import { drawFrame, setImageLoadCallback } from './render.js';
+import { app, emit, on, renderVersion } from './state.js';
+import { drawFrame, setImageLoadCallback, drawShape, blendOf } from './render.js';
 import { makeCanvas } from './util.js';
-import { drawToolOverlay, viewExtra } from './tools.js';
+import { drawToolOverlay, viewExtra, liveShapes, isDrawing } from './tools.js';
 
 const vp = document.getElementById('viewport');
 const vctx = vp.getContext('2d');
@@ -9,7 +9,7 @@ const rulerTop = document.getElementById('rulerTop');
 const rulerLeft = document.getElementById('rulerLeft');
 let W = 0, H = 0, dpr = 1;
 
-setImageLoadCallback(() => requestRender());
+setImageLoadCallback(() => { renderVersion.n++; requestRender(); });
 
 export const viewSize = () => ({ w: W, h: H });
 
@@ -108,7 +108,13 @@ export function zoomStep(dir, cx = W / 2, cy = H / 2) {
 }
 
 let pending = false;
+/** Redessiner parce que quelque chose a peut-être changé : l'image gardée des calques est refaite */
 export function requestRender() {
+  renderVersion.n++;
+  requestHover();
+}
+/** Redessiner seulement le curseur / les repères (survol de la souris) : l'image des calques gardée est réutilisée */
+export function requestHover() {
   if (pending) return;
   pending = true;
   requestAnimationFrame(() => {
@@ -120,6 +126,31 @@ export function requestRender() {
 function renderNow() {
   renderView();
   renderRulers();
+  schedulePrefetch();
+}
+
+// Gros projets : quand l'appli ne fait rien, on prépare (décompresse) les calques de la frame d'avant et d'après,
+// pour que passer à la frame voisine soit instantané. Une cel à la fois, sans jamais gêner le dessin.
+let prefetchTimer = 0, prefetchFor = '';
+function schedulePrefetch() {
+  const d = app.doc;
+  if (!d || d.mode !== 'pixel' || app.playing || d.frames.length < 2) return;
+  const key = d.frames[app.frameIndex]?.id;
+  if (key === prefetchFor) return;
+  prefetchFor = key;
+  clearTimeout(prefetchTimer);
+  const jobs = [];
+  for (const fi of [app.frameIndex + 1, app.frameIndex - 1]) {
+    const f = d.frames[fi];
+    if (f) for (const l of d.layers) if (l.visible && d.hasContent(l.id, f.id)) jobs.push(d.key(l.id, f.id));
+  }
+  const idle = window.requestIdleCallback || ((fn) => setTimeout(() => fn({ timeRemaining: () => 8 }), 30));
+  const run = (deadline) => {
+    if (app.doc !== d || prefetchFor !== key || app.playing) return;
+    while (jobs.length && deadline.timeRemaining() > 6) d.cels.get(jobs.shift());
+    if (jobs.length) idle(run);
+  };
+  prefetchTimer = setTimeout(() => idle(run), 150);
 }
 
 const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
@@ -176,8 +207,74 @@ function drawOnion(ctx, T) {
   for (let k = app.onion.after; k >= 1; k--) layer(k, css('--accent') || '#2f8cff', 0.4 / k);
 }
 
+// Pendant la lecture, chaque image affichée est gardée telle quelle (à la taille de l'écran) : à partir du 2e tour,
+// plus besoin de décompresser et de recomposer tous les calques à chaque image (gros projets fluides).
+const playCache = { key: '', map: new Map(), bytes: 0 };
+const PLAY_CACHE_MAX = 320 * 1024 * 1024;
+// la moindre modification (dessin, calque, durée…) rend les images gardées périmées
+on('ui', () => playCache.map.size && clearPlayCache());
+export function clearPlayCache() {
+  playCache.map.clear();
+  playCache.bytes = 0;
+  playCache.key = '';
+}
 function renderView() {
   const ctx = vctx;
+  const d0 = app.doc;
+  const cacheable = app.playing && d0 && !(d0.mode === 'pixel' && app.tile);
+  let cacheKey = null;
+  if (cacheable) {
+    cacheKey = [d0.frames[app.frameIndex]?.id, app.zoom, app.panX, app.panY, vp.width, vp.height, app.grid.checker, app.grid.bg, app.onion.enabled, app.showGrid].join('|');
+    const key = cacheKey.slice(cacheKey.indexOf('|'));
+    if (playCache.key !== key) { clearPlayCache(); playCache.key = key; }
+    const hit = playCache.map.get(cacheKey);
+    if (hit) {
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(hit, 0, 0);
+      return;
+    }
+  } else if (playCache.map.size) clearPlayCache();
+  renderViewNow(ctx);
+  if (cacheable && playCache.bytes + vp.width * vp.height * 4 <= PLAY_CACHE_MAX) {
+    const c = makeCanvas(vp.width, vp.height);
+    c.getContext('2d').drawImage(vp, 0, 0);
+    playCache.map.set(cacheKey, c);
+    playCache.bytes += vp.width * vp.height * 4;
+  }
+}
+// Mode Dessin pendant un geste : tout ce qui ne bouge pas est gardé en deux images (dessous / dessus du calque actuel)
+const liveCache = { key: '', below: null, above: null };
+const staticCache = { key: '', doc: null, c: null };
+function drawVectorLive(ctx, d, T, live) {
+  const fr = d.frames[app.frameIndex];
+  // calques transparents ou en mode de fusion : on garde le rendu complet, pour qu'il reste exact
+  if (!fr || d.layers.some((l) => l.visible && (l.opacity < 1 || blendOf(l)))) return false;
+  const li = d.layers.findIndex((l) => l.id === live.layerId);
+  const cel = li >= 0 && d.cels.get(d.key(live.layerId, fr.id));
+  if (!cel) return false;
+  const key = [fr.id, live.layerId, [...live.ids].join(','), T.join(','), vp.width, vp.height, cel.shapes.length, d.layers.map((l) => (l.visible ? 1 : 0)).join('')].join('|');
+  if (liveCache.key !== key) {
+    const mk = () => { const c = makeCanvas(vp.width, vp.height), x = c.getContext('2d'); x.setTransform(...T); return [c, x]; };
+    const [bc, bx] = mk(), [ac, ax] = mk();
+    d.layers.forEach((l, i) => {
+      const c = l.visible && d.cels.get(d.key(l.id, fr.id));
+      if (!c) return;
+      for (const s of c.shapes) {
+        if (i < li || (i === li && !live.ids.has(s.id))) drawShape(bx, s);
+        else if (i > li) drawShape(ax, s);
+      }
+    });
+    Object.assign(liveCache, { key, below: bc, above: ac });
+  }
+  const flat = (c) => { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(c, 0, 0); ctx.restore(); };
+  flat(liveCache.below);
+  ctx.setTransform(...T);
+  for (const s of cel.shapes) if (live.ids.has(s.id)) drawShape(ctx, s);
+  flat(liveCache.above);
+  return true;
+}
+
+function renderViewNow(ctx) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = css('--canvas-bg') || '#05070a';
   ctx.fillRect(0, 0, vp.width, vp.height);
@@ -231,7 +328,27 @@ function renderView() {
   ctx.fillRect(ox, oy, dw, dh);
   const T = [z, 0, 0, z, ox, oy];
   if (app.onion.enabled && !app.playing) drawOnion(ctx, T);
-  drawFrame(ctx, d, app.frameIndex, T, viewExtra());
+  const live = d.mode === 'vector' ? liveShapes() : null;
+  if (!(live && drawVectorLive(ctx, d, T, live))) {
+    liveCache.key = '';
+    // au repos (pas de geste, pas de sélection flottante) : l'image des calques est gardée, seul le curseur se redessine
+    if (!app.floating && !isDrawing() && !app.playing) {
+      const key = [d.frames[app.frameIndex]?.id, T.join(','), vp.width, vp.height, renderVersion.n].join('|');
+      if (staticCache.key !== key || staticCache.doc !== d) {
+        if (!staticCache.c || staticCache.c.width !== vp.width || staticCache.c.height !== vp.height) staticCache.c = makeCanvas(vp.width, vp.height);
+        const sx = staticCache.c.getContext('2d');
+        sx.setTransform(1, 0, 0, 1, 0, 0);
+        sx.clearRect(0, 0, vp.width, vp.height);
+        drawFrame(sx, d, app.frameIndex, T);
+        staticCache.key = key;
+        staticCache.doc = d;
+      }
+      ctx.save();
+      ctx.setTransform(1, 0, 0, 1, 0, 0);
+      ctx.drawImage(staticCache.c, 0, 0);
+      ctx.restore();
+    } else drawFrame(ctx, d, app.frameIndex, T, viewExtra());
+  }
   ctx.restore();
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
