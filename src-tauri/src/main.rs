@@ -582,6 +582,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             close_ack,
+            mcp::media_base,
             launch_file,
             write_file,
             read_file,

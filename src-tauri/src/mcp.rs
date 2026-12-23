@@ -95,6 +95,7 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
     let path_ok = line.starts_with("POST /call ");
     let mut len = 0usize;
     let mut auth = false;
+    let mut range: Option<String> = None;
     loop {
         let mut h = String::new();
         if reader.read_line(&mut h)? == 0 || h == "\r\n" || h == "\n" {
@@ -104,9 +105,18 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
         if let Some(v) = lower.strip_prefix("content-length:") {
             len = v.trim().parse().unwrap_or(0);
         }
+        if let Some(v) = lower.strip_prefix("range:") {
+            range = Some(v.trim().to_string());
+        }
         if let Some(v) = h.split_once(':').filter(|(k, _)| k.trim().eq_ignore_ascii_case("x-animotion-token")) {
             auth = v.1.trim() == token;
         }
+    }
+    // vidéos et sons du montage, lus directement sur le disque (voir serve_media)
+    let mut parts = line.split_whitespace();
+    let (method, target) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    if target.starts_with("/media?") && matches!(method, "GET" | "HEAD" | "OPTIONS") {
+        return serve_media(stream, method, target, range.as_deref(), token);
     }
     let mut body = vec![0u8; len.min(64 * 1024 * 1024)];
     reader.read_exact(&mut body)?;
@@ -169,6 +179,130 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
         None => answer,
     };
     write_http(&mut out, 200, &answer)
+}
+
+/// Décode les %XX d'une adresse
+fn url_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            if let Ok(v) = u8::from_str_radix(&s[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(if b[i] == b'+' { b' ' } else { b[i] });
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// « bytes=début-fin » → (début, fin incluse), bornés à la taille du fichier
+pub(crate) fn parse_range(h: &str, len: u64) -> Option<(u64, u64)> {
+    let spec = h.trim().strip_prefix("bytes=")?.split(',').next()?.trim();
+    let (a, b) = spec.split_once('-')?;
+    if len == 0 {
+        return None;
+    }
+    let (start, end) = if a.is_empty() {
+        let n: u64 = b.parse().ok()?;
+        (len.saturating_sub(n), len - 1)
+    } else {
+        let s: u64 = a.parse().ok()?;
+        let e: u64 = if b.is_empty() { len - 1 } else { b.parse().ok()? };
+        (s, e.min(len - 1))
+    };
+    (start <= end && start < len).then_some((start, end))
+}
+
+/// Les vidéos et les sons du montage sont servis ici, directement depuis le disque et par morceaux, comme sur un
+/// vrai site web. Avant, ils passaient par l'adresse interne « asset » de Tauri, dont chaque morceau reste en mémoire
+/// dans le moteur WebView2 : avec un film de plusieurs centaines de Mo relu plusieurs fois, le moteur finissait par tomber.
+fn serve_media(mut out: TcpStream, method: &str, target: &str, range: Option<&str>, token: &str) -> std::io::Result<()> {
+    use std::io::{Seek, SeekFrom};
+    let cors = "Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: Range\r\nAccess-Control-Expose-Headers: Content-Range, Content-Length, Accept-Ranges\r\n";
+    if method == "OPTIONS" {
+        return write!(out, "HTTP/1.1 204 No Content\r\n{cors}Access-Control-Allow-Methods: GET, HEAD\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+    }
+    let query = target.split_once('?').map(|x| x.1).unwrap_or("");
+    let (mut path, mut tok) = (String::new(), String::new());
+    for kv in query.split('&') {
+        if let Some((k, v)) = kv.split_once('=') {
+            match k {
+                "p" => path = url_decode(v),
+                "t" => tok = url_decode(v),
+                _ => {}
+            }
+        }
+    }
+    if tok != token {
+        return write!(out, "HTTP/1.1 403 Forbidden\r\n{cors}Content-Length: 0\r\nConnection: close\r\n\r\n");
+    }
+    let Ok(mut file) = std::fs::File::open(&path) else {
+        return write!(out, "HTTP/1.1 404 Not Found\r\n{cors}Content-Length: 0\r\nConnection: close\r\n\r\n");
+    };
+    let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+    let ext = path.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let mime = match ext.as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "mov" => "video/quicktime",
+        "webm" => "video/webm",
+        "mkv" => "video/x-matroska",
+        "ogv" => "video/ogg",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "opus" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "aac" => "audio/aac",
+        "flac" => "audio/flac",
+        "weba" => "audio/webm",
+        _ => "application/octet-stream",
+    };
+    let (status, start, end) = match range.and_then(|r| parse_range(r, len)) {
+        Some((s, e)) => ("206 Partial Content", s, e),
+        None if range.is_some() && len > 0 => {
+            return write!(out, "HTTP/1.1 416 Range Not Satisfiable\r\n{cors}Content-Range: bytes */{len}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        }
+        None => ("200 OK", 0, len.saturating_sub(1)),
+    };
+    let n = if len == 0 { 0 } else { end - start + 1 };
+    let mut head = format!("HTTP/1.1 {status}\r\n{cors}Content-Type: {mime}\r\nAccept-Ranges: bytes\r\nContent-Length: {n}\r\nCache-Control: no-store\r\nConnection: close\r\n");
+    if status.starts_with("206") {
+        head.push_str(&format!("Content-Range: bytes {start}-{end}/{len}\r\n"));
+    }
+    head.push_str("\r\n");
+    out.write_all(head.as_bytes())?;
+    if method == "HEAD" || n == 0 {
+        return Ok(());
+    }
+    // envoyé par blocs de 256 Ko : jamais tout le fichier en mémoire (le lecteur coupe la connexion quand il en a assez)
+    file.seek(SeekFrom::Start(start))?;
+    let mut left = n;
+    let mut buf = vec![0u8; 256 * 1024];
+    while left > 0 {
+        let want = left.min(buf.len() as u64) as usize;
+        let k = file.read(&mut buf[..want])?;
+        if k == 0 {
+            break;
+        }
+        out.write_all(&buf[..k])?;
+        left -= k as u64;
+    }
+    Ok(())
+}
+
+/// Adresse de base pour lire les fichiers du disque (JS ajoute « &p=chemin »)
+#[tauri::command]
+pub fn media_base() -> Option<String> {
+    let txt = std::fs::read_to_string(data_dir().join("mcp.json")).ok()?;
+    let v: Value = serde_json::from_str(&txt).ok()?;
+    if v["pid"].as_u64()? != std::process::id() as u64 {
+        return None;
+    }
+    Some(format!("http://127.0.0.1:{}/media?t={}", v["port"].as_u64()?, v["token"].as_str()?))
 }
 
 /// L'affichage a planté : les actions de Claude en attente n'auront jamais de réponse, on les termine tout de suite
@@ -442,4 +576,18 @@ fn http_post(port: u16, token: &str, body: &Value) -> Result<Value, PostError> {
         return Err(failed(format!("Animotion a refusé l'action ({})", head.lines().next().unwrap_or(""))));
     }
     serde_json::from_str(body).map_err(|e| failed(e.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{parse_range, url_decode};
+    #[test]
+    fn morceaux_et_adresses() {
+        assert_eq!(parse_range("bytes=0-0", 100), Some((0, 0)));
+        assert_eq!(parse_range("bytes=10-", 100), Some((10, 99)));
+        assert_eq!(parse_range("bytes=-10", 100), Some((90, 99)));
+        assert_eq!(parse_range("bytes=50-500", 100), Some((50, 99)));
+        assert_eq!(parse_range("bytes=200-300", 100), None);
+        assert_eq!(url_decode("C%3A%5CUsers%5CEvy%5Cfilm%20%C3%A9t%C3%A9.mp4"), "C:\\Users\\Evy\\film été.mp4");
+    }
 }

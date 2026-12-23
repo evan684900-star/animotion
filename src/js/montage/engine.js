@@ -17,6 +17,8 @@ export function elementFor(c) {
     el?.pause();
     el = document.createElement(c.type === 'audio' ? 'audio' : 'video');
     el.preload = 'auto';
+    // fichiers servis par le serveur local de l'appli : images et son restent utilisables (export, incrustation)
+    if (/^http:\/\/127\.0\.0\.1:/.test(rt.url)) el.crossOrigin = 'anonymous';
     el.playsInline = true;
     el.src = rt.url;
     el.dataset.src = rt.url;

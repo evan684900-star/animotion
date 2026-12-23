@@ -84,7 +84,14 @@ export async function openFile(filters) {
 }
 
 /** Adresse pour lire un fichier du disque morceau par morceau (vidéo, son) sans le charger en mémoire */
-export const fileUrl = (path) => (isTauri && path ? T.core.convertFileSrc(path) : null);
+// Vidéos et sons du disque : lus par le petit serveur local de l'appli (comme un vrai site web, morceau par morceau).
+// L'adresse interne « asset » de Tauri ne sert plus qu'en secours : sous Windows, chaque morceau lu par elle restait en
+// mémoire dans le moteur d'affichage, qui finissait par tomber avec un gros film.
+let mediaBase = null;
+export const mediaReady = isTauri ? T.core.invoke('media_base').then((b) => (mediaBase = b || null)).catch(() => null) : Promise.resolve(null);
+/** Adresse interne de Tauri (secours si le serveur local ne répond pas) */
+export const assetUrl = (path) => (isTauri && path ? T.core.convertFileSrc(path) : null);
+export const fileUrl = (path) => (isTauri && path ? (mediaBase ? `${mediaBase}&p=${encodeURIComponent(path)}` : T.core.convertFileSrc(path)) : null);
 
 /** Écrit un gros Blob sur le disque par morceaux de 16 Mo (jamais tout en mémoire d'un coup) */
 export async function writeBlobToPath(blob, path) {

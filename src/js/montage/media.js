@@ -1,7 +1,7 @@
 // Mode Montage : import des médias (vidéo, audio, image, GIF animé, animation Animotion), miniatures, ondes sonores
 import { M, mediaById, emitChange } from './model.js';
 import { newId, Doc } from '../doc.js';
-import { isTauri, readPath, portableReady, portableDir, joinPath, fileUrl, writeBlobToPath } from '../platform.js';
+import { isTauri, readPath, portableReady, portableDir, joinPath, fileUrl, assetUrl, mediaReady, writeBlobToPath } from '../platform.js';
 import { streamPeaks } from './audiostream.js';
 import { makeCanvas, ctx2d, loadImage, parseLooseJSON, bytesToDataURL } from '../util.js';
 import { compositeFrame } from '../render.js';
@@ -108,6 +108,7 @@ async function hydrate(entry, rt, file, animo) {
   const type = MIME[ext(entry.name)] || '';
   const { bytes = null, blob = null } = file || {};
   if ((k === 'video' || k === 'audio') && !bytes && !blob && entry.path && isTauri) {
+    await mediaReady;
     rt.url = fileUrl(entry.path);
   } else {
     rt.blob = blob || (bytes ? new Blob([bytes], { type }) : entry.path ? new Blob([(await readPath(entry.path)).bytes], { type }) : null);
@@ -154,8 +155,18 @@ async function hydrate(entry, rt, file, animo) {
     const el = document.createElement(k);
     el.preload = 'auto';
     el.muted = true;
+    el.crossOrigin = 'anonymous'; // servie par le serveur local : les images restent lisibles (aperçus, export)
     el.src = rt.url;
-    await once(el, 'loadedmetadata');
+    try {
+      await once(el, 'loadedmetadata');
+    } catch (e) {
+      // le serveur local ne répond pas : on repasse par l'adresse interne de Tauri
+      if (!entry.path || !/^http:\/\/127\.0\.0\.1:/.test(rt.url)) throw e;
+      rt.url = assetUrl(entry.path);
+      el.removeAttribute('crossorigin');
+      el.src = rt.url;
+      await once(el, 'loadedmetadata');
+    }
     if (!Number.isFinite(el.duration)) {
       // fichier sans durée dans son en-tête (enregistrement du navigateur) : un saut tout au bout la fait calculer
       await new Promise((res) => {
@@ -272,6 +283,7 @@ async function findMoved(path, projectPath) {
   for (const p of tries) {
     // vidéo / son : on vérifie seulement que le fichier est là (sans le lire en entier)
     if (streamable(base)) {
+      await mediaReady;
       try { if ((await fetch(fileUrl(p), { headers: { Range: 'bytes=0-0' } })).ok) return { path: p, bytes: null }; } catch {}
       continue;
     }
@@ -359,6 +371,7 @@ export const hasData = (rt) => !!(rt && !rt.missing && (rt.blob || rt.url));
 // SANS morceau lui fait charger tout le fichier en mémoire (des centaines de Mo, copiés plusieurs fois) : avec un film
 // de plusieurs minutes, c'est ce qui faisait tomber le moteur d'affichage. On ne lit donc que par morceaux d'1 Mo au plus.
 const CHUNK = 1000 * 1024;
+const chunkFor = (url) => (/^http:\/\/127\.0\.0\.1:/.test(url) ? 4 * 1024 * 1024 : CHUNK); // serveur local : plus gros morceaux
 /** Taille d'un fichier servi par adresse, sans le lire */
 export async function urlSize(url) {
   try {
@@ -377,7 +390,7 @@ export async function readRange(url, start, end) {
   const out = new Uint8Array(end - start);
   let pos = start;
   while (pos < end) {
-    const r = await fetch(url, { headers: { Range: `bytes=${pos}-${Math.min(end, pos + CHUNK) - 1}` } });
+    const r = await fetch(url, { headers: { Range: `bytes=${pos}-${Math.min(end, pos + chunkFor(url)) - 1}` } });
     if (!r.ok) throw new Error(`lecture du fichier impossible (${r.status})`);
     const b = new Uint8Array(await r.arrayBuffer());
     if (!b.length) throw new Error('lecture du fichier interrompue');
