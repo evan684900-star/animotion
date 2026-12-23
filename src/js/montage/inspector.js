@@ -1,5 +1,5 @@
 // Mode Montage : panneau de droite (réglages du clip sélectionné, ou du projet)
-import { M, selectedClips, mediaById, commit, emitChange, FORMATS, TRANSFORM, ADJUST, clipEnd, mediaLength } from './model.js';
+import { M, selectedClips, mediaById, commit, emitChange, FORMATS, TRANSFORM, ADJUST, clipEnd, mediaLength, editTarget, keyAtTime, addKey, removeKey } from './model.js';
 import { FILTERS, ANIMS, TRANSITIONS, EFFECTS, LOOPS } from './engine.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, TRANSITION_BY_ID } from './fx.js';
 import { setSpeed, extractAudio, freezeFrame } from './edit.js';
@@ -7,6 +7,7 @@ import { el, escapeHtml } from '../util.js';
 import { hooks } from '../state.js';
 import { gradeUI } from './gradeui.js';
 import { applyStyleToLine } from './subtitles.js';
+import { seek } from './player.js';
 import { icon } from '../icons.js';
 import { VOICES, changeVoice, normalize, denoise, detectBeats, splitVocals } from './audiotools.js';
 
@@ -103,6 +104,25 @@ export function render() {
   if (!list.length) projectPanel();
   else clipPanel(list[0], list.length);
   root.scrollTop = scroll;
+}
+
+/** Images clés : poser / retirer à la tête de lecture, aller à la précédente / suivante, tout effacer */
+function keyframesSection(c) {
+  const s = section(`Images clés${c.keys?.length ? ` (${c.keys.length})` : ''}`, !!c.keys?.length);
+  const at = keyAtTime(c), inClip = M.time >= c.start - 1e-6 && M.time <= clipEnd(c) + 1e-6;
+  const row = el('div', 'mt-btnrow');
+  if (at) button(row, `${icon('trash', 14)} Retirer cette image clé`, () => { removeKey(c, at); done(); render(); });
+  else button(row, `◆ Ajouter une image clé ici`, () => { if (!inClip) return; addKey(c); done(); render(); }, inClip ? 'primary' : '');
+  const ks = (c.keys || []).map((k) => c.start + k.t);
+  const prev = ks.filter((t) => t < M.time - 0.01).pop(), next = ks.find((t) => t > M.time + 0.01);
+  if (prev !== undefined) button(row, '◀ Précédente', () => { seek(prev); render(); });
+  if (next !== undefined) button(row, 'Suivante ▶', () => { seek(next); render(); });
+  if (c.keys?.length) button(row, 'Tout effacer', () => { delete c.keys; done(); render(); });
+  s.appendChild(row);
+  if (at) select(s, 'Arrivée sur cette image clé', [['smooth', 'En douceur'], ['linear', 'Régulière']], () => at.ease || 'smooth', (v) => (at.ease = v));
+  s.appendChild(el('p', 'mt-tip', escapeHtml(c.keys?.length
+    ? 'Déplace la tête de lecture puis bouge, agrandis, tourne ou change l’opacité ou le volume : une image clé se crée toute seule. Entre deux images clés, tout glisse en douceur.'
+    : (inClip ? 'Pose une image clé, avance la tête de lecture, puis modifie la position, la taille, la rotation, l’opacité ou le volume : le clip s’animera entre les deux.' : 'Place la tête de lecture sur ce clip pour poser une image clé.'))));
 }
 
 function projectPanel() {
@@ -206,7 +226,8 @@ function clipPanel(c, count) {
 
   if (visual) {
     // --- Transformation
-    const tf = c.transform;
+    const tf = editTarget(c);
+    keyframesSection(c);
     const s = section('Position et taille');
     slider(s, 'Position X', () => tf.x * 100, (v) => (tf.x = v / 100), -100, 200, 0.5, '%');
     slider(s, 'Position Y', () => tf.y * 100, (v) => (tf.y = v / 100), -100, 200, 0.5, '%');
@@ -302,7 +323,8 @@ function clipPanel(c, count) {
   if (c.type === 'audio' || c.type === 'video') {
     const au = section('Son', c.type === 'audio');
     check(au, 'Muet', () => c.muted, (v) => (c.muted = v));
-    slider(au, 'Volume', () => c.volume * 100, (v) => (c.volume = v / 100), 0, 300, 1, '%');
+    slider(au, 'Volume', () => (c.keys?.length ? editTarget(c).volume : c.volume) * 100, (v) => { if (c.keys?.length) editTarget(c).volume = v / 100; else c.volume = v / 100; }, 0, 300, 1, '%');
+    if (c.type === 'audio') keyframesSection(c);
     slider(au, 'Fondu d’entrée', () => c.fadeIn, (v) => (c.fadeIn = Math.min(v, c.duration / 2)), 0, 10, 0.05, 's');
     slider(au, 'Fondu de sortie', () => c.fadeOut, (v) => (c.fadeOut = Math.min(v, c.duration / 2)), 0, 10, 0.05, 's');
     if (c.type === 'video') {

@@ -1,5 +1,5 @@
 // Mode Montage : lecture (horloge, synchronisation des vidéos/sons) et mixage audio
-import { M, projectDuration, trackById } from './model.js';
+import { M, projectDuration, trackById, volumeAt } from './model.js';
 import { elementFor, playsAt, mediaTimeAt, hooks } from './engine.js';
 
 // ---------------------------------------------------------- audio (WebAudio : volume > 100 %, mixage pour l'export)
@@ -49,7 +49,7 @@ export function syncMedia(t, playing) {
     if (!el) continue;
     const tr = trackById(c.track);
     const local = t - c.start;
-    let vol = c.muted || tr?.muted ? 0 : c.volume;
+    let vol = c.muted || tr?.muted ? 0 : volumeAt(c, local);
     if (c.fadeIn > 0 && local < c.fadeIn) vol *= clamp(local / c.fadeIn, 0, 1);
     if (c.fadeOut > 0 && c.duration - local < c.fadeOut) vol *= clamp((c.duration - local) / c.fadeOut, 0, 1);
     if (local > c.duration) vol = 0; // pendant la transition vers le clip suivant : l'image seulement

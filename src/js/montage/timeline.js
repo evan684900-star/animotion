@@ -156,6 +156,14 @@ function clipEl(c, h) {
     tr.title = 'Transition d’entrée';
     d.appendChild(tr);
   }
+  // images clés : des losanges sur le clip
+  for (const k of c.keys || []) {
+    if (k.t < 0 || k.t > c.duration) continue;
+    const dm = el('div', 'mt-key');
+    dm.style.left = k.t * M.zoom + 'px';
+    dm.title = `Image clé à ${fmtTime(c.start + k.t)}`;
+    d.appendChild(dm);
+  }
   if (c.fadeIn > 0) { const f = el('div', 'mt-fade l'); f.style.width = c.fadeIn * M.zoom + 'px'; d.appendChild(f); }
   if (c.fadeOut > 0) { const f = el('div', 'mt-fade r'); f.style.width = c.fadeOut * M.zoom + 'px'; d.appendChild(f); }
   d.append(el('div', 'mt-h l'), el('div', 'mt-h r'));
@@ -324,6 +332,11 @@ function onMove(e) {
     c.start = ns;
     c.duration = o.duration - (ns - o.start);
     c.in = Math.max(0, o.in + (ns - o.start) * c.speed);
+    // les images clés restent au même moment de la vidéo
+    if (c.keys?.length) {
+      o.keyT ||= c.keys.map((k) => k.t);
+      c.keys.forEach((k, i) => (k.t = +(o.keyT[i] - (ns - o.start)).toFixed(3)));
+    }
   } else if (drag.kind === 'trim-r') {
     const c = drag.c;
     let ne = snap(o.start + o.duration + dt, drag.cands);

@@ -86,6 +86,22 @@ initMcp();
 initRibbon();
 initPanels();
 initTimeline();
+initOpenWith();
+
+// Double-clic sur un .animo (ou « Ouvrir avec Animotion ») : le projet s'ouvre, au lancement
+// ou dans la fenêtre déjà ouverte si Animotion tournait déjà
+function initOpenWith() {
+  const T = window.__TAURI__;
+  if (!T?.core) return;
+  T.event?.listen('open-file', (ev) => ev.payload && A.openProject(String(ev.payload)));
+  // au démarrage : après l'accueil et l'éventuelle copie de secours
+  setTimeout(async () => {
+    try {
+      const f = await T.core.invoke('launch_file');
+      if (f) A.openProject(f);
+    } catch {}
+  }, 600);
+}
 on('title', A.updateTitle);
 on('ui', A.updateTitle);
 

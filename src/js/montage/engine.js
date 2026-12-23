@@ -1,5 +1,5 @@
 // Mode Montage : composition d'une image du montage au temps t
-import { M, clipsOn, clipEnd, mediaById, trackById } from './model.js';
+import { M, clipsOn, clipEnd, mediaById, trackById, keyAt } from './model.js';
 import { animFrame, gifFrame } from './media.js';
 import { makeCanvas } from '../util.js';
 import { gradeActive, applyGrade, GRADE } from './grade.js';
@@ -373,7 +373,9 @@ function applyAnim(type, a, tf, out) {
 
 function transformAt(c, local) {
   const tf = { ...c.transform, blur: 0 };
-  if (c.motion?.enabled) {
+  const kv = keyAt(c, local);
+  if (kv) for (const k of ['x', 'y', 'scale', 'rotation', 'opacity']) if (kv[k] !== undefined) tf[k] = kv[k];
+  if (c.motion?.enabled && !kv) {
     const p = Math.max(0, Math.min(1, local / c.duration));
     const e = c.motion.ease === 'linear' ? p : easeInOut(p);
     for (const k of ['x', 'y', 'scale', 'rotation', 'opacity']) tf[k] = c.transform[k] + (c.motion.to[k] - c.transform[k]) * e;

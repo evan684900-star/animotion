@@ -117,6 +117,27 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
     let req: Value = serde_json::from_slice(&body).unwrap_or(Value::Null);
     let tool = req["tool"].as_str().unwrap_or("").to_string();
 
+    // double-clic sur un .animo alors qu'Animotion est déjà ouvert : on l'ouvre dans cette fenêtre-ci
+    if tool == "__open" {
+        if let Some(p) = req["args"]["path"].as_str() {
+            let _ = app.emit("open-file", p.to_string());
+        }
+        for w in app.webview_windows().values() {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        return write_http(&mut out, 200, r#"{"content":[]}"#);
+    }
+    // une 2e Animotion vient d'être lancée : on remet celle-ci au premier plan à sa place
+    if tool == "__focus" {
+        for w in app.webview_windows().values() {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+        return write_http(&mut out, 200, r#"{"content":[]}"#);
+    }
     // carnet de santé : répondu ici, sans passer par la fenêtre (marche même si l'affichage est planté)
     if tool == "app_health" {
         let text = serde_json::to_string_pretty(&crate::health::report()).unwrap_or_default();
@@ -325,13 +346,47 @@ fn read_info() -> Option<(u16, String)> {
     Some((v["port"].as_u64()? as u16, v["token"].as_str()?.to_string()))
 }
 
-fn forward(body: &Value) -> Result<Value, String> {
-    if let Some((port, token)) = read_info() {
-        if let Ok(v) = http_post(port, &token, body) {
-            return Ok(v);
-        }
+/// Animotion est déjà ouvert : on lui fait ouvrir ce fichier (double-clic sur un .animo)
+pub fn open_in_existing(path: &str) -> bool {
+    match read_info() {
+        Some((port, token)) => http_post(port, &token, &json!({ "tool": "__open", "args": { "path": path } })).is_ok(),
+        None => false,
     }
-    // Animotion n'est pas ouvert : on le lance et on attend qu'il soit prêt
+}
+
+/// Animotion est déjà ouvert : on lui demande de revenir au premier plan (une seule Animotion à la fois)
+pub fn focus_existing() -> bool {
+    match read_info() {
+        Some((port, token)) => http_post(port, &token, &json!({ "tool": "__focus", "args": {} })).is_ok(),
+        None => false,
+    }
+}
+
+fn forward(body: &Value) -> Result<Value, String> {
+    // Animotion ouvert : on lui transmet l'action. S'il est là mais que l'appel échoue, on réessaie sur LA MÊME fenêtre
+    // (avant, le pont lançait une 2e Animotion et Claude pilotait alors une autre fenêtre que celle de l'utilisateur).
+    let mut problem: Option<String> = None;
+    for attempt in 0..6 {
+        if let Some((port, token)) = read_info() {
+            match http_post(port, &token, body) {
+                Ok(v) => return Ok(v),
+                Err(PostError::NotRunning(_)) => {}
+                Err(PostError::Failed(e)) => {
+                    problem = Some(e);
+                    // jeton périmé (l'appli vient de redémarrer) : on relit et on réessaie ; sinon, on s'arrête là
+                    if !problem.as_deref().unwrap_or("").contains("403") || attempt >= 3 {
+                        break;
+                    }
+                }
+            }
+        }
+        // peut-être en train de redémarrer (mise à jour, plantage) : on lui laisse un instant
+        std::thread::sleep(Duration::from_millis(600));
+    }
+    if let Some(e) = problem {
+        return Err(format!("Animotion est ouvert mais n'a pas pu faire cette action ({e}). Réessaie ; si ça recommence, regarde app_health."));
+    }
+    // Animotion n'est vraiment pas ouvert : on le lance et on attend qu'il soit prêt
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let _ = std::fs::remove_file(data_dir().join("mcp.json"));
     let mut cmd = std::process::Command::new(exe);
@@ -347,15 +402,29 @@ fn forward(body: &Value) -> Result<Value, String> {
         if let Some((port, token)) = read_info() {
             // on laisse à l'interface le temps de se charger
             std::thread::sleep(Duration::from_millis(1200));
-            return http_post(port, &token, body);
+            return http_post(port, &token, body).map_err(|e| e.text());
         }
     }
     Err("Animotion ne répond pas. Ouvre l'application puis réessaie.".into())
 }
 
-fn http_post(port: u16, token: &str, body: &Value) -> Result<Value, String> {
+/// Personne n'écoute (Animotion fermé) ou bien Animotion est là mais l'appel a échoué
+enum PostError {
+    NotRunning(String),
+    Failed(String),
+}
+impl PostError {
+    fn text(self) -> String {
+        match self {
+            PostError::NotRunning(e) | PostError::Failed(e) => e,
+        }
+    }
+}
+
+fn http_post(port: u16, token: &str, body: &Value) -> Result<Value, PostError> {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
-    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| e.to_string())?;
+    let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| PostError::NotRunning(e.to_string()))?;
+    let failed = |e: String| PostError::Failed(e);
     s.set_read_timeout(Some(Duration::from_secs(620))).ok();
     let data = body.to_string();
     write!(
@@ -363,14 +432,14 @@ fn http_post(port: u16, token: &str, body: &Value) -> Result<Value, String> {
         "POST /call HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\nX-Animotion-Token: {token}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{data}",
         data.len()
     )
-    .map_err(|e| e.to_string())?;
+    .map_err(|e| failed(e.to_string()))?;
     let mut resp = Vec::new();
-    s.read_to_end(&mut resp).map_err(|e| e.to_string())?;
+    s.read_to_end(&mut resp).map_err(|e| failed(e.to_string()))?;
     let text = String::from_utf8_lossy(&resp);
-    let (head, body) = text.split_once("\r\n\r\n").ok_or("réponse invalide")?;
+    let (head, body) = text.split_once("\r\n\r\n").ok_or_else(|| failed("réponse invalide".into()))?;
     let status_ok = head.lines().next().map(|l| l.split_whitespace().nth(1) == Some("200")).unwrap_or(false);
     if !status_ok {
-        return Err(format!("Animotion a refusé l'action ({})", head.lines().next().unwrap_or("")));
+        return Err(failed(format!("Animotion a refusé l'action ({})", head.lines().next().unwrap_or(""))));
     }
-    serde_json::from_str(body).map_err(|e| e.to_string())
+    serde_json::from_str(body).map_err(|e| failed(e.to_string()))
 }

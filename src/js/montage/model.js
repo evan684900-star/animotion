@@ -196,3 +196,77 @@ export const fmtTime = (s, withFrames = true) => {
   const m = Math.floor(total / 6000), sec = Math.floor(total / 100) % 60, cs = total % 100;
   return `${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}${withFrames ? '.' + String(cs).padStart(2, '0') : ''}`;
 };
+
+// ---------------------------------------------------------- images clés (position, taille, rotation, opacité, volume)
+// c.keys = [{ t (secondes depuis le début du clip), x, y, scale, rotation, opacity, volume, ease }] : entre deux images clés,
+// la valeur glisse en douceur (ou de façon régulière avec ease « linear »)
+export const KEY_PROPS = ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'];
+const smooth = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+/** Valeurs des images clés à l'instant `local` du clip (null s'il n'y en a pas) */
+export function keyAt(c, local) {
+  const ks = c.keys;
+  if (!ks?.length) return null;
+  const out = {};
+  for (const prop of KEY_PROPS) {
+    const list = ks.filter((k) => Number.isFinite(k[prop]));
+    if (!list.length) continue;
+    if (local <= list[0].t) { out[prop] = list[0][prop]; continue; }
+    const last = list[list.length - 1];
+    if (local >= last.t) { out[prop] = last[prop]; continue; }
+    let i = 0;
+    while (i < list.length - 2 && list[i + 1].t < local) i++;
+    const a = list[i], b = list[i + 1];
+    let p = (local - a.t) / Math.max(1e-6, b.t - a.t);
+    if (b.ease !== 'linear') p = smooth(p);
+    out[prop] = a[prop] + (b[prop] - a[prop]) * p;
+  }
+  return out;
+}
+export const volumeAt = (c, local) => keyAt(c, local)?.volume ?? c.volume;
+/** L'image clé posée à cet instant (à une image près), s'il y en a une */
+export function keyAtTime(c, t = M.time) {
+  const tol = 0.5 / (M.project?.fps || 30);
+  return c.keys?.find((k) => Math.abs(c.start + k.t - t) <= tol) || null;
+}
+/** Pose une image clé à l'instant t (avec les valeurs actuelles à cet endroit) ; renvoie-la */
+export function addKey(c, t = M.time) {
+  const local = Math.max(0, Math.min(c.duration, t - c.start));
+  const had = keyAtTime(c, t);
+  if (had) return had;
+  const v = keyAt(c, local) || {};
+  const k = { t: +local.toFixed(3) };
+  for (const prop of ['x', 'y', 'scale', 'rotation', 'opacity']) k[prop] = v[prop] ?? c.transform[prop];
+  k.volume = v.volume ?? c.volume;
+  c.keys = [...(c.keys || []), k].sort((a, b) => a.t - b.t);
+  return k;
+}
+export function removeKey(c, k) {
+  c.keys = (c.keys || []).filter((x) => x !== k);
+  if (!c.keys.length) delete c.keys;
+}
+/**
+ * Ce que la souris ou le panneau modifie. Avec des images clés : celle de la tête de lecture
+ * (créée toute seule au premier changement, comme dans CapCut) ; sinon la position de départ,
+ * ou d'arrivée dans la 2e moitié d'un mouvement de caméra.
+ */
+export function editTarget(c) {
+  if (c.keys?.length) {
+    // toujours relu à la position actuelle de la tête de lecture (même si le panneau est resté ouvert)
+    return new Proxy({}, {
+      get(_, prop) {
+        if (!KEY_PROPS.includes(prop)) return c.transform[prop];
+        const at = keyAtTime(c);
+        if (at && Number.isFinite(at[prop])) return at[prop];
+        const local = Math.max(0, Math.min(c.duration, M.time - c.start));
+        return keyAt(c, local)?.[prop] ?? (prop === 'volume' ? c.volume : c.transform[prop]);
+      },
+      set(_, prop, val) {
+        if (!KEY_PROPS.includes(prop)) { c.transform[prop] = val; return true; }
+        addKey(c)[prop] = val;
+        return true;
+      },
+    });
+  }
+  if (c.motion?.enabled && M.time - c.start > c.duration / 2) return c.motion.to;
+  return c.transform;
+}

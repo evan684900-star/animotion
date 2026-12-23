@@ -450,6 +450,13 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
     }
 }
 
+/// Le fichier à ouvrir au démarrage (double-clic sur un .animo), donné une seule fois à l'interface
+struct LaunchFile(std::sync::Mutex<Option<String>>);
+#[tauri::command]
+fn launch_file(state: tauri::State<'_, LaunchFile>) -> Option<String> {
+    state.0.lock().ok().and_then(|mut f| f.take())
+}
+
 fn main() {
     // une seule fois dans l'exe : la configuration et les fichiers de l'interface
     let context = tauri::generate_context!();
@@ -492,10 +499,22 @@ fn main() {
             }
         }
     }
+    // fichier passé au lancement (double-clic sur un .animo, « Ouvrir avec Animotion »)
+    let launch = std::env::args().skip(1).find(|a| !a.starts_with("--") && !a.starts_with("animotion://") && a.to_lowercase().ends_with(".animo") && std::path::Path::new(a).is_file());
+    // une seule Animotion à la fois : si elle est déjà ouverte, c'est elle qui ouvre le fichier (ou revient au premier plan)
+    // (deux fenêtres, c'était aussi Claude qui risquait de piloter la mauvaise)
+    if let Some(f) = &launch {
+        if mcp::open_in_existing(f) {
+            return;
+        }
+    } else if mcp::focus_existing() {
+        return;
+    }
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(Discord::default())
         .manage(mcp::McpState::default())
+        .manage(LaunchFile(std::sync::Mutex::new(launch)))
         .setup(|app| {
             health::init(); // détecte une fermeture brutale de la dernière session
             if fond::enabled() {
@@ -519,6 +538,7 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            launch_file,
             write_file,
             read_file,
             install_update,

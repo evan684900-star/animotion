@@ -2,7 +2,7 @@ import { tr } from '../i18n.js';
 // Mode Montage : opérations d'édition (ajout, découpe, suppression, duplication, vitesse, pistes…)
 import {
   M, makeClip, makeTrack, TEXT_DEFAULT, clipById, mediaById, freeStart, clipEnd, commit, emitChange, selectedClips,
-  trackById, clipsOn, kindFor, mediaLength,
+  trackById, clipsOn, kindFor, mediaLength, keyAt,
 } from './model.js';
 import { addMedia } from './media.js';
 import { elementFor } from './engine.js';
@@ -157,6 +157,12 @@ export function split(t = M.time) {
       b.transform = { ...b.transform, ...mid };
       a.motion.to = { ...mid };
     }
+    if (a.keys?.length) {
+      // images clés : chaque morceau garde les siennes, avec une image clé au point de coupe (aucun saut)
+      const v = keyAt(a, cut), at = { ...v, t: 0 };
+      b.keys = [at, ...a.keys.filter((k) => k.t > cut + 1e-6).map((k) => ({ ...k, t: +(k.t - cut).toFixed(3) }))];
+      a.keys = [...a.keys.filter((k) => k.t < cut - 1e-6), { ...v, t: +cut.toFixed(3) }];
+    }
     M.project.clips.push(b);
     created.push(b.id);
   }
@@ -218,7 +224,10 @@ export function setSpeed(c, speed) {
   speed = Math.max(0.1, Math.min(10, speed));
   const span = c.duration * c.speed, oldEnd = clipEnd(c);
   c.speed = speed;
+  const oldDur = c.duration;
   c.duration = Math.max(0.05, Math.min(span / speed, (mediaLength(c) - c.in) / speed));
+  // les images clés suivent l'image : elles s'étirent ou se resserrent avec le clip
+  if (c.keys?.length) for (const k of c.keys) k.t = +(k.t * (c.duration / oldDur)).toFixed(3);
   const delta = clipEnd(c) - oldEnd;
   // les clips suivants de la même piste suivent (pas de trou, pas de chevauchement)
   for (const x of M.project.clips) if (x.id !== c.id && x.track === c.track && x.start >= oldEnd - 1e-6) x.start = Math.max(0, x.start + delta);

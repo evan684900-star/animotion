@@ -1553,6 +1553,18 @@ export const EN = {
  "Appliquer ce style à toute la ligne": "Apply this style to the whole line",
  "Tous les textes de la même ligne (par exemple tous tes sous-titres) prennent ce style, cette position et ces animations ; leur texte ne change pas": "Every text on the same line (for example all your subtitles) takes this style, position and animations; their wording doesn't change",
  "Aucun autre texte sur cette ligne": "No other text on this line",
+ "Images clés": "Keyframes",
+ "Retirer cette image clé": "Remove this keyframe",
+ "◆ Ajouter une image clé ici": "◆ Add a keyframe here",
+ "◀ Précédente": "◀ Previous",
+ "Suivante ▶": "Next ▶",
+ "Tout effacer": "Clear all",
+ "Arrivée sur cette image clé": "Arrival on this keyframe",
+ "En douceur": "Smooth",
+ "Régulière": "Even",
+ "Déplace la tête de lecture puis bouge, agrandis, tourne ou change l’opacité ou le volume : une image clé se crée toute seule. Entre deux images clés, tout glisse en douceur.": "Move the playhead, then move, resize, rotate or change the opacity or volume: a keyframe is created automatically. Between two keyframes, everything glides smoothly.",
+ "Pose une image clé, avance la tête de lecture, puis modifie la position, la taille, la rotation, l’opacité ou le volume : le clip s’animera entre les deux.": "Set a keyframe, move the playhead forward, then change the position, size, rotation, opacity or volume: the clip will animate between the two.",
+ "Place la tête de lecture sur ce clip pour poser une image clé.": "Put the playhead on this clip to set a keyframe.",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1589,7 +1601,8 @@ export const EN = {
  "pixels changés (Ctrl+Z pour annuler)": "pixels changed (Ctrl+Z to undo)",
  "traits changés (Ctrl+Z pour annuler)": "strokes changed (Ctrl+Z to undo)",
  "images intermédiaires créées · Ctrl+Z pour annuler": "in-between frames created · Ctrl+Z to undo",
- "sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)": "subtitles exported as .srt (YouTube, VLC, video players…)"
+ "sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)": "subtitles exported as .srt (YouTube, VLC, video players…)",
+ "Image clé à": "Keyframe at"
 };
 export const EN_PATTERNS = [
  [
@@ -2283,6 +2296,14 @@ export const EN_PATTERNS = [
  [
   "Style appliqué aux {0} autres textes de la ligne « {1} »",
   "Style applied to the {0} other texts on line “{1}”"
+ ],
+ [
+  "Images clés ({0})",
+  "Keyframes ({0})"
+ ],
+ [
+  "Image clé à {0}",
+  "Keyframe at {0}"
  ],
  [
   "Canevas : {0} ×",

@@ -1,8 +1,7 @@
 // Mode Montage : l'espace de travail (aperçu interactif, contrôles de lecture, timeline, bibliothèque, réglages)
 import {
   M, FORMATS, createProject, makeClip, TEXT_DEFAULT, onChange, emitChange, undo, redo, resetHistory, commit,
-  fmtTime, projectDuration, clipById, trackById, ensureLines,
-} from './model.js';
+  fmtTime, projectDuration, clipById, trackById, ensureLines, editTarget } from './model.js';
 import { renderFrame, hooks as engineHooks, disposeAll, pruneElements } from './engine.js';
 import { player, play, pause, toggle, seek, setPreviewMuted } from './player.js';
 import { initTimeline, renderTimeline, updatePlayhead, setZoom } from './timeline.js';
@@ -401,11 +400,6 @@ function hitAt(p) {
   for (const b of list) if (M.sel.has(b.id) && inside(b, p)) return { b, mode: 'move' };
   for (const b of list) if (inside(b, p)) return { b, mode: 'move' };
   return null;
-}
-/** Réglages modifiés à la souris : position de départ, ou d'arrivée si on est dans la 2e moitié d'un mouvement de caméra */
-function editTarget(c) {
-  if (c.motion?.enabled && M.time - c.start > c.duration / 2) return c.motion.to;
-  return c.transform;
 }
 
 function setupOverlay() {

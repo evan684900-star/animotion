@@ -25,7 +25,9 @@
       "csp": null,
       "assetProtocol": {
         "enable": true,
-        "scope": ["**"]
+        "scope": [
+          "**"
+        ]
       }
     }
   },
@@ -50,6 +52,16 @@
         ],
         "installMode": "currentUser"
       }
-    }
+    },
+    "fileAssociations": [
+      {
+        "ext": [
+          "animo"
+        ],
+        "name": "Projet Animotion",
+        "description": "Projet Animotion (animation, pixel art, montage)",
+        "role": "Editor"
+      }
+    ]
   }
 }

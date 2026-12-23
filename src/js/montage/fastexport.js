@@ -2,7 +2,7 @@
 // - les vidéos sources sont décodées image par image par la carte graphique (WebCodecs, via Mediabunny)
 // - chaque image du montage est composée puis encodée tout de suite (H.264 / VP9…), sans attendre le temps réel
 // - le son est mixé hors ligne (OfflineAudioContext), avec la vitesse sans voix de « chipmunk »
-import { M, trackById } from './model.js';
+import { M, trackById, volumeAt } from './model.js';
 import { playsAt, mediaTimeAt, renderFrame, frameSource } from './engine.js';
 import { settle } from './player.js';
 import { makeCanvas } from '../util.js';
@@ -119,7 +119,7 @@ export async function renderFrames({ from, to, fps, W, H, onFrame, onProgress, i
 // ---------------------------------------------------------- son : mixage hors ligne
 const gainAt = (c, t) => {
   const local = t - c.start;
-  let g = c.volume;
+  let g = volumeAt(c, local);
   if (c.fadeIn > 0 && local < c.fadeIn) g *= Math.max(0, local / c.fadeIn);
   if (c.fadeOut > 0 && c.duration - local < c.fadeOut) g *= Math.max(0, (c.duration - local) / c.fadeOut);
   return g;
@@ -192,7 +192,7 @@ function stretchClip(pcm, c) {
 
 /** Mixe le son du montage entre from et to, par morceaux de 20 s : onChunk(AudioBuffer) */
 export async function mixAudio({ from, to, onChunk, onProgress, isCancelled }) {
-  const clips = M.project.clips.filter((c) => (c.type === 'audio' || c.type === 'video') && c.media && !c.muted && c.volume > 0
+  const clips = M.project.clips.filter((c) => (c.type === 'audio' || c.type === 'video') && c.media && !c.muted && (c.volume > 0 || c.keys?.some((k) => k.volume > 0))
     && !trackById(c.track)?.muted && c.start < to && c.start + c.duration > from);
   const pcm = new Map();
   for (const c of clips) if (!pcm.has(c.media)) pcm.set(c.media, await decodeAudio(c.media));
