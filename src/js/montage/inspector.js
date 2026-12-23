@@ -2,13 +2,14 @@
 import { M, selectedClips, mediaById, commit, emitChange, FORMATS, TRANSFORM, ADJUST, clipEnd, mediaLength, editTarget, keyAtTime, addKey, removeKey } from './model.js';
 import { FILTERS, ANIMS, TRANSITIONS, EFFECTS, LOOPS } from './engine.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, TRANSITION_BY_ID } from './fx.js';
-import { setSpeed, extractAudio, freezeFrame } from './edit.js';
+import { setSpeed, extractAudio, freezeFrame, LAYOUTS, layoutClip, youtubeChapters } from './edit.js';
 import { el, escapeHtml } from '../util.js';
 import { hooks } from '../state.js';
 import { gradeUI } from './gradeui.js';
 import { applyStyleToLine } from './subtitles.js';
 import { seek } from './player.js';
 import { icon } from '../icons.js';
+import { toast } from '../dialogs.js';
 import { VOICES, changeVoice, normalize, denoise, detectBeats, splitVocals } from './audiotools.js';
 
 let root;
@@ -149,6 +150,17 @@ function projectPanel() {
   select(bg, 'Type', [['color', 'Couleur unie'], ['blur', 'Flou de la vidéo (idéal en vertical)']], () => p.background.type, (v) => (p.background.type = v), true);
   color(bg, 'Couleur', () => p.background.color, (v) => (p.background.color = v));
   if (p.background.type === 'blur') slider(bg, 'Intensité du flou', () => p.background.blur || 30, (v) => (p.background.blur = v), 5, 80);
+  // chapitres YouTube : un marqueur (touche M) = un chapitre
+  const ch = section('Chapitres YouTube', false);
+  const ta = el('textarea', 'mt-textarea');
+  ta.value = youtubeChapters();
+  ta.readOnly = true;
+  ta.rows = Math.min(8, ta.value.split('\n').length + 1);
+  ch.appendChild(ta);
+  const r = el('div', 'mt-btnrow');
+  button(r, `${icon('copy', 14)} Copier`, async () => { try { await navigator.clipboard.writeText(ta.value); toast('Chapitres copiés : colle-les dans la description de ta vidéo YouTube', 'ok'); } catch { ta.select(); } });
+  ch.appendChild(r);
+  ch.appendChild(el('p', 'mt-tip', escapeHtml(p.markers.length ? 'Chaque marqueur devient un chapitre. Colle ce texte dans la description YouTube, puis renomme les chapitres. YouTube en demande au moins 3, de 10 s minimum.' : 'Ajoute des marqueurs aux moments clés (touche M) : chacun deviendra un chapitre de ta vidéo YouTube.')));
   const tip = el('p', 'mt-tip', 'Astuce : sélectionne un clip dans la timeline pour voir tous ses réglages (taille, couleurs, animations, son…).');
   root.appendChild(tip);
 }
@@ -246,6 +258,8 @@ function clipPanel(c, count) {
     button(quick, 'Plein cadre', () => { c.fit = 'cover'; tf.scale = 1; tf.x = 0.5; tf.y = 0.5; tf.rotation = 0; done(); render(); });
     button(quick, 'Réinitialiser', () => { c.transform = TRANSFORM(); done(); render(); });
     s.appendChild(quick);
+    // mises en page rapides : écran partagé, quarts, incrustation (image dans l'image)
+    select(s, 'Mise en page', [['', 'Choisir…'], ...Object.entries(LAYOUTS).map(([id, [label]]) => [id, label])], () => '', (v) => { if (v) layoutClip(c, v); }, true);
     if (['video', 'image', 'gif', 'anim'].includes(c.type)) {
       const cr = section('Recadrage', false);
       for (const [k, lab] of [['l', 'Gauche'], ['r', 'Droite'], ['t', 'Haut'], ['b', 'Bas']]) slider(cr, lab, () => c.crop[k] * 100, (v) => (c.crop[k] = Math.min(0.95, v / 100)), 0, 90, 0.5, '%');

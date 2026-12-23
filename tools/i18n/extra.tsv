@@ -299,3 +299,29 @@ Déplace la tête de lecture puis bouge, agrandis, tourne ou change l’opacité
 Pose une image clé, avance la tête de lecture, puis modifie la position, la taille, la rotation, l’opacité ou le volume : le clip s’animera entre les deux.	Set a keyframe, move the playhead forward, then change the position, size, rotation, opacity or volume: the clip will animate between the two.
 Place la tête de lecture sur ce clip pour poser une image clé.	Put the playhead on this clip to set a keyframe.
 Image clé à {0}	Keyframe at {0}
+Mise en page	Layout
+Choisir…	Choose…
+Plein cadre	Full frame
+Moitié gauche	Left half
+Moitié droite	Right half
+Moitié haut	Top half
+Moitié bas	Bottom half
+Quart haut gauche	Top-left quarter
+Quart haut droit	Top-right quarter
+Quart bas gauche	Bottom-left quarter
+Quart bas droit	Bottom-right quarter
+Incrustation haut gauche	Picture-in-picture top left
+Incrustation haut droite	Picture-in-picture top right
+Incrustation bas gauche	Picture-in-picture bottom left
+Incrustation bas droite	Picture-in-picture bottom right
+Place la tête de lecture au milieu d’un clip	Put the playhead in the middle of a clip
+Début coupé jusqu’à la tête de lecture	Start trimmed up to the playhead
+Fin coupée à partir de la tête de lecture	End trimmed from the playhead
+Couper le début / la fin du clip jusqu’à la tête de lecture	Trim the clip's start / end to the playhead
+Chapitres YouTube	YouTube chapters
+Introduction	Intro
+Chapitre	Chapter
+Copier	Copy
+Chapitres copiés : colle-les dans la description de ta vidéo YouTube	Chapters copied: paste them into your YouTube video description
+Chaque marqueur devient un chapitre. Colle ce texte dans la description YouTube, puis renomme les chapitres. YouTube en demande au moins 3, de 10 s minimum.	Each marker becomes a chapter. Paste this text into the YouTube description, then rename the chapters. YouTube needs at least 3, 10 s minimum each.
+Ajoute des marqueurs aux moments clés (touche M) : chacun deviendra un chapitre de ta vidéo YouTube.	Add markers at key moments (M key): each one becomes a chapter of your YouTube video.

@@ -2,7 +2,7 @@ import { tr } from '../i18n.js';
 // Mode Montage : opérations d'édition (ajout, découpe, suppression, duplication, vitesse, pistes…)
 import {
   M, makeClip, makeTrack, TEXT_DEFAULT, clipById, mediaById, freeStart, clipEnd, commit, emitChange, selectedClips,
-  trackById, clipsOn, kindFor, mediaLength, keyAt,
+  trackById, clipsOn, kindFor, mediaLength, keyAt, editTarget,
 } from './model.js';
 import { addMedia } from './media.js';
 import { elementFor } from './engine.js';
@@ -297,3 +297,71 @@ export function toggleMarker(t = M.time) {
   commit();
 }
 export { clipById };
+
+// ---------------------------------------------------------- mises en page rapides (écran partagé, incrustation)
+// zone [x, y, largeur, hauteur] en fraction de l'image
+export const LAYOUTS = {
+  full: ['Plein cadre', [0, 0, 1, 1]],
+  left: ['Moitié gauche', [0, 0, 0.5, 1]], right: ['Moitié droite', [0.5, 0, 0.5, 1]],
+  top: ['Moitié haut', [0, 0, 1, 0.5]], bottom: ['Moitié bas', [0, 0.5, 1, 0.5]],
+  q1: ['Quart haut gauche', [0, 0, 0.5, 0.5]], q2: ['Quart haut droit', [0.5, 0, 0.5, 0.5]],
+  q3: ['Quart bas gauche', [0, 0.5, 0.5, 0.5]], q4: ['Quart bas droit', [0.5, 0.5, 0.5, 0.5]],
+  pip1: ['Incrustation haut gauche', [0.03, 0.04, 0.3, 0.3]], pip2: ['Incrustation haut droite', [0.67, 0.04, 0.3, 0.3]],
+  pip3: ['Incrustation bas gauche', [0.03, 0.66, 0.3, 0.3]], pip4: ['Incrustation bas droite', [0.67, 0.66, 0.3, 0.3]],
+};
+/** Place un clip dans une zone : une vidéo ou une image la remplit exactement (recadrée au besoin, jamais déformée) */
+export function layoutClip(c, id) {
+  const L = LAYOUTS[id];
+  if (!L) return;
+  const p = M.project, W = p.width, H = p.height, [fx, fy, fw, fh] = L[1];
+  const tf = editTarget(c), rw = fw * W, rh = fh * H;
+  tf.x = fx + fw / 2;
+  tf.y = fy + fh / 2;
+  tf.rotation = 0;
+  const m = c.media && mediaById(c.media);
+  if (m?.width && m?.height && ['video', 'image', 'gif', 'anim'].includes(c.type)) {
+    c.fit = 'contain';
+    const b0 = Math.min(W / m.width, H / m.height);
+    const scale = Math.max(rw / (m.width * b0), rh / (m.height * b0));
+    const kx = Math.min(1, rw / (m.width * b0 * scale)), ky = Math.min(1, rh / (m.height * b0 * scale));
+    c.crop = { l: (1 - kx) / 2, r: (1 - kx) / 2, t: (1 - ky) / 2, b: (1 - ky) / 2 };
+    tf.scale = scale;
+  } else if (c.type === 'color') {
+    // un fond de couleur : la zone exacte
+    c.fit = 'fill';
+    tf.scale = 1;
+  }
+}
+
+// ---------------------------------------------------------- rognage à la tête de lecture (Q / W, comme dans Premiere)
+/** side 'start' : le clip commence à la tête de lecture · 'end' : il s'arrête à la tête de lecture */
+export function trimTo(side, t = M.time) {
+  let targets = selectedClips().filter((c) => t > c.start + 0.02 && t < clipEnd(c) - 0.02);
+  if (!targets.length) targets = M.project.clips.filter((c) => t > c.start + 0.02 && t < clipEnd(c) - 0.02 && !trackById(c.track)?.locked);
+  if (!targets.length) return toast('Place la tête de lecture au milieu d’un clip');
+  for (const c of targets) {
+    if (side === 'start') {
+      const cut = t - c.start;
+      c.start = t;
+      c.duration -= cut;
+      c.in += cut * c.speed;
+      c.fadeIn = Math.min(c.fadeIn, c.duration / 2);
+      if (c.keys?.length) {
+        const v = keyAt(c, cut);
+        c.keys = [{ ...v, t: 0 }, ...c.keys.filter((k) => k.t > cut + 1e-6).map((k) => ({ ...k, t: +(k.t - cut).toFixed(3) }))];
+      }
+    } else {
+      c.duration = t - c.start;
+      c.fadeOut = Math.min(c.fadeOut, c.duration / 2);
+    }
+  }
+  commit();
+  toast(side === 'start' ? 'Début coupé jusqu’à la tête de lecture' : 'Fin coupée à partir de la tête de lecture');
+}
+
+/** Chapitres YouTube (00:00 Intro…) à partir des marqueurs */
+export function youtubeChapters() {
+  const fmt = (s) => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
+  const times = [0, ...M.project.markers.filter((m) => m >= 1)].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
+  return times.map((t, i) => `${fmt(t)} ${i === 0 ? tr('Introduction') : tr('Chapitre') + ' ' + (i + 1)}`).join('\n');
+}

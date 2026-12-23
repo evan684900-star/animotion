@@ -780,6 +780,8 @@ window.addEventListener('keydown', (e) => {
       case 'Home': seek(0); break;
       case 'End': seek(projectDuration()); break;
       case 'm': case 'M': E.toggleMarker(); break;
+      case 'q': case 'Q': E.trimTo('start'); break;
+      case 'w': case 'W': E.trimTo('end'); break;
       case 'l': case 'L': M.loop = !M.loop; renderControls(); toast(M.loop ? 'Lecture en boucle' : 'Boucle désactivée'); break;
       case 't': case 'T': E.addText('titre'); break;
       case 'Escape':
@@ -807,7 +809,7 @@ function showMontageHelp() {
     ['Espace / K', 'Lecture / pause'], ['← / →', 'Image précédente / suivante (Maj : 1 s)'], ['Origine / Fin', 'Début / fin du montage'],
     ['S ou Ctrl+B', 'Couper à la tête de lecture'], ['Suppr', 'Supprimer (Maj+Suppr : supprimer et resserrer)'],
     ['Ctrl+D', 'Dupliquer'], ['Ctrl+C / X / V', 'Copier / couper / coller'], ['Ctrl+A', 'Tout sélectionner'], ['Échap', 'Désélectionner'],
-    ['M', 'Marqueur'], ['L', 'Lecture en boucle'], ['T', 'Ajouter un titre'], ['+ / −', 'Zoom de la timeline (ou Ctrl + molette)'],
+    ['M', 'Marqueur'], ['Q / W', 'Couper le début / la fin du clip jusqu’à la tête de lecture'], ['L', 'Lecture en boucle'], ['T', 'Ajouter un titre'], ['+ / −', 'Zoom de la timeline (ou Ctrl + molette)'],
     ['Ctrl+I', 'Importer des médias'], ['Ctrl+S', 'Enregistrer (Ctrl+Maj+S : sous)'], ['Ctrl+E', 'Exporter'], ['Ctrl+Z / Y', 'Annuler / rétablir'],
     ['Aperçu', 'Glisse un clip pour le déplacer, les coins pour la taille, le rond pour tourner (Maj : par 15°, Alt : sans aimant)'],
     ['Ctrl + molette', 'Sur l’aperçu : taille du clip sélectionné'], ['Timeline', 'Glisse les bords d’un clip pour le raccourcir, Maj+clic pour en sélectionner plusieurs'],
