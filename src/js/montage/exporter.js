@@ -9,7 +9,7 @@ import { modal, toast, progress } from '../dialogs.js';
 import { el, escapeHtml, makeCanvas, canvasToBytes, sleep } from '../util.js';
 import { store } from '../state.js';
 import { icon } from '../icons.js';
-import { fixWebmDuration } from './webm.js';
+import { fixWebmDuration, recorderToDisk } from './webm.js';
 import { encodeVideo, renderFrames, fastAvailable, Cancelled } from './fastexport.js';
 import { creditsNeeded, showCredits } from './online.js';
 
@@ -206,9 +206,18 @@ export async function exportVideoRealtime(o) {
     master.connect(dest);
     tracks.push(...dest.stream.getAudioTracks());
   }
+  // dans l'appli : écrit dans le fichier au fil de l'enregistrement (rien n'est gardé en mémoire)
+  const name = `${safe()}.${o.kind}`;
+  let path = null, disk = null;
+  if (isTauri) {
+    path = await pickSavePath(name, [{ name: `Vidéo ${o.kind.toUpperCase()}`, extensions: [o.kind] }], forcedPath);
+    if (!path) { if (dest) master.disconnect(dest); return toast('Export annulé'); }
+    await writeAt(path, new Uint8Array(0), 0, true);
+    disk = recorderToDisk((b, at) => writeAt(path, b, at), mime.includes('webm'));
+  }
   const rec = new MediaRecorder(new MediaStream(tracks), { mimeType: mime, videoBitsPerSecond: o.bitrate, audioBitsPerSecond: 192000 });
   const chunks = [];
-  rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  rec.ondataavailable = (e) => e.data.size && (disk ? disk.push(e.data) : chunks.push(e.data));
   const stopped = new Promise((r) => (rec.onstop = r));
   let cancelled = false;
   const pr = progress('Export vidéo (temps réel)', { onCancel: () => (cancelled = true) });
@@ -239,15 +248,21 @@ export async function exportVideoRealtime(o) {
   await stopped;
   if (dest) master.disconnect(dest);
   if (cancelled) {
+    await disk?.finish(0).catch(() => {});
     pr.close();
     return toast('Export annulé');
   }
   pr.set(1, 'Enregistrement du fichier…');
+  if (disk) {
+    try { await disk.finish(len * 1000); } finally { pr.close(); }
+    toast(`Exporté : ${name}`, 'ok', 2600);
+    return path;
+  }
   const blob = new Blob(chunks, { type: mime });
   let bytes = new Uint8Array(await blob.arrayBuffer());
   if (mime.includes('webm')) bytes = fixWebmDuration(bytes, len * 1000);
   pr.close();
-  return save(bytes, `${safe()}.${o.kind}`, `Vidéo ${o.kind.toUpperCase()}`, o.kind);
+  return save(bytes, name, `Vidéo ${o.kind.toUpperCase()}`, o.kind);
 }
 
 export async function exportGif(o) {

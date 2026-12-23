@@ -84,3 +84,29 @@ export function fixWebmDuration(bytes, ms) {
   } catch {}
   return bytes;
 }
+
+/**
+ * Enregistrement en temps réel (MediaRecorder) écrit sur le disque au fil de l'eau, au lieu de tout garder en mémoire.
+ * WebM : l'en-tête reçoit tout de suite une durée provisoire (même taille), réécrite à la fin avec la vraie durée.
+ * write(octets, position) écrit dans le fichier.
+ */
+export function recorderToDisk(write, webm) {
+  let pos = 0, head = null, q = Promise.resolve(), error = null;
+  return {
+    push(blob) {
+      q = q.then(async () => {
+        let b = new Uint8Array(await blob.arrayBuffer());
+        if (webm && !head) b = head = fixWebmDuration(b, 0);
+        await write(b, pos);
+        pos += b.length;
+      }).catch((e) => { error ||= e; });
+      return q;
+    },
+    async finish(ms) {
+      await q;
+      if (error) throw error;
+      if (webm && head) await write(fixWebmDuration(head, ms), 0);
+      return pos;
+    },
+  };
+}

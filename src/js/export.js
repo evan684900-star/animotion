@@ -7,6 +7,7 @@ import { progress, toast } from './dialogs.js';
 import { commitFloating } from './tools.js';
 import { backupNow } from './recovery.js';
 import { canvasToBytes, makeCanvas, sleep } from './util.js';
+import { fixWebmDuration, recorderToDisk } from './montage/webm.js';
 
 export const baseName = () => (app.fileName && app.fileName !== 'Sans titre' ? app.fileName : 'animation').replace(/[\\/:*?"<>|]/g, '_');
 
@@ -280,9 +281,18 @@ function exportVideoRealtime(kind, over, pr) {
     const ctx = c.getContext('2d');
     const stream = c.captureStream(0);
     const track = stream.getVideoTracks()[0];
+    // dans l'appli : écrit dans le fichier au fil de l'enregistrement (rien n'est gardé en mémoire)
+    const name = `${o.prefix}.${kind}`;
+    let path = null, disk = null;
+    if (isTauri) {
+      path = await pickSavePath(name, [{ name: `Vidéo ${kind.toUpperCase()}`, extensions: [kind] }], target);
+      if (!path) return null;
+      await writeAt(path, new Uint8Array(0), 0, true);
+      disk = recorderToDisk((b, at) => writeAt(path, b, at), mime.includes('webm'));
+    }
     const rec = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12_000_000 });
     const chunks = [];
-    rec.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+    rec.ondataavailable = (e) => e.data.size && (disk ? disk.push(e.data) : chunks.push(e.data));
     const done = new Promise((r) => (rec.onstop = r));
     const draw = (k) => {
       ctx.fillStyle = fill;
@@ -292,11 +302,13 @@ function exportVideoRealtime(kind, over, pr) {
     };
     const repeat = Math.max(1, Math.min(50, Math.round(o.repeat)));
     const total = list.length * repeat;
-    rec.start();
+    rec.start(disk ? 1000 : undefined); // un morceau par seconde vers le disque
+    let total_ms = 0;
     for (let r = 0, step = 0; r < repeat; r++) {
       for (let k = 0; k < list.length; k++, step++) {
         draw(k);
         pr.set(step / total, `Enregistrement en temps réel… ${step + 1}/${total}`);
+        total_ms += d.duration(list[k]) / o.speed;
         await sleep(d.duration(list[k]) / o.speed);
       }
     }
@@ -304,7 +316,15 @@ function exportVideoRealtime(kind, over, pr) {
     await sleep(50);
     rec.stop();
     await done;
+    if (disk) {
+      await disk.finish(total_ms);
+      lastSaved = path;
+      toast(`Exporté : ${name}`, 'ok');
+      return path;
+    }
     const blob = new Blob(chunks, { type: mime });
-    return save(new Uint8Array(await blob.arrayBuffer()), `${o.prefix}.${kind}`, `Vidéo ${kind.toUpperCase()}`, kind);
+    let bytes = new Uint8Array(await blob.arrayBuffer());
+    if (mime.includes('webm')) bytes = fixWebmDuration(bytes, total_ms);
+    return save(bytes, name, `Vidéo ${kind.toUpperCase()}`, kind);
   })();
 }
