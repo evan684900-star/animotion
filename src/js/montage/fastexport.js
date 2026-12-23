@@ -245,9 +245,15 @@ export async function encodeVideo(o, { onProgress, isCancelled }) {
   const vCodec = await B.getFirstEncodableVideoCodec(VIDEO_CODECS[o.kind], { width: o.W, height: o.H, bitrate: o.bitrate, frameRate: o.fps });
   if (!vCodec) return null;
   const aCodec = o.sound && typeof AudioEncoder === 'function' ? await B.getFirstEncodableAudioCodec(AUDIO_CODECS[o.kind], { numberOfChannels: 2, sampleRate: SR, bitrate: 192e3 }) : null;
+  // o.write(octets, position) : la vidéo part dans le fichier au fil de l'export (rien n'est gardé en mémoire).
+  // Sans lui (version navigateur) : tout le fichier en mémoire, comme avant.
+  let pending = Promise.resolve();
+  const target = o.write
+    ? new B.StreamTarget(new WritableStream({ write: (ch) => (pending = pending.then(() => o.write(ch.data, ch.position))) }), { chunked: true, chunkSize: 8 * 1024 * 1024 })
+    : new B.BufferTarget();
   const output = new B.Output({
-    format: o.kind === 'mp4' ? new B.Mp4OutputFormat({ fastStart: 'in-memory' }) : new B.WebMOutputFormat(),
-    target: new B.BufferTarget(),
+    format: o.kind === 'mp4' ? new B.Mp4OutputFormat({ fastStart: o.write ? false : 'in-memory' }) : new B.WebMOutputFormat(),
+    target,
   });
   const cv = makeCanvas(o.W, o.H);
   const video = new B.CanvasSource(cv, { codec: vCodec, bitrate: o.bitrate, keyFrameInterval: 2 });
@@ -273,9 +279,11 @@ export async function encodeVideo(o, { onProgress, isCancelled }) {
     video.close();
     onProgress?.(0.99, 'Finalisation du fichier…');
     await output.finalize();
+    await pending;
   } catch (e) {
     await output.cancel().catch(() => {});
     throw e;
   }
+  if (o.write) return { written: true, codec: vCodec, audio: aCodec };
   return { bytes: new Uint8Array(output.target.buffer), codec: vCodec, audio: aCodec };
 }

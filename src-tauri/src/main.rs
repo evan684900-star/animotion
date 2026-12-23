@@ -41,6 +41,13 @@ fn write_file(request: Request<'_>) -> Result<(), String> {
             if let Some(parent) = std::path::Path::new(&path).parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
+            // x-offset : écrit à cette position (export vidéo écrit au fil de l'eau : l'en-tête MP4 est complété à la fin)
+            if let Some(off) = request.headers().get("x-offset").and_then(|v| v.to_str().ok()).and_then(|v| v.parse::<u64>().ok()) {
+                use std::io::{Seek, SeekFrom, Write};
+                let mut f = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path).map_err(|e| e.to_string())?;
+                f.seek(SeekFrom::Start(off)).map_err(|e| e.to_string())?;
+                return f.write_all(bytes).map_err(|e| e.to_string());
+            }
             // x-append : ajoute au bout du fichier (gros fichiers envoyés par morceaux, sans tout charger en mémoire)
             if request.headers().get("x-append").is_some() {
                 use std::io::Write;
@@ -429,7 +436,17 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
                 Some(COREWEBVIEW2_PROCESS_FAILED_REASON_TERMINATED) => "arrêté par un autre programme ou par Windows",
                 Some(COREWEBVIEW2_PROCESS_FAILED_REASON_LAUNCH_FAILED) => "n'a pas pu démarrer",
                 Some(COREWEBVIEW2_PROCESS_FAILED_REASON_PROFILE_DELETED) => "dossier de données supprimé",
-                _ => "raison inconnue",
+                // WebView2 ne donne souvent pas la raison : le code de sortie de Chromium, lui, la dit
+                _ => match code.map(|c| c as u32) {
+                    Some(0xE000_0008) => "manque de mémoire",
+                    Some(0xC000_0017) | Some(0xC000_012D) => "manque de mémoire",
+                    Some(0xC000_00FD) => "dépassement de pile",
+                    Some(0xC000_0005) => "accès mémoire invalide",
+                    Some(0xC000_0409) => "erreur fatale du moteur",
+                    Some(0xC000_001D) => "instruction non prise en charge",
+                    Some(0x8000_0003) => "erreur interne du moteur",
+                    _ => "raison inconnue",
+                },
             };
             if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_EXITED {
                 // vrai plantage de l'affichage : on recharge (une appli qui rame n'est jamais rechargée)

@@ -3,7 +3,7 @@ import { M, projectDuration, fmtTime } from './model.js';
 import { renderFrame, hooks } from './engine.js';
 import { audio, syncMedia, settle, pause } from './player.js';
 import { encodeGIF } from '../gif.js';
-import { saveFile, logActivity } from '../platform.js';
+import { saveFile, logActivity, isTauri, pickSavePath, writeAt } from '../platform.js';
 import { backupNow } from '../recovery.js';
 import { modal, toast, progress } from '../dialogs.js';
 import { el, escapeHtml, makeCanvas, canvasToBytes, sleep } from '../util.js';
@@ -128,6 +128,17 @@ export async function exportToPath(path, fn) {
   forcedPath = path;
   try { return await fn(); } finally { forcedPath = null; }
 }
+// l'export image par image a échoué : on le dit clairement (journal + message), car le temps réel peut sauter des images
+function realtimeFallback(path, o, why) {
+  logActivity(`Montage : export image par image impossible (${why}), enregistrement en temps réel`);
+  toast(`Export image par image impossible (${why}) : enregistrement en temps réel à la place. Des images peuvent sauter si le PC rame.`, 'error', 8000);
+  return withPath(path, () => exportVideoRealtime(o));
+}
+// export en temps réel après l'export rapide : il réutilise le fichier déjà choisi (pas de deuxième fenêtre)
+async function withPath(path, fn) {
+  if (!path || forcedPath) return fn();
+  return exportToPath(path, fn);
+}
 async function save(bytes, name, label, ext, extra = '') {
   const path = await saveFile(bytes, name, [{ name: label, extensions: [ext] }], forcedPath);
   if (path) toast(`Exporté : ${name}${extra}`, 'ok', extra ? 6000 : 2600);
@@ -146,23 +157,36 @@ export async function exportVideo(o) {
   const p = M.project;
   const W = even(p.width * o.scale), H = even(p.height * o.scale);
   let cancelled = false;
-  const pr = progress('Export vidéo', { onCancel: () => (cancelled = true) });
-  pr.set(0, 'Préparation de l’export rapide…');
+  // dans l'appli : on choisit le fichier d'abord, puis la vidéo y est écrite au fil de l'export
+  // (avant, tout le film restait en mémoire jusqu'à la fin, puis était recopié : manque de mémoire sur un long film)
+  const name = `${safe()}.${o.kind}`;
+  let path = null;
+  if (isTauri && fastAvailable()) {
+    path = await pickSavePath(name, [{ name: `Vidéo ${o.kind.toUpperCase()}`, extensions: [o.kind] }], forcedPath);
+    if (!path) return toast('Export annulé');
+  }
+  const pr2 = progress('Export vidéo', { onCancel: () => (cancelled = true) });
+  pr2.set(0, 'Préparation de l’export rapide…');
   const t0 = performance.now();
   let res;
   try {
-    res = await encodeVideo({ ...o, W, H }, { isCancelled: () => cancelled, onProgress: (q, s) => pr.set(q, etape(s)) });
+    if (path) await writeAt(path, new Uint8Array(0), 0, true);
+    res = await encodeVideo({ ...o, W, H, ...(path ? { write: (bytes, pos) => writeAt(path, bytes, pos) } : {}) }, { isCancelled: () => cancelled, onProgress: (q, s) => pr2.set(q, etape(s)) });
   } catch (e) {
-    pr.close();
+    pr2.close();
     if (e instanceof Cancelled) return toast('Export annulé');
     console.error(e);
-    toast(`Export rapide impossible (${e.message || e}) : export en temps réel à la place`, 'error', 6000);
-    return exportVideoRealtime(o);
+    return realtimeFallback(path, o, e.message || String(e));
   }
-  pr.close();
-  if (!res) return exportVideoRealtime(o);
+  pr2.close();
+  if (!res) return realtimeFallback(path, o, fastAvailable() ? `aucun encodeur ${o.kind.toUpperCase()} disponible` : 'encodeur vidéo absent');
   const took = (performance.now() - t0) / 1000;
-  return save(res.bytes, `${safe()}.${o.kind}`, `Vidéo ${o.kind.toUpperCase()}`, o.kind, ` en ${dureeTxt(took)} (${vitesseTxt((o.to - o.from) / took)})`);
+  const extra = ` en ${dureeTxt(took)} (${vitesseTxt((o.to - o.from) / took)})`;
+  if (res.written) {
+    toast(`Exporté : ${name}${extra}`, 'ok', 6000);
+    return path;
+  }
+  return save(res.bytes, name, `Vidéo ${o.kind.toUpperCase()}`, o.kind, extra);
 }
 
 /** Ancien export : on lit le montage et on l'enregistre pendant la lecture (aussi long que la vidéo) */

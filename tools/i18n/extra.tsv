@@ -328,3 +328,9 @@ Ajoute des marqueurs aux moments clés (touche M) : chacun deviendra un chapitre
 « {0} » : l’image de cette vidéo ne peut pas être lue sur ce PC (souvent le format HEVC / H.265 des téléphones) : elle restera noire. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.	“{0}”: this video's picture can't be read on this PC (often the HEVC / H.265 format from phones): it will stay black. Convert it to MP4 H.264, or install Microsoft's “HEVC Video” extension.
 Image illisible (format HEVC ?) · {0}	Unreadable picture (HEVC format?) · {0}
 Le son de cette vidéo se lit, mais pas son image : souvent le format HEVC / H.265 des téléphones. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.	This video's sound plays but not its picture: often the HEVC / H.265 format from phones. Convert it to MP4 H.264, or install Microsoft's “HEVC Video” extension.
+Encodage image par image… {0}/{1}	Encoding frame by frame… {0}/{1}
+Finalisation du fichier…	Finalizing the file…
+Encodage image par image impossible sur ce PC : enregistrement en temps réel (des images peuvent sauter si le PC rame)	Frame-by-frame encoding isn’t possible on this PC: recording in real time instead (frames may be skipped if the PC is slow)
+Export image par image impossible ({0}) : enregistrement en temps réel à la place. Des images peuvent sauter si le PC rame.	Frame-by-frame export failed ({0}): recording in real time instead. Frames may be skipped if the PC is slow.
+aucun encodeur {0} disponible	no {0} encoder available
+encodeur vidéo absent	no video encoder

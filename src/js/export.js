@@ -2,7 +2,7 @@ import { app, store } from './state.js';
 import { compositeFrame } from './render.js';
 import { encodeGIF } from './gif.js';
 import { makeZip } from './zip.js';
-import { saveFile, logActivity } from './platform.js';
+import { saveFile, logActivity, isTauri, pickSavePath, writeAt } from './platform.js';
 import { progress, toast } from './dialogs.js';
 import { commitFloating } from './tools.js';
 import { backupNow } from './recovery.js';
@@ -172,22 +172,110 @@ export const videoMime = (kind) =>
       ).find((t) => MediaRecorder.isTypeSupported(t))
     : null;
 
+let MB = null;
+const mediabunny = async () => (MB ||= await import('./vendor/mediabunny.min.mjs'));
+const VCODECS = { mp4: ['avc', 'hevc', 'vp9', 'av1'], webm: ['vp9', 'vp8', 'av1'] };
+
+/**
+ * Export vidéo image par image : chaque frame est dessinée puis encodée l'une après l'autre, avec sa durée exacte.
+ * Avant, la vidéo était « filmée » en temps réel : toutes les frames étaient préparées en mémoire d'abord (des Go pour
+ * une grosse animation en bonne qualité, d'où les plantages), et des images sautaient quand le PC ramait.
+ * Dans l'appli, la vidéo est écrite dans le fichier au fil de l'export. Renvoie undefined si l'encodeur manque ici.
+ */
+async function encodeFrames(kind, o, pr) {
+  if (typeof VideoEncoder !== 'function') return undefined;
+  const B = await mediabunny();
+  const d = app.doc;
+  let [w, h] = outSize(o);
+  w += w % 2; // les vidéos veulent des dimensions paires
+  h += h % 2;
+  const bitrate = Math.round(Math.min(40e6, Math.max(4e6, w * h * 6)));
+  const codec = await B.getFirstEncodableVideoCodec(VCODECS[kind], { width: w, height: h, bitrate });
+  if (!codec) return undefined;
+  const name = `${o.prefix}.${kind}`;
+  let path = null;
+  if (isTauri) {
+    path = await pickSavePath(name, [{ name: `Vidéo ${kind.toUpperCase()}`, extensions: [kind] }], target);
+    if (!path) return null;
+    await writeAt(path, new Uint8Array(0), 0, true);
+  }
+  let pending = Promise.resolve();
+  const output = new B.Output({
+    format: kind === 'mp4' ? new B.Mp4OutputFormat({ fastStart: path ? false : 'in-memory' }) : new B.WebMOutputFormat(),
+    target: path
+      ? new B.StreamTarget(new WritableStream({ write: (ch) => (pending = pending.then(() => writeAt(path, ch.data, ch.position))) }), { chunked: true, chunkSize: 8 * 1024 * 1024 })
+      : new B.BufferTarget(),
+  });
+  const fill = o.transparent ? '#000000' : o.bg;
+  const c = makeCanvas(w, h);
+  const ctx = c.getContext('2d');
+  const video = new B.CanvasSource(c, { codec, bitrate, keyFrameInterval: 2 });
+  output.addVideoTrack(video);
+  await output.start();
+  try {
+    const list = indices(o);
+    const repeat = Math.max(1, Math.min(50, Math.round(o.repeat)));
+    const total = list.length * repeat;
+    let t = 0, step = 0, last = performance.now();
+    for (let r = 0; r < repeat; r++) {
+      for (const i of list) {
+        ctx.fillStyle = fill;
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(frameCanvas(i, o, fill), 0, 0); // une seule frame en mémoire à la fois
+        const dur = Math.max(1, d.duration(i)) / o.speed / 1000;
+        await video.add(t, dur);
+        t += dur;
+        step++;
+        if (performance.now() - last > 100) {
+          last = performance.now();
+          pr.set(step / total, `Encodage image par image… ${step}/${total}`);
+          await sleep(0);
+        }
+      }
+    }
+    video.close();
+    pr.set(1, 'Finalisation du fichier…');
+    await output.finalize();
+    await pending;
+  } catch (e) {
+    await output.cancel().catch(() => {});
+    throw e;
+  }
+  if (path) {
+    lastSaved = path;
+    toast(`Exporté : ${name}`, 'ok');
+    return path;
+  }
+  return save(new Uint8Array(output.target.buffer), name, `Vidéo ${kind.toUpperCase()}`, kind);
+}
+
 export function exportVideo(kind, over = {}) {
+  const o0 = exportOptions(over);
+  return guarded(`Export vidéo ${kind.toUpperCase()}`, async (pr) => {
+    const r = await encodeFrames(kind, o0, pr);
+    if (r !== undefined) return r;
+    // pas d'encodeur image par image sur ce PC : enregistrement en temps réel, en le disant clairement
+    logActivity('Export vidéo : encodeur image par image indisponible, enregistrement en temps réel');
+    toast('Encodage image par image impossible sur ce PC : enregistrement en temps réel (des images peuvent sauter si le PC rame)', 'error', 7000);
+    return exportVideoRealtime(kind, over, pr);
+  });
+}
+
+function exportVideoRealtime(kind, over, pr) {
   const mime = videoMime(kind);
   if (!mime) {
-    lastError = new Error(kind === 'mp4' ? 'MP4 non supporté sur ce système, essaie le WebM' : 'WebM non supporté ici');
-    toast(lastError.message, 'error', 4500);
-    return Promise.resolve(null);
+    throw new Error(kind === 'mp4' ? 'MP4 non supporté sur ce système, essaie le WebM' : 'WebM non supporté ici');
   }
   const o = exportOptions(over);
-  return guarded(`Export vidéo ${kind.toUpperCase()}`, async (pr) => {
+  return (async () => {
     const d = app.doc;
     let [w, h] = outSize(o);
     w += w % 2; // les vidéos veulent des dimensions paires
     h += h % 2;
     const fill = o.transparent ? '#000000' : o.bg;
     const list = indices(o);
-    const frames = list.map((i) => frameCanvas(i, o, fill));
+    // frames dessinées au moment voulu (jamais toutes en mémoire d'un coup)
+    const frameAt = (k) => frameCanvas(list[k], o, fill);
     const c = makeCanvas(w, h);
     const ctx = c.getContext('2d');
     const stream = c.captureStream(0);
@@ -199,7 +287,7 @@ export function exportVideo(kind, over = {}) {
     const draw = (k) => {
       ctx.fillStyle = fill;
       ctx.fillRect(0, 0, w, h);
-      ctx.drawImage(frames[k], 0, 0);
+      ctx.drawImage(frameAt(k), 0, 0);
       track.requestFrame?.();
     };
     const repeat = Math.max(1, Math.min(50, Math.round(o.repeat)));
@@ -218,5 +306,5 @@ export function exportVideo(kind, over = {}) {
     await done;
     const blob = new Blob(chunks, { type: mime });
     return save(new Uint8Array(await blob.arrayBuffer()), `${o.prefix}.${kind}`, `Vidéo ${kind.toUpperCase()}`, kind);
-  });
+  })();
 }

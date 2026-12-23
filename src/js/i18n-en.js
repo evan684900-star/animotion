@@ -796,7 +796,7 @@ export const EN = {
  "Enregistrement du fichier…": "Writing the file…",
  "décodage impossible": "can’t decode",
  "Mixage du son…": "Mixing the sound…",
- "Finalisation du fichier…": "Finishing the file…",
+ "Finalisation du fichier…": "Finalizing the file…",
  "Fondus": "Fades",
  "Fondu enchaîné": "Crossfade",
  "Fondu au noir": "Fade to black",
@@ -1589,6 +1589,8 @@ export const EN = {
  "Chaque marqueur devient un chapitre. Colle ce texte dans la description YouTube, puis renomme les chapitres. YouTube en demande au moins 3, de 10 s minimum.": "Each marker becomes a chapter. Paste this text into the YouTube description, then rename the chapters. YouTube needs at least 3, 10 s minimum each.",
  "Ajoute des marqueurs aux moments clés (touche M) : chacun deviendra un chapitre de ta vidéo YouTube.": "Add markers at key moments (M key): each one becomes a chapter of your YouTube video.",
  "Le son de cette vidéo se lit, mais pas son image : souvent le format HEVC / H.265 des téléphones. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.": "This video's sound plays but not its picture: often the HEVC / H.265 format from phones. Convert it to MP4 H.264, or install Microsoft's “HEVC Video” extension.",
+ "Encodage image par image impossible sur ce PC : enregistrement en temps réel (des images peuvent sauter si le PC rame)": "Frame-by-frame encoding isn’t possible on this PC: recording in real time instead (frames may be skipped if the PC is slow)",
+ "encodeur vidéo absent": "no video encoder",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -2337,6 +2339,18 @@ export const EN_PATTERNS = [
  [
   "Image illisible (format HEVC ?) · {0}",
   "Unreadable picture (HEVC format?) · {0}"
+ ],
+ [
+  "Encodage image par image… {0}/{1}",
+  "Encoding frame by frame… {0}/{1}"
+ ],
+ [
+  "Export image par image impossible ({0}) : enregistrement en temps réel à la place. Des images peuvent sauter si le PC rame.",
+  "Frame-by-frame export failed ({0}): recording in real time instead. Frames may be skipped if the PC is slow."
+ ],
+ [
+  "aucun encodeur {0} disponible",
+  "no {0} encoder available"
  ],
  [
   "Canevas : {0} ×",

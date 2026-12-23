@@ -31,6 +31,19 @@ export const joinPath = (a, ...parts) => parts.reduce((acc, x) => acc.replace(/[
 export const portableDir = (name) => (portable ? joinPath(portable.root, name) : null);
 const folderFor = (name) => (/\.animo$/i.test(name) ? 'Projets' : 'Exports');
 
+/** Appli : demande où enregistrer (sans rien écrire). Renvoie le chemin, ou null si annulé. */
+export async function pickSavePath(defaultName, filters, existingPath = null) {
+  if (!isTauri) return null;
+  await portableReady;
+  const defaultPath = portable ? joinPath(portableDir(folderFor(defaultName)), defaultName) : defaultName;
+  return existingPath || (await T.dialog.save({ defaultPath, filters: trFilters(filters) })) || null;
+}
+/** Appli : écrit des octets à une position du fichier (truncate : repart d'un fichier vide) */
+export async function writeAt(path, bytes, offset, truncate = false) {
+  if (truncate) await T.core.invoke('write_file', new Uint8Array(0), { headers: { 'x-path': encodeURIComponent(path) } });
+  if (bytes.length) await T.core.invoke('write_file', bytes, { headers: { 'x-path': encodeURIComponent(path), 'x-offset': String(offset) } });
+}
+
 export async function saveFile(bytes, defaultName, filters, existingPath = null) {
   if (isTauri) {
     await portableReady;
