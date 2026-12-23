@@ -204,19 +204,30 @@ pub fn run(context: tauri::Context<tauri::Wry>) {
         }
     });
     // vérifications
+    // Toutes les 30 minutes, et juste après la fermeture d'Animotion (une version sortie pendant qu'on travaillait
+    // s'installe ou est proposée tout de suite). Avant : toutes les 3 heures seulement, et beaucoup de versions passaient.
     std::thread::spawn(|| {
         std::thread::sleep(Duration::from_secs(90)); // pas de travail pendant le démarrage de Windows
+        let mut was_open = app_running();
+        let mut last = 0u64;
         loop {
             if !enabled() {
                 std::process::exit(0);
             }
-            check(false);
-            for _ in 0..18 {
-                std::thread::sleep(Duration::from_secs(600)); // 18 × 10 min = toutes les 3 heures
-                if !enabled() {
-                    std::process::exit(0);
+            let open = app_running();
+            if was_open && !open {
+                // l'appli vient d'être fermée : on la laisse finir (installation à la fermeture, copie de secours)
+                std::thread::sleep(Duration::from_secs(20));
+                if !app_running() {
+                    check(false);
+                    last = now();
                 }
+            } else if !open && now().saturating_sub(last) >= 30 * 60 {
+                check(false);
+                last = now();
             }
+            was_open = open;
+            std::thread::sleep(Duration::from_secs(60));
         }
     });
     // l'icône (pas de fenêtre : le moteur d'affichage n'est jamais démarré)
