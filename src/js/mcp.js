@@ -1066,7 +1066,7 @@ const READ_ONLY = /^(get_|list_|read_|job_status$|app_health$|montage_state$|mon
 const pct = (q) => Math.round(Math.max(0, Math.min(1, q || 0)) * 100);
 function jobInfo(j) {
   const base = { tache: j.id, outil: j.tool, duree_s: Math.round(((j.end || Date.now()) - j.start) / 1000) };
-  if (j.state === 'running') return { ...base, statut: 'en cours', avancement: `${pct(progressState.q)} %`, etape: progressState.text || undefined, conseil: 'Rappelle job_status dans 20 à 60 s.' };
+  if (j.state === 'running') return { ...base, statut: 'en cours', ...(progressState.open ? { avancement: `${pct(progressState.q)} %`, etape: progressState.text || undefined } : {}), conseil: 'Rappelle job_status dans 20 à 60 s.' };
   if (j.state === 'error') return { ...base, statut: 'échec', erreur: j.error };
   return { ...base, statut: 'terminé', resultat: j.result };
 }
@@ -1077,7 +1077,7 @@ export async function runTool(tool, args) {
     need(fn, `Outil inconnu : ${tool}`);
     if (runningJob && !READ_ONLY.test(tool)) {
       const i = jobInfo(runningJob);
-      throw new UserError(`Une tâche de fond est en cours (${i.outil}, tâche ${i.tache}, ${i.avancement}) : attends qu'elle finisse avant d'enregistrer ou de modifier quoi que ce soit (suis-la avec job_status).`);
+      throw new UserError(`Une tâche de fond est en cours (${i.outil}, tâche ${i.tache}${i.avancement ? ', ' + i.avancement : ''}) : attends qu'elle finisse avant d'enregistrer ou de modifier quoi que ce soit (suis-la avec job_status).`);
     }
     if (BACKGROUND.has(tool)) return await runJob(tool, fn, args || {});
     if (!KEEP_FLOATING.has(tool)) {
@@ -1086,24 +1086,35 @@ export async function runTool(tool, args) {
     }
     badge(tool);
     if (ghostOn() && GHOST_CLICK[tool]) await clickOn(GHOST_CLICK[tool]);
-    return await fn(args || {});
+    return await runJob(tool, fn, args || {});
   } catch (e) {
     return { content: [{ type: 'text', text: e instanceof UserError ? e.message : 'Erreur : ' + (e.message || e) }], isError: true };
   }
 }
 
+const sleepMs = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Fenêtres de question ouvertes dans l'appli (les barres de progression ne comptent pas) */
+const dialogs = () => [...document.querySelectorAll('#modalRoot .modal-overlay')].filter((o) => !o.querySelector('.progress'));
+const DIALOG_WAIT = () => globalThis.__dialogWait ?? 3000;
+const JOB_MAX = () => globalThis.__jobMax ?? 300000; // au-delà, une action ordinaire (pas un export) ne bloque plus les suivantes
+
+/** Lance une action et la surveille : Claude reçoit toujours une réponse rapide, même si l'action traîne ou attend un clic */
 async function runJob(tool, fn, args) {
-  commitFloating();
-  A.stopPlay();
-  badge(tool);
+  const isExport = BACKGROUND.has(tool);
+  if (isExport) {
+    commitFloating();
+    A.stopPlay();
+    badge(tool);
+  }
   const j = { id: ++jobSeq, tool, start: Date.now(), state: 'running' };
-  jobs.set(j.id, j);
-  runningJob = j;
+  const seen = new Set(dialogs());
+  let raw = null;
+  if (isExport) { jobs.set(j.id, j); runningJob = j; }
   const done = (async () => {
     try {
-      const r = await fn(args);
+      const r = (raw = await fn(args));
       if (r?.isError) { j.state = 'error'; j.error = r.content?.[0]?.text; }
-      else { j.state = 'done'; j.result = r?.content?.[0]?.text ? (() => { try { return JSON.parse(r.content[0].text); } catch { return r.content[0].text; } })() : r; }
+      else { j.state = 'done'; j.result = r?.content?.[0]?.text ? (() => { try { return JSON.parse(r.content[0].text); } catch { return r.content[0].text; } })() : isExport ? r : 'Terminé.'; }
     } catch (e) {
       j.state = 'error';
       j.error = e instanceof UserError ? e.message : 'Erreur : ' + (e.message || e);
@@ -1112,10 +1123,28 @@ async function runJob(tool, fn, args) {
       if (runningJob === j) runningJob = null;
     }
   })();
-  await Promise.race([done, new Promise((r) => setTimeout(r, JOB_WAIT()))]);
-  if (j.state === 'running') return text({ ...jobInfo(j), info: 'Cet export est long : il continue en arrière-plan.' });
-  if (j.state === 'error') return { content: [{ type: 'text', text: j.error }], isError: true };
-  return text(j.result);
+  let asked = 0, question = null;
+  while (j.state === 'running' && Date.now() - j.start < JOB_WAIT()) {
+    await Promise.race([done, sleepMs(300)]);
+    if (j.state !== 'running') break;
+    const box = dialogs().find((o) => !seen.has(o));
+    if (!box) asked = 0;
+    else if (!asked) asked = Date.now();
+    else if (Date.now() - asked >= DIALOG_WAIT()) { question = box.querySelector('h2')?.textContent || 'question'; break; }
+  }
+  if (j.state === 'error') return raw?.isError ? raw : { content: [{ type: 'text', text: j.error }], isError: true };
+  if (j.state === 'done') return isExport ? text(j.result) : raw;
+  // pas finie : elle continue en tâche de fond, suivie avec job_status
+  if (!isExport && !READ_ONLY.test(tool)) {
+    jobs.set(j.id, j);
+    runningJob ||= j;
+    setTimeout(() => { if (runningJob === j) runningJob = null; }, JOB_MAX());
+  }
+  if (question) {
+    return { content: [{ type: 'text', text: `Animotion affiche la fenêtre « ${question} » et l'action (${tool}) n'est pas finie : elle attend sans doute la réponse de l'utilisateur. Demande-lui d'y répondre dans Animotion${jobs.has(j.id) ? `, puis vérifie avec job_status (tâche ${j.id})` : ''}. Ne renvoie pas l'action.` }], isError: true };
+  }
+  if (!jobs.has(j.id)) return { content: [{ type: 'text', text: `${tool} prend trop de temps, sa réponse est abandonnée. Rien n'a été modifié : tu peux réessayer plus tard.` }], isError: true };
+  return text({ ...jobInfo(j), info: isExport ? 'Cet export est long : il continue en arrière-plan.' : "Cette action est longue : elle continue en arrière-plan. Ne la renvoie pas, suis-la avec job_status." });
 }
 
 export function initMcp() {
@@ -1123,6 +1152,8 @@ export function initMcp() {
   T.event
     .listen('mcp-call', async (ev) => {
       const { id, tool, args } = ev.payload || {};
+      // accusé de réception : false = l'appli a déjà répondu « occupée » à Claude, l'action ne doit donc plus se faire
+      if ((await T.core.invoke('mcp_ack', { id }).catch(() => true)) === false) return;
       const res = await runTool(tool, args);
       try {
         await T.core.invoke('mcp_reply', { id, payload: JSON.stringify(res) });

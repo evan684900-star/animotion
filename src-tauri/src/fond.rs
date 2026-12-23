@@ -80,7 +80,7 @@ fn hidden(cmd: &mut std::process::Command) -> &mut std::process::Command {
 }
 
 /// Animotion (la fenêtre) est-il ouvert ? (son numéro de processus est noté dans mcp.json au démarrage)
-fn app_running() -> bool {
+pub(crate) fn app_running() -> bool {
     let Some(pid) = std::fs::read_to_string(crate::mcp::data_dir().join("mcp.json"))
         .ok()
         .and_then(|t| serde_json::from_str::<Value>(&t).ok())

@@ -17,7 +17,7 @@
  },
  {
   "name": "job_status",
-  "description": "Suit une tâche de fond (export long). export et montage_export répondent au bout de 40 s maximum : si l'export n'est pas fini, ils renvoient un numéro de tâche et continuent en arrière-plan. job_status donne l'avancement, puis le résultat (fichier écrit) ou l'erreur. Pendant une tâche de fond, seules les lectures (get_*, list_*, montage_state…) sont permises.",
+  "description": "Suit une tâche de fond (export ou action longue). Toute action qui dépasse 40 s renvoie un numéro de tâche et continue en arrière-plan : ne la renvoie pas, suis-la ici. export et montage_export répondent au bout de 40 s maximum : si l'export n'est pas fini, ils renvoient un numéro de tâche et continuent en arrière-plan. job_status donne l'avancement, puis le résultat (fichier écrit) ou l'erreur. Pendant une tâche de fond, seules les lectures (get_*, list_*, montage_state…) sont permises.",
   "inputSchema": {
    "type": "object",
    "properties": {

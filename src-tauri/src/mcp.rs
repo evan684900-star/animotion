@@ -5,7 +5,7 @@
 //! (127.0.0.1 uniquement, protégé par un jeton secret écrit dans le dossier de données de l'appli).
 
 use serde_json::{json, Value};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -36,6 +36,8 @@ Si Animotion plante (écran noir, manque de mémoire…), tu en es prévenu dans
 #[derive(Default)]
 pub struct McpState {
     pending: Mutex<HashMap<u64, mpsc::Sender<String>>>,
+    /// actions que la fenêtre a bien reçues
+    acked: Mutex<HashSet<u64>>,
     next: AtomicU64,
 }
 
@@ -159,12 +161,12 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
     // Animotion vient d'être lancée (par Claude ou après un redémarrage) : on attend que la fenêtre écoute les actions.
     // Avant, l'action partait dans le vide pendant le démarrage : l'appli s'ouvrait mais ne faisait rien.
     let t0 = std::time::Instant::now();
-    while !UI_READY.load(Ordering::SeqCst) && t0.elapsed() < Duration::from_secs(60) {
+    while !UI_READY.load(Ordering::SeqCst) && t0.elapsed() < READY_WAIT {
         std::thread::sleep(Duration::from_millis(100));
     }
     if !UI_READY.load(Ordering::SeqCst) {
         crate::health::set_tool(None);
-        return write_http(&mut out, 200, &json!({ "content": [{ "type": "text", "text": "Animotion démarre encore (la fenêtre n'est pas prête après 1 minute). Réessaie dans un instant." }], "isError": true }).to_string());
+        return write_http(&mut out, 200, &json!({ "content": [{ "type": "text", "text": "Animotion démarre encore (la fenêtre n'est pas prête après 45 secondes). Réessaie dans un instant." }], "isError": true }).to_string());
     }
 
     // on transmet l'action à la fenêtre (JavaScript) et on attend sa réponse
@@ -173,10 +175,11 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
     let (tx, rx) = mpsc::channel();
     state.pending.lock().unwrap().insert(id, tx);
     let _ = app.emit("mcp-call", json!({ "id": id, "tool": req["tool"], "args": req["args"] }));
-    let answer = rx.recv_timeout(Duration::from_secs(600)).unwrap_or_else(|_| {
-        json!({ "content": [{ "type": "text", "text": "Animotion n'a pas répondu à temps." }], "isError": true }).to_string()
-    });
-    state.pending.lock().unwrap().remove(&id);
+    let answer = wait_answer(&state, id, &rx, ACK_WAIT, ANSWER_WAIT);
+    if let Err(why) = &answer {
+        crate::health::activity(&format!("{tool} : {why}"), "claude");
+    }
+    let answer = answer.unwrap_or_else(|why| json!({ "content": [{ "type": "text", "text": why }], "isError": true }).to_string());
     crate::health::set_tool(None);
     // plantage pas encore signalé à Claude : on le lui dit en tête de la réponse
     let answer = match crate::health::take_notice() {
@@ -190,6 +193,35 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
         None => answer,
     };
     write_http(&mut out, 200, &answer)
+}
+
+// Claude Desktop abandonne une action au bout de 4 minutes, sans savoir pourquoi : la somme de ces délais
+// (avec le lancement de l'appli, 30 s) doit rester en dessous. Avant, l'appli pouvait attendre 10 minutes.
+const READY_WAIT: Duration = Duration::from_secs(45);
+const ACK_WAIT: Duration = Duration::from_secs(20);
+const ANSWER_WAIT: Duration = Duration::from_secs(120);
+
+/// Attend la réponse de la fenêtre. Err(explication pour Claude) si elle est figée ou trop longue.
+fn wait_answer(state: &McpState, id: u64, rx: &mpsc::Receiver<String>, ack: Duration, total: Duration) -> Result<String, String> {
+    let first = rx.recv_timeout(ack);
+    let answer = match first {
+        Ok(a) => Ok(a),
+        Err(_) => {
+            // même verrou que mcp_ack : soit la fenêtre a pris l'action, soit elle ne la fera jamais
+            let mut pending = state.pending.lock().unwrap();
+            if !state.acked.lock().unwrap().contains(&id) {
+                pending.remove(&id);
+                return Err("Animotion est ouvert mais sa fenêtre est figée ou très occupée : l'action n'a PAS été faite. Attends un peu puis réessaie ; si ça recommence, regarde app_health.".into());
+            }
+            drop(pending);
+            rx.recv_timeout(total).map_err(|_| {
+                "Animotion a commencé cette action mais n'a pas répondu à temps : elle est peut-être encore en cours. Ne la renvoie pas tout de suite, vérifie d'abord avec get_state / montage_state (ou app_health).".to_string()
+            })
+        }
+    };
+    state.pending.lock().unwrap().remove(&id);
+    state.acked.lock().unwrap().remove(&id);
+    answer
 }
 
 /// Décode les %XX d'une adresse
@@ -346,6 +378,20 @@ pub fn mcp_ready() {
     UI_READY.store(true, Ordering::SeqCst);
 }
 
+/// La fenêtre a reçu l'action. Renvoie false si elle n'est plus attendue (il ne faut alors pas la faire).
+#[tauri::command]
+pub fn mcp_ack(state: tauri::State<'_, McpState>, id: u64) -> bool {
+    acknowledge(&state, id)
+}
+fn acknowledge(state: &McpState, id: u64) -> bool {
+    let pending = state.pending.lock().unwrap();
+    let ok = pending.contains_key(&id);
+    if ok {
+        state.acked.lock().unwrap().insert(id);
+    }
+    ok
+}
+
 /// Réponse de la fenêtre à une action de Claude
 #[tauri::command]
 pub fn mcp_reply(state: tauri::State<'_, McpState>, id: u64, payload: String) {
@@ -456,7 +502,12 @@ pub fn mcp_install() -> Result<Vec<String>, String> {
 
 pub fn run_bridge() {
     let stdin = std::io::stdin();
-    let mut stdout = std::io::stdout();
+    // une réponse = une ligne entière, même si deux arrivent en même temps
+    fn send(reply: &Value) {
+        let mut out = std::io::stdout().lock();
+        let _ = writeln!(out, "{reply}");
+        let _ = out.flush();
+    }
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
         if line.trim().is_empty() {
@@ -465,6 +516,11 @@ pub fn run_bridge() {
         let Ok(msg) = serde_json::from_str::<Value>(&line) else { continue };
         let Some(id) = msg.get("id").cloned() else { continue }; // notification : pas de réponse
         let method = msg["method"].as_str().unwrap_or("");
+        // suivi et carnet de santé : tout de suite, sans attendre la fin de l'action en cours
+        if method == "tools/call" && matches!(msg["params"]["name"].as_str(), Some("app_health" | "job_status")) {
+            std::thread::spawn(move || send(&json!({ "jsonrpc": "2.0", "id": id, "result": call_tool(&msg["params"]) })));
+            continue;
+        }
         let reply = match method {
             "initialize" => json!({ "jsonrpc": "2.0", "id": id, "result": {
                 "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
@@ -479,8 +535,7 @@ pub fn run_bridge() {
             "tools/call" => json!({ "jsonrpc": "2.0", "id": id, "result": call_tool(&msg["params"]) }),
             _ => json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": format!("méthode inconnue : {method}") } }),
         };
-        let _ = writeln!(stdout, "{reply}");
-        let _ = stdout.flush();
+        send(&reply);
     }
 }
 
@@ -515,12 +570,20 @@ pub fn focus_existing() -> bool {
     }
 }
 
+fn app_alive() -> bool {
+    #[cfg(windows)]
+    return crate::fond::app_running();
+    #[cfg(not(windows))]
+    true
+}
+
 fn forward(body: &Value) -> Result<Value, String> {
     // Animotion ouvert : on lui transmet l'action. S'il est là mais que l'appel échoue, on réessaie sur LA MÊME fenêtre
     // (avant, le pont lançait une 2e Animotion et Claude pilotait alors une autre fenêtre que celle de l'utilisateur).
     let mut problem: Option<String> = None;
-    for attempt in 0..6 {
-        if let Some((port, token)) = read_info() {
+    for attempt in 0..4 {
+        // processus disparu : inutile d'essayer de s'y connecter (Windows met 2 s à le refuser, à chaque essai)
+        if let Some((port, token)) = read_info().filter(|_| app_alive()) {
             match http_post(port, &token, body) {
                 Ok(v) => return Ok(v),
                 Err(PostError::NotRunning(_)) => {}
@@ -537,7 +600,7 @@ fn forward(body: &Value) -> Result<Value, String> {
         std::thread::sleep(Duration::from_millis(600));
     }
     if let Some(e) = problem {
-        return Err(format!("Animotion est ouvert mais n'a pas pu faire cette action ({e}). Réessaie ; si ça recommence, regarde app_health."));
+        return Err(format!("Animotion est ouvert mais n'a pas répondu à cette action ({e}). Vérifie d'abord avec get_state si elle a été faite avant de la renvoyer ; si ça recommence, regarde app_health."));
     }
     // Animotion n'est vraiment pas ouvert : on le lance et on attend qu'il soit prêt
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -577,7 +640,7 @@ fn http_post(port: u16, token: &str, body: &Value) -> Result<Value, PostError> {
     let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port));
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(2)).map_err(|e| PostError::NotRunning(e.to_string()))?;
     let failed = |e: String| PostError::Failed(e);
-    s.set_read_timeout(Some(Duration::from_secs(620))).ok();
+    s.set_read_timeout(Some(Duration::from_secs(200))).ok();
     let data = body.to_string();
     write!(
         s,
@@ -598,7 +661,33 @@ fn http_post(port: u16, token: &str, body: &Value) -> Result<Value, PostError> {
 
 #[cfg(test)]
 mod tests {
-    use super::{parse_range, url_decode};
+    use super::{acknowledge, mpsc, parse_range, url_decode, wait_answer, Duration, McpState};
+
+    #[test]
+    fn attente_des_reponses() {
+        let (court, long) = (Duration::from_millis(60), Duration::from_millis(200));
+        let st = McpState::default();
+        // fenêtre figée : échec rapide, et l'action est refusée si la fenêtre se réveille après
+        let (tx, rx) = mpsc::channel();
+        st.pending.lock().unwrap().insert(1, tx);
+        assert!(wait_answer(&st, 1, &rx, court, long).unwrap_err().contains("PAS été faite"));
+        assert!(!acknowledge(&st, 1));
+        // action reçue mais trop longue : on ne dit surtout pas qu'elle n'a pas été faite
+        let (tx, rx) = mpsc::channel();
+        st.pending.lock().unwrap().insert(2, tx);
+        assert!(acknowledge(&st, 2));
+        assert!(wait_answer(&st, 2, &rx, court, long).unwrap_err().contains("a commencé"));
+        // action reçue, réponse après le premier délai
+        let (tx, rx) = mpsc::channel();
+        st.pending.lock().unwrap().insert(3, tx.clone());
+        assert!(acknowledge(&st, 3));
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(120));
+            let _ = tx.send("ok".into());
+        });
+        assert_eq!(wait_answer(&st, 3, &rx, court, long).as_deref(), Ok("ok"));
+        assert!(st.pending.lock().unwrap().is_empty() && st.acked.lock().unwrap().is_empty());
+    }
     #[test]
     fn morceaux_et_adresses() {
         assert_eq!(parse_range("bytes=0-0", 100), Some((0, 0)));

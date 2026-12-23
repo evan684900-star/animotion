@@ -26,7 +26,16 @@ function cursor() {
 }
 const place = () => (cursor().style.transform = `translate(${pos.x}px, ${pos.y}px)`);
 const ease = (t) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
-const frame = () => new Promise((r) => requestAnimationFrame(r));
+// fenêtre cachée ou recouverte (par Claude Desktop par exemple) : l'écran n'est plus rafraîchi et requestAnimationFrame
+// ne répond jamais. La minuterie prend le relais, sinon l'action de Claude restait bloquée.
+let stalled = 0; // dernier rafraîchissement manqué : on n'attend plus l'écran pendant 5 s (personne ne regarde)
+const frame = () => {
+  if (Date.now() - stalled < 5000) return Promise.resolve();
+  return new Promise((r) => {
+    const t = setTimeout(() => { stalled = Date.now(); r(); }, 120);
+    requestAnimationFrame(() => { clearTimeout(t); r(); });
+  });
+};
 export const wait = (ms) => new Promise((r) => setTimeout(r, ms * f()));
 
 /** Déplace le curseur fantôme jusqu'à (x, y) en coordonnées écran */
@@ -39,7 +48,7 @@ export async function moveTo(x, y, ms = 220) {
     const e = ease(t);
     pos = { x: from.x + (x - from.x) * e, y: from.y + (y - from.y) * e };
     place();
-    if (t >= 1) break;
+    if (t >= 1 || Date.now() - stalled < 5000) break;
     await frame();
   }
 }

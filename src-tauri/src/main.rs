@@ -603,6 +603,7 @@ fn main() {
             close_ack,
             mcp::media_base,
             mcp::mcp_ready,
+            mcp::mcp_ack,
             launch_file,
             write_file,
             read_file,
