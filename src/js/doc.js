@@ -117,6 +117,10 @@ class CelStore extends Map {
     for (const k of super.keys()) this.forget(k);
     super.clear();
   }
+  /** Projet fermé : ses cels quittent la liste partagée des cels prêtes (la mémoire est rendue dès qu'il n'est plus utilisé) */
+  releaseHot() {
+    for (const k of super.keys()) this.forget(k);
+  }
 }
 
 let counter = 0;

@@ -311,7 +311,9 @@ export function setDoc(doc, meta = {}) {
   if (montageOpen()) hooks.montage.close(true);
   logActivity(`Projet ouvert : ${meta.name || 'Sans titre'} (${doc.mode}, ${doc.width}×${doc.height}, ${doc.frames.length} frames, ${doc.layers.length} calques)`);
   stopPlay();
+  const old = app.doc;
   app.doc = doc;
+  if (old && old !== doc) old.cels.releaseHot?.();
   app.playTag = null;
   app.mode = doc.mode;
   app.layerIndex = doc.layers.length - 1;
