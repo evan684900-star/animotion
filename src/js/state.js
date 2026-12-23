@@ -101,8 +101,11 @@ export const hooks = {
 /** Le mode montage est-il affiché ? */
 export const montageOpen = () => !!hooks.montage?.isOpen();
 
-export const curLayer = () => app.doc.layers[app.layerIndex];
-export const curFrame = () => app.doc.frames[app.frameIndex];
+// filet de sécurité : un numéro de calque ou de frame invalide (NaN, hors limites) est ramené dans les clous
+// au lieu de faire planter l'affichage en boucle
+const fixIndex = (v, n) => (Number.isInteger(v) && v >= 0 && v < n ? v : Math.max(0, Math.min(n - 1, Math.round(+v) || 0)));
+export const curLayer = () => app.doc.layers[(app.layerIndex = fixIndex(app.layerIndex, app.doc.layers.length))];
+export const curFrame = () => app.doc.frames[(app.frameIndex = fixIndex(app.frameIndex, app.doc.frames.length))];
 
 /** Numéro de version de ce qui est affiché : change à chaque modification (la vue garde son image tant qu'il ne bouge pas) */
 export const renderVersion = { n: 0 };

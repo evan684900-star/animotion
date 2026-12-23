@@ -406,8 +406,7 @@ const TOOLS = {
     const d = app.doc, fi = frameIdx(frame);
     need(d.frames.length > 1, 'Il faut garder au moins une frame.');
     structural(() => {
-      d.removeCels({ frameId: d.frames[fi].id });
-      d.frames.splice(fi, 1);
+      d.removeFrames([fi]);
       app.frameIndex = Math.min(app.frameIndex, d.frames.length - 1);
     });
     return text({ ok: true, total: d.frames.length });
@@ -691,7 +690,9 @@ const TOOLS = {
 
   move_layer({ layer, to }) {
     requireDoc();
-    const d = app.doc, i = layerIdx(layer), j = Math.max(0, Math.min(d.layers.length - 1, Math.round(+to)));
+    const d = app.doc, i = layerIdx(layer);
+    need(to !== undefined && to !== null && to !== '' && Number.isFinite(+to), `to : la nouvelle position du calque (de 0 à ${d.layers.length - 1}).`);
+    const j = Math.max(0, Math.min(d.layers.length - 1, Math.round(+to)));
     structural(() => { const [l] = d.layers.splice(i, 1); d.layers.splice(j, 0, l); app.layerIndex = j; });
     return text({ calques: d.layers.map((l, k) => `${k}: ${l.name}`) });
   },

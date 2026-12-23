@@ -88,8 +88,7 @@ export function interpolate(from, to, count = 3, easing = 'inout') {
   const F0 = d.frames[from], F1 = d.frames[to];
   const ok = structural(() => {
     // on retire les frames qui étaient entre les deux images clés
-    for (const f of d.frames.slice(from + 1, to)) d.removeCels({ frameId: f.id });
-    d.frames.splice(from + 1, to - from - 1);
+    d.removeFrames(Array.from({ length: to - from - 1 }, (_, k) => from + 1 + k));
     const made = [];
     for (let k = 1; k <= count; k++) {
       const t = ease(k / (count + 1)), f = d.makeFrame(F0.duration);

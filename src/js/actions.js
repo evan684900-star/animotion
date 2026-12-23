@@ -214,9 +214,7 @@ export function deleteFrame() {
   if (app.doc.frames.length < 2) return toast('Il faut garder au moins une frame');
   structural(() => {
     const d = app.doc;
-    fixTagsBeforeDelete(d, app.frameIndex);
-    d.removeCels({ frameId: curFrame().id });
-    d.frames.splice(app.frameIndex, 1);
+    d.removeFrames([app.frameIndex]);
     app.frameIndex = Math.min(app.frameIndex, d.frames.length - 1);
   });
 }
@@ -707,22 +705,6 @@ export async function replaceColorDialog(from = null, to = null) {
 }
 
 // ------------------------------------------------------------ Tags d'animation (boucles nommées : marche, saut…)
-/** Avant de supprimer la frame i : un tag qui commençait ou finissait dessus se resserre (ou disparaît s'il n'avait qu'elle) */
-function fixTagsBeforeDelete(d, i) {
-  const id = d.frames[i]?.id;
-  if (!id || !d.tags?.length) return;
-  d.tags = d.tags.filter((t) => {
-    const r = d.tagRange(t);
-    if (!r) return false;
-    if (r[0] === r[1] && r[0] === i) return false;
-    if (t.from === id || t.to === id) {
-      const [a, b] = r, na = a === i ? a + 1 : a, nb = b === i ? b - 1 : b;
-      t.from = d.frames[na].id;
-      t.to = d.frames[nb].id;
-    }
-    return true;
-  });
-}
 export function addTag(name, from, to, color = null) {
   const d = app.doc, n = d.frames.length;
   const a = Math.max(0, Math.min(n - 1, from)), b = Math.max(0, Math.min(n - 1, to));

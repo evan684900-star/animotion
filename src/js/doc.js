@@ -139,6 +139,28 @@ export class Doc {
     this.tags = []; // tags d'animation : { id, name, color, from, to } (ids de frames, bornes incluses)
   }
 
+  /**
+   * Supprime des frames (numéros) avec leurs cels. Les tags se resserrent sur les frames qui restent
+   * (un tag dont toutes les frames disparaissent est retiré).
+   */
+  removeFrames(indices) {
+    const gone = new Set(indices.filter((i) => i >= 0 && i < this.frames.length));
+    if (!gone.size) return;
+    this.tags = (this.tags || []).filter((t) => {
+      const r = this.tagRange(t);
+      if (!r) return false;
+      let a = r[0], b = r[1];
+      while (a <= b && gone.has(a)) a++;
+      while (b >= a && gone.has(b)) b--;
+      if (a > b) return false;
+      t.from = this.frames[a].id;
+      t.to = this.frames[b].id;
+      return true;
+    });
+    for (const i of gone) this.removeCels({ frameId: this.frames[i].id });
+    this.frames = this.frames.filter((_, i) => !gone.has(i));
+  }
+
   /** Frames couvertes par un tag : [début, fin] en numéros de frame, ou null si une borne a disparu */
   tagRange(t) {
     const a = this.frames.findIndex((f) => f.id === t.from), b = this.frames.findIndex((f) => f.id === t.to);
