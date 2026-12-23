@@ -7,7 +7,8 @@ import { renderOnline, stopPreview } from './online.js';
 import { SFX, addSfx, previewSfx, renderSfx } from './audiotools.js';
 import { myFilters, createFilter, deleteFilter, applyFilter } from './myfilters.js';
 import { EFFECTS, TRANSITIONS, FILTERS } from './engine.js';
-import { openFiles, logActivity } from '../platform.js';
+import { openFiles, openFile, logActivity } from '../platform.js';
+import { importSubtitlesText, exportSubtitles } from './subtitles.js';
 import { el, escapeHtml, makeCanvas } from '../util.js';
 import { icon } from '../icons.js';
 import { renderShape } from './engine.js';
@@ -50,6 +51,11 @@ export async function importMediaFiles(files) {
     pr?.set(i++ / files.length, `Import de ${f.name}…`);
     logActivity(`Montage : import de ${f.name}${f.blob ? ` (${Math.round(f.blob.size / 1048576)} Mo)` : f.bytes ? ` (${Math.round(f.bytes.length / 1048576)} Mo)` : ''}${f.path ? ' depuis le disque' : ''}`);
     try {
+      if (/\.(srt|vtt)$/i.test(f.name)) {
+        // un fichier de sous-titres : des textes sur la timeline, pas un média
+        importSubtitlesText(new TextDecoder().decode(f.bytes || new Uint8Array(await f.blob.arrayBuffer())), f.name);
+        continue;
+      }
       if (kindOf(f.name) === 'anim') {
         const obj = parseAnimo(f.bytes);
         if (obj.mode === 'montage') { toast('Ce fichier est un montage : ouvre-le avec Fichier › Ouvrir'); continue; }
@@ -70,7 +76,7 @@ export async function importMediaFiles(files) {
 }
 
 async function pickAndImport(kinds) {
-  const exts = kinds ? kinds.flatMap((k) => EXT[k]) : ALL_EXT;
+  const exts = kinds ? kinds.flatMap((k) => EXT[k]) : [...ALL_EXT, 'srt', 'vtt'];
   importMediaFiles(await openFiles([{ name: 'Médias', extensions: exts }], { skipRead: streamable }));
 }
 
@@ -160,6 +166,18 @@ function media(body) {
 }
 
 function text(body) {
+  heading(body, 'Sous-titres', 'Importe un fichier .srt ou .vtt (YouTube, Premiere, logiciels de transcription…) : chaque sous-titre devient un texte, au bon moment. Tu peux aussi glisser le fichier sur la fenêtre.');
+  const row = el('div', 'mt-btnrow');
+  const imp = el('button', 'btn small primary', icon('open', 14) + ' Importer .srt / .vtt');
+  imp.onclick = async () => {
+    const f = await openFile([{ name: 'Sous-titres', extensions: ['srt', 'vtt'] }]);
+    if (f) importSubtitlesText(new TextDecoder().decode(f.bytes), f.name);
+  };
+  const exp = el('button', 'btn small', icon('save', 14) + ' Exporter en .srt');
+  exp.title = 'Enregistre tes textes en fichier de sous-titres (ceux de la ligne du texte sélectionné, sinon les sous-titres importés, sinon tous les textes)';
+  exp.onclick = () => exportSubtitles();
+  row.append(imp, exp);
+  body.appendChild(row);
   heading(body, 'Styles de texte', 'Clique pour ajouter un texte à la tête de lecture, puis modifie-le à droite.');
   const grid = el('div', 'mt-cards');
   for (const [id, p] of Object.entries(TEXT_PRESETS)) {

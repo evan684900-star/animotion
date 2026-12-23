@@ -1378,7 +1378,7 @@
  },
  {
   "name": "montage_import",
-  "description": "Importe des fichiers du PC dans le montage (vidéos, images, GIF, sons, projets .animo). add_to_timeline : les placer aussi sur la timeline (line, start facultatifs).",
+  "description": "Importe des fichiers du PC dans le montage (vidéos, images, GIF, sons, projets .animo). add_to_timeline : les placer aussi sur la timeline (line, start facultatifs). Accepte aussi les sous-titres .srt et .vtt : chaque sous-titre devient un texte, au bon moment, sur une nouvelle ligne « Sous-titres ».",
   "inputSchema": {
    "type": "object",
    "properties": {

@@ -6,6 +6,7 @@ import { setSpeed, extractAudio, freezeFrame } from './edit.js';
 import { el, escapeHtml } from '../util.js';
 import { hooks } from '../state.js';
 import { gradeUI } from './gradeui.js';
+import { applyStyleToLine } from './subtitles.js';
 import { icon } from '../icons.js';
 import { VOICES, changeVoice, normalize, denoise, detectBeats, splitVocals } from './audiotools.js';
 
@@ -165,6 +166,13 @@ function clipPanel(c, count) {
     t.appendChild(st);
     select(t, 'Alignement', [['left', 'Gauche'], ['center', 'Centré'], ['right', 'Droite']], () => c.text.align, (v) => (c.text.align = v));
     slider(t, 'Espacement', () => c.text.spacing || 0, (v) => (c.text.spacing = v), -10, 60, 1, 'px');
+    // sous-titres animés (style CapCut) : les mots suivent la durée du clip
+    select(t, 'Mots', [['none', 'Tout le texte'], ['appear', 'Apparaissent un par un'], ['pop', 'Un par un, le dernier en couleur'], ['karaoke', 'Karaoké (le mot en cours en couleur)']], () => c.text.words || 'none', (v) => (c.text.words = v), true);
+    if (c.text.words && c.text.words !== 'none' && c.text.words !== 'appear') color(t, 'Couleur du mot en cours', () => c.text.hlColor || '#ffec27', (v) => (c.text.hlColor = v));
+    const lineBtn = el('button', 'btn small', icon('dup', 14) + ' Appliquer ce style à toute la ligne');
+    lineBtn.title = 'Tous les textes de la même ligne (par exemple tous tes sous-titres) prennent ce style, cette position et ces animations ; leur texte ne change pas';
+    lineBtn.onclick = () => applyStyleToLine(c);
+    t.appendChild(lineBtn);
     const o = section('Contour, ombre et fond', false);
     check(o, 'Contour', () => c.text.outline, (v) => (c.text.outline = v));
     if (c.text.outline) {

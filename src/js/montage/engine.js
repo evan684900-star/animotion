@@ -117,7 +117,17 @@ export function renderText(c, local = Infinity) {
   // machine à écrire : ~14 lettres par seconde, sans dépasser 70 % de la durée du clip
   const progress = local / Math.max(0.3, Math.min(c.duration * 0.7, full.length * 0.07));
   const shown = T.typewriter ? full.slice(0, Math.round(full.length * Math.min(1, progress))) : full;
-  const key = JSON.stringify(T) + '|' + shown.length;
+  // mot par mot (comme les sous-titres de CapCut) : chaque mot a son moment, réparti selon sa longueur sur 90 % du clip
+  const wordMode = T.words && T.words !== 'none' ? T.words : null;
+  let wordAt = -1;
+  if (wordMode) {
+    const ws = full.split(/\s+/).filter(Boolean), total = ws.reduce((s, w) => s + w.length + 1, 0) || 1, span = Math.max(0.2, c.duration * 0.9);
+    let acc = 0;
+    wordAt = -1;
+    for (let i = 0; i < ws.length; i++) { if (local >= (acc / total) * span) wordAt = i; acc += ws[i].length + 1; }
+    if (local === Infinity) wordAt = ws.length - 1;
+  }
+  const key = JSON.stringify(T) + '|' + shown.length + '|' + wordAt;
   if (textCache.has(key)) return textCache.get(key);
   const font = `${T.italic ? 'italic ' : ''}${T.bold ? 800 : 400} ${T.size}px "${T.font}", "Segoe UI", sans-serif`;
   const m = makeCanvas(4, 4).getContext('2d');
@@ -145,6 +155,42 @@ export function renderText(c, local = Infinity) {
   }
   const ax = T.align === 'left' ? pad : T.align === 'right' ? w - pad : w / 2;
   const shownLines = shown.split('\n');
+  const paint = (str, px, py, fill) => {
+    if (T.outline && ow > 0) {
+      x.lineJoin = 'round';
+      x.lineWidth = ow * 2;
+      x.strokeStyle = T.outlineColor;
+      x.strokeText(str, px, py);
+    }
+    if (T.glow) { x.shadowColor = fill; x.shadowBlur = T.size * 0.35; }
+    else if (T.shadow) { x.shadowColor = (T.shadowColor || '#000000') + 'aa'; x.shadowBlur = T.size * 0.08; x.shadowOffsetY = T.size * 0.05; }
+    x.fillStyle = fill;
+    x.fillText(str, px, py);
+    if (T.glow) x.fillText(str, px, py);
+    x.shadowColor = 'transparent';
+    x.shadowOffsetY = 0;
+  };
+  if (wordMode) {
+    // chaque mot est dessiné à sa place : invisible avant son tour (« mot par mot ») ou surligné quand c'est le sien (« karaoké »)
+    x.textAlign = 'left';
+    const space = x.measureText(' ').width;
+    let k = 0;
+    lines.forEach((line, i) => {
+      const y = pad + lh * i + lh / 2;
+      let px = T.align === 'left' ? pad : T.align === 'right' ? w - pad - widths[i] : (w - widths[i]) / 2;
+      for (const word of line.split(/\s+/).filter(Boolean)) {
+        const ww = x.measureText(word).width;
+        const now = k === wordAt;
+        if (wordMode === 'karaoke') paint(word, px, y, now ? T.hlColor || '#ffec27' : T.color);
+        else if (k <= wordAt) paint(word, px, y, now && wordMode === 'pop' ? T.hlColor || '#ffec27' : T.color);
+        px += ww + space;
+        k++;
+      }
+    });
+    if (textCache.size > 300) textCache.clear();
+    textCache.set(key, cv);
+    return cv;
+  }
   shownLines.forEach((line, i) => {
     const y = pad + lh * i + lh / 2;
     if (T.outline && ow > 0) {

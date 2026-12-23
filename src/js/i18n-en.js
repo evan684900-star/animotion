@@ -1536,6 +1536,23 @@ export const EN = {
  "Texte ajouté : déplace-le, agrandis-le ou tourne-le avec le Pointeur": "Text added: move, resize or rotate it with the Pointer",
  "Clique où le texte doit commencer : police pixel nette, accents compris, couleur 1": "Click where the text should start: crisp pixel font, accents included, color 1",
  "Clique où le texte doit commencer : il devient un élément à déplacer, agrandir ou tourner": "Click where the text should start: it becomes an item you can move, resize or rotate",
+ "Sous-titres": "Subtitles",
+ "Importe un fichier .srt ou .vtt (YouTube, Premiere, logiciels de transcription…) : chaque sous-titre devient un texte, au bon moment. Tu peux aussi glisser le fichier sur la fenêtre.": "Import a .srt or .vtt file (YouTube, Premiere, transcription tools…): each subtitle becomes a text at the right time. You can also drop the file on the window.",
+ "Importer .srt / .vtt": "Import .srt / .vtt",
+ "Exporter en .srt": "Export as .srt",
+ "Enregistre tes textes en fichier de sous-titres (ceux de la ligne du texte sélectionné, sinon les sous-titres importés, sinon tous les textes)": "Save your texts as a subtitle file (those on the selected text's line, otherwise the imported subtitles, otherwise all texts)",
+ "Aucun sous-titre trouvé dans ce fichier (formats .srt et .vtt)": "No subtitle found in this file (.srt and .vtt formats)",
+ "Aucun texte à exporter : ajoute des textes ou importe des sous-titres": "No text to export: add texts or import subtitles",
+ "Sous-titres SRT": "SRT subtitles",
+ "Mots": "Words",
+ "Tout le texte": "Whole text",
+ "Apparaissent un par un": "Appear one by one",
+ "Un par un, le dernier en couleur": "One by one, the latest in color",
+ "Karaoké (le mot en cours en couleur)": "Karaoke (current word in color)",
+ "Couleur du mot en cours": "Current word color",
+ "Appliquer ce style à toute la ligne": "Apply this style to the whole line",
+ "Tous les textes de la même ligne (par exemple tous tes sous-titres) prennent ce style, cette position et ces animations ; leur texte ne change pas": "Every text on the same line (for example all your subtitles) takes this style, position and animations; their wording doesn't change",
+ "Aucun autre texte sur cette ligne": "No other text on this line",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1571,7 +1588,8 @@ export const EN = {
  "sur": "of",
  "pixels changés (Ctrl+Z pour annuler)": "pixels changed (Ctrl+Z to undo)",
  "traits changés (Ctrl+Z pour annuler)": "strokes changed (Ctrl+Z to undo)",
- "images intermédiaires créées · Ctrl+Z pour annuler": "in-between frames created · Ctrl+Z to undo"
+ "images intermédiaires créées · Ctrl+Z pour annuler": "in-between frames created · Ctrl+Z to undo",
+ "sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)": "subtitles exported as .srt (YouTube, VLC, video players…)"
 };
 export const EN_PATTERNS = [
  [
@@ -2255,6 +2273,18 @@ export const EN_PATTERNS = [
   "{0} in-between frames created · Ctrl+Z to undo"
  ],
  [
+  "{0} sous-titres importés de « {1} » sur une nouvelle ligne",
+  "{0} subtitles imported from “{1}” on a new line"
+ ],
+ [
+  "{0} sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)",
+  "{0} subtitles exported as .srt (YouTube, VLC, video players…)"
+ ],
+ [
+  "Style appliqué aux {0} autres textes de la ligne « {1} »",
+  "Style applied to the {0} other texts on line “{1}”"
+ ],
+ [
   "Canevas : {0} ×",
   "Canvas: {0} ×"
  ],
@@ -2405,5 +2435,9 @@ export const EN_PATTERNS = [
  [
   "— frames {1} à {2} · clic : lire en boucle (re-clic : tout lire) · double-clic : modifier · clic droit : options",
   "— frames {1} to {2} · click: play in a loop (click again: play everything) · double-click: edit · right click: options"
+ ],
+ [
+  "sous-titres importés de « {1} » sur une nouvelle ligne",
+  "subtitles imported from “{1}” on a new line"
  ]
 ];

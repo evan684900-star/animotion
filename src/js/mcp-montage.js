@@ -127,6 +127,13 @@ export function montageTools(h) {
           const name = p.split(/[\\/]/).pop();
           const f = m.media.streamable(name) && isTauri ? { path: p, name, bytes: null } : await readPath(p);
           let entry;
+          if (/\.(srt|vtt)$/i.test(f.name)) {
+            // sous-titres : des textes sur une nouvelle ligne « Sous-titres »
+            const S = await import('./montage/subtitles.js');
+            const cues = S.parseSubtitles(new TextDecoder().decode(f.bytes));
+            out.push({ fichier: f.name, sous_titres: S.addSubtitles(cues) });
+            continue;
+          }
           if (/\.animo$/i.test(f.name)) entry = await m.media.addAnimation(m.media.parseAnimo(f.bytes), f.name.replace(/\.animo$/i, ''), isTauri ? p : null);
           else entry = await m.media.addMedia(f);
           let clip = null;
