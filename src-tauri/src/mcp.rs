@@ -156,6 +156,17 @@ fn handle_http(stream: TcpStream, app: &tauri::AppHandle, token: &str) -> std::i
     crate::health::set_tool(Some(tool.clone()));
     crate::health::activity(&format!("Claude : {tool}"), "claude");
 
+    // Animotion vient d'être lancée (par Claude ou après un redémarrage) : on attend que la fenêtre écoute les actions.
+    // Avant, l'action partait dans le vide pendant le démarrage : l'appli s'ouvrait mais ne faisait rien.
+    let t0 = std::time::Instant::now();
+    while !UI_READY.load(Ordering::SeqCst) && t0.elapsed() < Duration::from_secs(60) {
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    if !UI_READY.load(Ordering::SeqCst) {
+        crate::health::set_tool(None);
+        return write_http(&mut out, 200, &json!({ "content": [{ "type": "text", "text": "Animotion démarre encore (la fenêtre n'est pas prête après 1 minute). Réessaie dans un instant." }], "isError": true }).to_string());
+    }
+
     // on transmet l'action à la fenêtre (JavaScript) et on attend sa réponse
     let state = app.state::<McpState>();
     let id = state.next.fetch_add(1, Ordering::SeqCst);
@@ -325,6 +336,14 @@ fn write_http(out: &mut TcpStream, code: u16, body: &str) -> std::io::Result<()>
         "HTTP/1.1 {code} {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     )
+}
+
+/// La fenêtre écoute les actions de Claude (remis à false quand l'affichage est rechargé)
+pub static UI_READY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+#[tauri::command]
+pub fn mcp_ready() {
+    UI_READY.store(true, Ordering::SeqCst);
 }
 
 /// Réponse de la fenêtre à une action de Claude
@@ -534,8 +553,7 @@ fn forward(body: &Value) -> Result<Value, String> {
     for _ in 0..100 {
         std::thread::sleep(Duration::from_millis(300));
         if let Some((port, token)) = read_info() {
-            // on laisse à l'interface le temps de se charger
-            std::thread::sleep(Duration::from_millis(1200));
+            // l'appli attend elle-même que sa fenêtre soit prête avant de faire l'action
             return http_post(port, &token, body).map_err(|e| e.text());
         }
     }

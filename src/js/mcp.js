@@ -1120,13 +1120,17 @@ async function runJob(tool, fn, args) {
 
 export function initMcp() {
   if (!isTauri || !T.event) return;
-  T.event.listen('mcp-call', async (ev) => {
-    const { id, tool, args } = ev.payload || {};
-    const res = await runTool(tool, args);
-    try {
-      await T.core.invoke('mcp_reply', { id, payload: JSON.stringify(res) });
-    } catch {}
-  });
+  T.event
+    .listen('mcp-call', async (ev) => {
+      const { id, tool, args } = ev.payload || {};
+      const res = await runTool(tool, args);
+      try {
+        await T.core.invoke('mcp_reply', { id, payload: JSON.stringify(res) });
+      } catch {}
+    })
+    // l'écoute est en place : les actions de Claude en attente (appli lancée par Claude) peuvent partir
+    .then(() => T.core.invoke('mcp_ready'))
+    .catch(() => {});
 }
 
 // ---------------------------------------------------------- Connexion à Claude Desktop

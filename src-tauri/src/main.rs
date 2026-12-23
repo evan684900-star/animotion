@@ -452,6 +452,7 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
                 // vrai plantage de l'affichage : on recharge (une appli qui rame n'est jamais rechargée)
                 crate::health::crash("affichage planté", why, code, &desc, true);
                 crate::mcp::fail_pending(&app, &format!("l'affichage s'est arrêté : {why}"));
+                crate::mcp::UI_READY.store(false, std::sync::atomic::Ordering::SeqCst);
                 webview.Reload()?;
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE {
                 crate::health::crash("affichage bloqué", "l'interface ne répondait plus (calcul très long ou blocage)", code, &desc, false);
@@ -461,6 +462,7 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
                 let before = LAST.swap(now, std::sync::atomic::Ordering::SeqCst);
                 if before > 0 && now - before < 60 {
                     crate::mcp::fail_pending(&app, "l'affichage était figé et a été relancé");
+                    crate::mcp::UI_READY.store(false, std::sync::atomic::Ordering::SeqCst);
                     webview.Reload()?;
                 }
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED {
@@ -600,6 +602,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             close_ack,
             mcp::media_base,
+            mcp::mcp_ready,
             launch_file,
             write_file,
             read_file,
