@@ -231,3 +231,21 @@ Palette « {0} » : {1} couleurs (gardée dans l’onglet Presets › Palettes)	
 Palettes et images	Palettes and images
 Palette GIMP / Aseprite / Krita	GIMP / Aseprite / Krita palette
 Palette exportée (.gpl : marche dans Aseprite, Krita, GIMP…)	Palette exported (.gpl: works in Aseprite, Krita, GIMP…)
+Interpolation	Interpolation
+Interpoler	Tween
+Créer les images intermédiaires entre deux frames clés : les traits se transforment en douceur	Create the in-between frames between two keyframes: the strokes morph smoothly
+Interpoler jusqu’à la frame suivante…	Tween to the next frame…
+Interpoler entre deux frames	Tween between two frames
+Frame clé de départ	Start keyframe
+Frame clé d’arrivée	End keyframe
+Images intermédiaires à créer	In-between frames to create
+Les frames qui sont déjà entre les deux images clés sont remplacées	Frames already between the two keyframes are replaced
+Mouvement	Motion
+Doux (démarre et s’arrête en douceur)	Smooth (eases in and out)
+Régulier	Even
+Accélère	Speeds up
+Ralentit	Slows down
+L’interpolation marche en mode Dessin (les traits peuvent se transformer en douceur)	Tweening works in Drawing mode (strokes can morph smoothly)
+Il faut deux frames clés : duplique ta frame (Maj+N), modifie la copie, puis interpole	You need two keyframes: duplicate your frame (Shift+N), edit the copy, then tween
+{0} images intermédiaires créées · Ctrl+Z pour annuler	{0} in-between frames created · Ctrl+Z to undo
+Choisis deux frames différentes	Pick two different frames

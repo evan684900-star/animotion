@@ -1510,6 +1510,22 @@ export const EN = {
  "Palettes et images": "Palettes and images",
  "Palette GIMP / Aseprite / Krita": "GIMP / Aseprite / Krita palette",
  "Palette exportée (.gpl : marche dans Aseprite, Krita, GIMP…)": "Palette exported (.gpl: works in Aseprite, Krita, GIMP…)",
+ "Interpoler": "Tween",
+ "Créer les images intermédiaires entre deux frames clés : les traits se transforment en douceur": "Create the in-between frames between two keyframes: the strokes morph smoothly",
+ "Interpoler jusqu’à la frame suivante…": "Tween to the next frame…",
+ "Interpoler entre deux frames": "Tween between two frames",
+ "Frame clé de départ": "Start keyframe",
+ "Frame clé d’arrivée": "End keyframe",
+ "Images intermédiaires à créer": "In-between frames to create",
+ "Les frames qui sont déjà entre les deux images clés sont remplacées": "Frames already between the two keyframes are replaced",
+ "Mouvement": "Motion",
+ "Doux (démarre et s’arrête en douceur)": "Smooth (eases in and out)",
+ "Régulier": "Even",
+ "Accélère": "Speeds up",
+ "Ralentit": "Slows down",
+ "L’interpolation marche en mode Dessin (les traits peuvent se transformer en douceur)": "Tweening works in Drawing mode (strokes can morph smoothly)",
+ "Il faut deux frames clés : duplique ta frame (Maj+N), modifie la copie, puis interpole": "You need two keyframes: duplicate your frame (Shift+N), edit the copy, then tween",
+ "Choisis deux frames différentes": "Pick two different frames",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1544,7 +1560,8 @@ export const EN = {
  "partout": "everywhere",
  "sur": "of",
  "pixels changés (Ctrl+Z pour annuler)": "pixels changed (Ctrl+Z to undo)",
- "traits changés (Ctrl+Z pour annuler)": "strokes changed (Ctrl+Z to undo)"
+ "traits changés (Ctrl+Z pour annuler)": "strokes changed (Ctrl+Z to undo)",
+ "images intermédiaires créées · Ctrl+Z pour annuler": "in-between frames created · Ctrl+Z to undo"
 };
 export const EN_PATTERNS = [
  [
@@ -2222,6 +2239,10 @@ export const EN_PATTERNS = [
  [
   "Palette « {0} » : {1} couleurs (gardée dans l’onglet Presets › Palettes)",
   "Palette “{0}”: {1} colors (kept in the Presets tab › Palettes)"
+ ],
+ [
+  "{0} images intermédiaires créées · Ctrl+Z pour annuler",
+  "{0} in-between frames created · Ctrl+Z to undo"
  ],
  [
   "Canevas : {0} ×",

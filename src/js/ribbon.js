@@ -4,6 +4,7 @@ import { el, escapeHtml, baseName } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
 import * as FX from './effects.js';
+import * as TW from './tween.js';
 import * as Tl from './tools.js';
 import { undo, redo, canUndo, canRedo } from './history.js';
 import { zoomStep, fitView, setZoom, requestRender, gridStep } from './view.js';
@@ -275,6 +276,7 @@ function groups(tab) {
           B('left', 'Déplacer ←', () => A.moveFrame(-1), { disabled: app.frameIndex === 0 }),
           B('right', 'Déplacer →', () => A.moveFrame(1), { disabled: app.frameIndex >= app.doc.frames.length - 1 }),
         ] },
+        ...(app.mode === 'vector' ? [{ title: 'Interpolation', items: [B('motion', 'Interpoler', () => TW.interpolateDialog(), { tip: 'Créer les images intermédiaires entre deux frames clés : les traits se transforment en douceur' })] }] : []),
         ...(app.mode === 'pixel' ? [{ title: 'Code', items: [B('code', 'Animer en code', showCodeAnimator, { tip: 'Écris quelques lignes de code et l’animation se dessine toute seule (exemples inclus)' })] }] : []),
         { title: 'Lecture', items: [
           B('first', 'Début', () => A.setFrame(0)), B('prev', 'Préc.', () => A.setFrame(app.frameIndex - 1), { tip: ',' }),

@@ -3,6 +3,7 @@ import { app, curLayer } from './state.js';
 import * as Tl from './tools.js';
 import * as A from './actions.js';
 import * as FX from './effects.js';
+import * as TW from './tween.js';
 import * as P from './presets.js';
 import { showMenu } from './ctxmenu.js';
 import { showImageAdjust } from './imageedit.js';
@@ -100,6 +101,7 @@ export function openFrameMenu(e, fi) {
     { label: 'Déplacer à droite', icon: 'right', disabled: fi >= d.frames.length - 1, act: () => A.moveFrame(1) },
     '-',
     { label: 'Créer un tag d’animation ici…', icon: 'flag', act: () => A.tagDialog(null, fi) },
+    d.mode === 'vector' ? { label: 'Interpoler jusqu’à la frame suivante…', icon: 'motion', disabled: d.frames.length < 2, act: () => TW.interpolateDialog(fi) } : null,
     '-',
     { label: 'Supprimer la frame', icon: 'trash', danger: true, disabled: d.frames.length <= 1, act: () => A.deleteFrame() },
   ], `Frame ${fi + 1}`);
