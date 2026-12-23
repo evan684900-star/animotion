@@ -149,7 +149,8 @@ function clipEl(c, h) {
   if (['video', 'image', 'gif', 'anim'].includes(c.type) && w > 6) d.appendChild(thumbStrip(c, w, h - 6));
   if ((c.type === 'audio' || (c.type === 'video' && m?.hasAudio)) && w > 6) d.appendChild(waveStrip(c, w, c.type === 'audio' ? h - 22 : 14));
   if (c.type === 'color' || c.type === 'shape') d.style.setProperty('--clip-color', c.color);
-  d.appendChild(el('div', 'mt-clip-label', `${missing ? ic('warning') : ic(TYPE_ICON[c.type] || 'film')} ${escapeHtml(missing ? 'Média introuvable' : label)}${badges ? ` <b>${badges}</b>` : ''}`));
+  d.appendChild(el('div', 'mt-clip-label', `${missing || m?.noPicture ? ic('warning') : ic(TYPE_ICON[c.type] || 'film')} ${escapeHtml(missing ? 'Média introuvable' : m?.noPicture ? 'Image illisible (format HEVC ?) · ' + label : label)}${badges ? ` <b>${badges}</b>` : ''}`));
+  if (m?.noPicture) d.title = 'Le son de cette vidéo se lit, mais pas son image : souvent le format HEVC / H.265 des téléphones. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.';
   if (c.transition?.type && c.transition.type !== 'none') {
     const tr = el('div', 'mt-tr', ic('transition'));
     tr.style.width = Math.max(10, c.transition.duration * M.zoom) + 'px';

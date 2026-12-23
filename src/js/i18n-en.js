@@ -1588,6 +1588,7 @@ export const EN = {
  "Chapitres copiés : colle-les dans la description de ta vidéo YouTube": "Chapters copied: paste them into your YouTube video description",
  "Chaque marqueur devient un chapitre. Colle ce texte dans la description YouTube, puis renomme les chapitres. YouTube en demande au moins 3, de 10 s minimum.": "Each marker becomes a chapter. Paste this text into the YouTube description, then rename the chapters. YouTube needs at least 3, 10 s minimum each.",
  "Ajoute des marqueurs aux moments clés (touche M) : chacun deviendra un chapitre de ta vidéo YouTube.": "Add markers at key moments (M key): each one becomes a chapter of your YouTube video.",
+ "Le son de cette vidéo se lit, mais pas son image : souvent le format HEVC / H.265 des téléphones. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.": "This video's sound plays but not its picture: often the HEVC / H.265 format from phones. Convert it to MP4 H.264, or install Microsoft's “HEVC Video” extension.",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1625,7 +1626,8 @@ export const EN = {
  "traits changés (Ctrl+Z pour annuler)": "strokes changed (Ctrl+Z to undo)",
  "images intermédiaires créées · Ctrl+Z pour annuler": "in-between frames created · Ctrl+Z to undo",
  "sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)": "subtitles exported as .srt (YouTube, VLC, video players…)",
- "Image clé à": "Keyframe at"
+ "Image clé à": "Keyframe at",
+ "Image illisible (format HEVC ?) ·": "Unreadable picture (HEVC format?) ·"
 };
 export const EN_PATTERNS = [
  [
@@ -2327,6 +2329,14 @@ export const EN_PATTERNS = [
  [
   "Image clé à {0}",
   "Keyframe at {0}"
+ ],
+ [
+  "« {0} » : l’image de cette vidéo ne peut pas être lue sur ce PC (souvent le format HEVC / H.265 des téléphones) : elle restera noire. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.",
+  "“{0}”: this video's picture can't be read on this PC (often the HEVC / H.265 format from phones): it will stay black. Convert it to MP4 H.264, or install Microsoft's “HEVC Video” extension."
+ ],
+ [
+  "Image illisible (format HEVC ?) · {0}",
+  "Unreadable picture (HEVC format?) · {0}"
  ],
  [
   "Canevas : {0} ×",

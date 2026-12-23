@@ -396,6 +396,7 @@ async fn discord_clear(discord: tauri::State<'_, Discord>) -> Result<(), String>
 /// secours). Chaque problème est noté avec sa raison dans le carnet de santé, et Claude en est prévenu.
 #[cfg(windows)]
 fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
+    use tauri::Emitter;
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::ProcessFailedEventHandler;
     use windows_core::Interface;
@@ -437,8 +438,18 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
                 webview.Reload()?;
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_RENDER_PROCESS_UNRESPONSIVE {
                 crate::health::crash("affichage bloqué", "l'interface ne répondait plus (calcul très long ou blocage)", code, &desc, false);
+                // figée deux fois en moins d'une minute : elle ne reviendra pas, on recharge (la copie de secours est proposée)
+                static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+                let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+                let before = LAST.swap(now, std::sync::atomic::Ordering::SeqCst);
+                if before > 0 && now - before < 60 {
+                    crate::mcp::fail_pending(&app, "l'affichage était figé et a été relancé");
+                    webview.Reload()?;
+                }
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_GPU_PROCESS_EXITED {
                 crate::health::crash("processus graphique arrêté", why, code, &desc, false);
+                // les images gardées par la carte graphique ont pu devenir noires : l'interface les refait
+                let _ = app.emit("gpu-reset", ());
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
                 crate::health::crash("moteur WebView2 arrêté", why, code, &desc, false);
                 crate::mcp::fail_pending(&app, &format!("le moteur WebView2 s'est arrêté : {why}"));
@@ -448,6 +459,14 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
         let mut token = 0i64;
         let _ = core.add_ProcessFailed(&handler, &mut token);
     }
+}
+
+/// Fermeture de la fenêtre : l'interface doit répondre « reçu » tout de suite. Si elle est figée (plus de réponse),
+/// on ferme quand même au bout de quelques secondes : plus besoin du gestionnaire des tâches.
+static CLOSE_PENDING: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+#[tauri::command]
+fn close_ack() {
+    CLOSE_PENDING.store(0, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Le fichier à ouvrir au démarrage (double-clic sur un .animo), donné une seule fois à l'interface
@@ -537,7 +556,25 @@ fn main() {
             let _ = w;
             Ok(())
         })
+        .on_window_event(|window, event| {
+            use tauri::Manager;
+            if let tauri::WindowEvent::CloseRequested { .. } = event {
+                let n = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(1).max(1);
+                CLOSE_PENDING.store(n, std::sync::atomic::Ordering::SeqCst);
+                let app = window.app_handle().clone();
+                std::thread::spawn(move || {
+                    std::thread::sleep(std::time::Duration::from_secs(4));
+                    if CLOSE_PENDING.load(std::sync::atomic::Ordering::SeqCst) == n {
+                        // aucune réponse de l'interface : elle est figée, on ferme pour de bon
+                        // (la copie de secours permettra de reprendre le travail au prochain lancement)
+                        crate::health::activity("Fermeture forcée : l'interface ne répondait plus", "app");
+                        app.exit(0);
+                    }
+                });
+            }
+        })
         .invoke_handler(tauri::generate_handler![
+            close_ack,
             launch_file,
             write_file,
             read_file,

@@ -140,7 +140,8 @@ export function renderText(c, local = Infinity) {
   const pad = (T.bg ? T.size * 0.35 : 0) + ow + (T.glow ? T.size * 0.4 : T.shadow ? T.size * 0.12 : 4);
   const w = Math.ceil(Math.max(...widths) + pad * 2), h = Math.ceil(lines.length * lh + pad * 2);
   const cv = makeCanvas(Math.min(w, 8000), Math.min(h, 8000));
-  const x = cv.getContext('2d');
+  // image en mémoire ordinaire (pas dans la carte graphique) : des centaines de textes / sous-titres ne la saturent plus
+  const x = cv.getContext('2d', { willReadFrequently: true });
   x.font = font;
   if ('letterSpacing' in x) x.letterSpacing = `${T.spacing || 0}px`;
   x.textBaseline = 'middle';
@@ -187,8 +188,7 @@ export function renderText(c, local = Infinity) {
         k++;
       }
     });
-    if (textCache.size > 300) textCache.clear();
-    textCache.set(key, cv);
+    keepText(key, cv);
     return cv;
   }
   shownLines.forEach((line, i) => {
@@ -206,9 +206,26 @@ export function renderText(c, local = Infinity) {
     if (T.glow) x.fillText(line, ax, y);
     x.shadowColor = 'transparent';
   });
-  if (textCache.size > 300) textCache.clear();
-  textCache.set(key, cv);
+  keepText(key, cv);
   return cv;
+}
+// les textes déjà dessinés sont gardés dans la limite d'un budget de mémoire (les plus anciens partent d'abord)
+let textBytes = 0;
+const TEXT_BUDGET = 64 * 1024 * 1024;
+function keepText(key, cv) {
+  textCache.set(key, cv);
+  textBytes += cv.width * cv.height * 4;
+  for (const [k, v] of textCache) {
+    if (textBytes <= TEXT_BUDGET || textCache.size <= 4) break;
+    textCache.delete(k);
+    textBytes -= v.width * v.height * 4;
+  }
+}
+/** Le processus graphique a redémarré : les images gardées sont oubliées et seront redessinées */
+export function clearRenderCaches() {
+  textCache.clear();
+  textBytes = 0;
+  shapeCache.clear();
 }
 
 const shapeCache = new Map();

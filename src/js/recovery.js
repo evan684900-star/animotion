@@ -205,6 +205,8 @@ export function initRecovery() {
       if (!(await U.installOnClose())) await w.destroy();
     };
     w.onCloseRequested(async (event) => {
+      // « reçu » tout de suite : sans cette réponse, la partie Windows comprend que l'interface est figée et ferme quand même
+      T.core.invoke('close_ack').catch(() => {});
       const U = await import('./update.js');
       if (!isDirty()) {
         await clearRecovery();

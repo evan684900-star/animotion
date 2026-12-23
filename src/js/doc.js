@@ -8,7 +8,7 @@ import { makeCanvas, ctx2d, loadImage } from './util.js';
 // pixels décompressés gardés prêts (au-delà : on recompresse les plus anciennes) ; plus large sur un PC bien équipé,
 // pour passer d'une frame à l'autre sans tout redécompresser sur les gros projets
 const MEM_GB = (typeof navigator !== 'undefined' && navigator.deviceMemory) || 4;
-let HOT_BUDGET = (MEM_GB >= 8 ? 320 : 160) * 1024 * 1024;
+let HOT_BUDGET = 160 * 1024 * 1024; // (MEM_GB gardé pour plus tard : 320 Mo pesait trop avec un montage ouvert)
 let KEEP_RECENT = 32; // les cels utilisées pendant les 32 derniers accès ne sont jamais recompressées
 
 /** Cel compressée (immuable) : { packed, w, h, empty, rle | raw } */

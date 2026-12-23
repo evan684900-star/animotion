@@ -5,6 +5,7 @@ import { isTauri, readPath, portableReady, portableDir, joinPath, fileUrl, write
 import { streamPeaks } from './audiostream.js';
 import { makeCanvas, ctx2d, loadImage, parseLooseJSON, bytesToDataURL } from '../util.js';
 import { compositeFrame } from '../render.js';
+import { toast } from '../dialogs.js';
 
 const T = window.__TAURI__;
 export const EXT = {
@@ -168,7 +169,11 @@ async function hydrate(entry, rt, file, animo) {
     if (k === 'video') {
       entry.width = el.videoWidth;
       entry.height = el.videoHeight;
-      makeThumbs(entry, rt, el).catch(() => {});
+      if (!el.videoWidth) {
+        // le son se lit mais pas l'image : format vidéo que Windows ne décode pas (souvent HEVC / H.265 des téléphones)
+        entry.noPicture = true;
+        toast(`« ${entry.name} » : l’image de cette vidéo ne peut pas être lue sur ce PC (souvent le format HEVC / H.265 des téléphones) : elle restera noire. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.`, 'warn', 12000);
+      } else makeThumbs(entry, rt, el).catch(() => {});
     }
     makePeaks(entry, rt).then((ok) => {
       if (k === 'video') entry.hasAudio = ok;

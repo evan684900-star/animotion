@@ -120,6 +120,13 @@ function ensure() {
     updateDiscord();
   };
   engineHooks.redraw = requestDraw;
+  // la carte graphique a redémarré (Windows) : certaines images seraient noires, on refait tout
+  window.__TAURI__?.event?.listen('gpu-reset', async () => {
+    const [EN, MED] = await Promise.all([import('./engine.js'), import('./media.js')]);
+    EN.clearRenderCaches();
+    MED.clearAnimCache();
+    requestDraw();
+  });
 }
 
 function applyLayout(save = false) {
