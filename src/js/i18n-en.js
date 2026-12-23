@@ -1591,6 +1591,7 @@ export const EN = {
  "Le son de cette vidéo se lit, mais pas son image : souvent le format HEVC / H.265 des téléphones. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.": "This video's sound plays but not its picture: often the HEVC / H.265 format from phones. Convert it to MP4 H.264, or install Microsoft's “HEVC Video” extension.",
  "Encodage image par image impossible sur ce PC : enregistrement en temps réel (des images peuvent sauter si le PC rame)": "Frame-by-frame encoding isn’t possible on this PC: recording in real time instead (frames may be skipped if the PC is slow)",
  "encodeur vidéo absent": "no video encoder",
+ "Animotion prépare encore les miniatures et le son des vidéos : la lecture peut saccader un peu en attendant.": "Animotion is still preparing the videos’ thumbnails and sound: playback may stutter a little in the meantime.",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1629,7 +1630,8 @@ export const EN = {
  "images intermédiaires créées · Ctrl+Z pour annuler": "in-between frames created · Ctrl+Z to undo",
  "sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)": "subtitles exported as .srt (YouTube, VLC, video players…)",
  "Image clé à": "Keyframe at",
- "Image illisible (format HEVC ?) ·": "Unreadable picture (HEVC format?) ·"
+ "Image illisible (format HEVC ?) ·": "Unreadable picture (HEVC format?) ·",
+ "Chargement…": "Loading…"
 };
 export const EN_PATTERNS = [
  [
@@ -2351,6 +2353,14 @@ export const EN_PATTERNS = [
  [
   "aucun encodeur {0} disponible",
   "no {0} encoder available"
+ ],
+ [
+  "Chargement… {0}",
+  "Loading… {0}"
+ ],
+ [
+  "Chargement… {0} médias",
+  "Loading… {0} media"
  ],
  [
   "Canevas : {0} ×",

@@ -334,3 +334,6 @@ Encodage image par image impossible sur ce PC : enregistrement en temps réel (d
 Export image par image impossible ({0}) : enregistrement en temps réel à la place. Des images peuvent sauter si le PC rame.	Frame-by-frame export failed ({0}): recording in real time instead. Frames may be skipped if the PC is slow.
 aucun encodeur {0} disponible	no {0} encoder available
 encodeur vidéo absent	no video encoder
+Chargement… {0}	Loading… {0}
+Chargement… {0} médias	Loading… {0} media
+Animotion prépare encore les miniatures et le son des vidéos : la lecture peut saccader un peu en attendant.	Animotion is still preparing the videos’ thumbnails and sound: playback may stutter a little in the meantime.

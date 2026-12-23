@@ -8,7 +8,7 @@ import { initTimeline, renderTimeline, updatePlayhead, setZoom } from './timelin
 import { initInspector, render as renderInspector } from './inspector.js';
 import { initLibrary, render as renderLibrary, importMediaFiles, pickAndImport } from './library.js';
 import * as E from './edit.js';
-import { loadProjectMedia, serializeProject, addAnimation, streamable, clearAnimCache } from './media.js';
+import { loadProjectMedia, serializeProject, addAnimation, streamable, clearAnimCache, backgroundWork } from './media.js';
 import { showMontageExport } from './exporter.js';
 import { app, hooks, emit, store } from '../state.js';
 import { el, escapeHtml, baseName, shortcutKey } from '../util.js';
@@ -55,7 +55,7 @@ function ensure() {
       <aside class="mt-lib"></aside>
       <div class="mt-rz v" data-k="lib"></div>
       <section class="mt-center">
-        <div class="mt-stage"><div class="mt-frame"><canvas class="mt-canvas"></canvas><canvas class="mt-over"></canvas></div><div class="mt-stage-empty hidden"></div></div>
+        <div class="mt-stage"><div class="mt-frame"><canvas class="mt-canvas"></canvas><canvas class="mt-over"></canvas></div><div class="mt-stage-empty hidden"></div><div class="mt-loading hidden"></div></div>
         <div class="mt-controls"></div>
       </section>
       <div class="mt-rz v" data-k="insp"></div>
@@ -522,6 +522,18 @@ function renderTimelineSoon() {
     if (isMontageOpen()) renderTimeline();
   });
 }
+// badge « Chargement… » pendant que les miniatures et le son des vidéos sont préparés
+onChange((what) => {
+  if (what !== 'loading' && what !== 'all') return;
+  const b = root?.querySelector('.mt-loading');
+  if (!b) return;
+  const names = backgroundWork();
+  b.classList.toggle('hidden', !names.length);
+  if (names.length) {
+    b.innerHTML = `<span class="mt-spin"></span> Chargement… ${escapeHtml(names.length > 1 ? `${names.length} médias` : names[0])}`;
+    b.title = 'Animotion prépare encore les miniatures et le son des vidéos : la lecture peut saccader un peu en attendant.';
+  }
+});
 onChange((what) => {
   if (!isMontageOpen()) return;
   switch (what) {

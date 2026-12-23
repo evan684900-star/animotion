@@ -184,14 +184,32 @@ async function hydrate(entry, rt, file, animo) {
         // le son se lit mais pas l'image : format vidéo que Windows ne décode pas (souvent HEVC / H.265 des téléphones)
         entry.noPicture = true;
         toast(`« ${entry.name} » : l’image de cette vidéo ne peut pas être lue sur ce PC (souvent le format HEVC / H.265 des téléphones) : elle restera noire. Convertis-la en MP4 H.264, ou installe l’extension « Vidéo HEVC » de Microsoft.`, 'warn', 12000);
-      } else makeThumbs(entry, rt, el).catch(() => {});
+      } else track(entry, makeThumbs(entry, rt, el)).catch(() => {});
     }
-    makePeaks(entry, rt).then((ok) => {
+    track(entry, makePeaks(entry, rt).catch(() => false)).then((ok) => {
       if (k === 'video') entry.hasAudio = ok;
       emitChange('media');
     });
     if (k === 'audio') entry.hasAudio = true;
   }
+}
+
+// ---------------------------------------------------------- travail en arrière-plan (miniatures, forme d'onde)
+// Après l'ouverture ou l'import, l'appli lit encore les vidéos pour les miniatures et le son : la lecture peut
+// saccader un peu pendant ce temps. On le compte pour l'afficher (« Chargement… » sur l'aperçu).
+const busy = new Map(); // id du média → { name, n } (tâches en cours)
+export const backgroundWork = () => [...busy.values()].map((b) => b.name);
+function track(entry, promise) {
+  const b = busy.get(entry.id) || { name: entry.name, n: 0 };
+  b.n++;
+  busy.set(entry.id, b);
+  emitChange('loading');
+  const end = () => {
+    if (--b.n <= 0) busy.delete(entry.id);
+    emitChange('loading');
+  };
+  promise.then(end, end);
+  return promise;
 }
 
 function thumbOf(src, w, h, H = 54) {
