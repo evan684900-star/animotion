@@ -360,6 +360,7 @@ export class Doc {
       locked: !!l.locked,
       opacity: Math.max(0, Math.min(1, Number.isFinite(+l.opacity) && l.opacity !== null ? +l.opacity : 1)),
       ...(l.blend && l.blend !== 'normal' ? { blend: String(l.blend) } : {}),
+      ...(l.ref ? { ref: true } : {}),
     }));
     const frames = Array.isArray(o.frames) && o.frames.length ? o.frames : typeof o.frames === 'number' ? Array.from({ length: o.frames }, () => ({})) : [{}];
     d.frames = frames.map((f, i) => ({

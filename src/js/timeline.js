@@ -163,7 +163,7 @@ function render() {
     const label = el('span', 'lname-text', escapeHtml(l.name));
     label.title = 'Double-clic pour renommer';
     label.ondblclick = () => A.renameLayer(li);
-    const op = el('span', 'lop', l.opacity < 1 ? Math.round(l.opacity * 100) + '%' : '');
+    const op = el('span', 'lop', (l.ref ? '<i class="lref" title="Calque de référence : visible pour dessiner, jamais exporté">réf.</i>' : '') + (l.opacity < 1 ? Math.round(l.opacity * 100) + '%' : ''));
     const inner = el('div', 'lname-inner');
     inner.append(eye, lock, label, op);
     name.appendChild(inner);

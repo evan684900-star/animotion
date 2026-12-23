@@ -214,3 +214,7 @@ Contour ajouté ({0} pixels) · Ctrl+Z pour annuler	Outline added ({0} pixels) �
 Ombre ajoutée ({0} pixels) · Ctrl+Z pour annuler	Shadow added ({0} pixels) · Ctrl+Z to undo
 Rien à entourer ici : dessine ou sélectionne quelque chose d’abord	Nothing to outline here: draw or select something first
 Pas d’ombre possible ici : dessine ou sélectionne quelque chose d’abord	No shadow possible here: draw or select something first
+Calque de référence (jamais exporté)	Reference layer (never exported)
+Ne plus être un calque de référence	Stop being a reference layer
+Calque de référence : visible pour dessiner, jamais exporté	Reference layer: visible while drawing, never exported
+réf.	ref.

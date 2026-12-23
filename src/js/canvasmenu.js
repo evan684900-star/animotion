@@ -78,6 +78,7 @@ export function openLayerMenu(e, li) {
     { label: 'Monter', icon: 'up', disabled: li >= d.layers.length - 1, act: () => A.moveLayer(1) },
     { label: 'Descendre', icon: 'down', disabled: li <= 0, act: () => A.moveLayer(-1) },
     { label: 'Fusionner avec le calque du dessous', icon: 'merge', disabled: li <= 0, act: () => A.mergeDown() },
+    { label: l.ref ? 'Ne plus être un calque de référence' : 'Calque de référence (jamais exporté)', icon: 'image', act: () => A.toggleLayerProp(li, 'ref') },
     { label: 'Mode de fusion', icon: 'layers', items: BLEND_MODES.map(([id, label]) => ({ label, icon: (l.blend || 'normal') === id ? 'check' : null, act: () => A.setLayerBlend(id, li) })) },
     '-',
     { label: 'Enregistrer dans les presets…', icon: 'star', act: () => P.savePreset('layer') },

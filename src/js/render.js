@@ -221,12 +221,12 @@ const BLEND_IDS = new Set(BLEND_MODES.map((b) => b[0]));
 export const blendOf = (l) => (l.blend && l.blend !== 'normal' && BLEND_IDS.has(l.blend) ? l.blend : null);
 let blendBuf = null;
 
-export function drawFrame(ctx, doc, fi, T, extra, inner = false) {
+export function drawFrame(ctx, doc, fi, T, extra, inner = false, skipRef = false) {
   const frame = doc.frames[fi];
   if (!frame) return;
   // un calque en mode de fusion se mélange avec les calques du dessous, pas avec le damier ni le fond de l'écran :
   // on compose d'abord tous les calques à part, puis on pose le résultat
-  if (!inner && doc.layers.some((l) => l.visible && blendOf(l))) {
+  if (!inner && doc.layers.some((l) => l.visible && blendOf(l) && !(skipRef && l.ref))) {
     const c = ctx.canvas;
     if (!blendBuf) blendBuf = makeCanvas(c.width, c.height);
     if (blendBuf.width !== c.width || blendBuf.height !== c.height) { blendBuf.width = c.width; blendBuf.height = c.height; }
@@ -235,7 +235,7 @@ export function drawFrame(ctx, doc, fi, T, extra, inner = false) {
     const bx = own.getContext('2d');
     bx.setTransform(1, 0, 0, 1, 0, 0);
     bx.clearRect(0, 0, own.width, own.height);
-    drawFrame(bx, doc, fi, T, extra, true);
+    drawFrame(bx, doc, fi, T, extra, true, skipRef);
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(own, 0, 0);
@@ -245,6 +245,8 @@ export function drawFrame(ctx, doc, fi, T, extra, inner = false) {
   }
   for (const layer of doc.layers) {
     if (!layer.visible) continue;
+    // calque de référence (croquis, photo) : visible pour dessiner, jamais exporté
+    if (skipRef && layer.ref) continue;
     const cel = doc.cels.get(doc.key(layer.id, frame.id));
     const hasExtra = extra && (extra.layerId === layer.id || !!extra.layers?.has(layer.id));
     if (!cel && !hasExtra) continue;
@@ -274,13 +276,13 @@ export function drawFrame(ctx, doc, fi, T, extra, inner = false) {
   }
 }
 
-export function compositeFrame(doc, fi, scale = 1, bg = null) {
+export function compositeFrame(doc, fi, scale = 1, bg = null, withRef = false) {
   const c = makeCanvas(doc.width * scale, doc.height * scale);
   const ctx = c.getContext('2d', { willReadFrequently: true });
   if (bg) {
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, c.width, c.height);
   }
-  drawFrame(ctx, doc, fi, [scale, 0, 0, scale, 0, 0]);
+  drawFrame(ctx, doc, fi, [scale, 0, 0, scale, 0, 0], undefined, false, !withRef);
   return c;
 }

@@ -123,7 +123,8 @@ function pickColor(x, y, secondary) {
   if (tileX()) x = ((x % d.width) + d.width) % d.width;
   if (tileY()) y = ((y % d.height) + d.height) % d.height;
   if (x < 0 || y < 0 || x >= d.width || y >= d.height) return;
-  const c = compositeFrame(d, app.frameIndex, 1);
+  // la pipette prend aussi les couleurs d'un calque de référence (photo, croquis)
+  const c = compositeFrame(d, app.frameIndex, 1, null, true);
   const px = c.getContext('2d').getImageData(x, y, 1, 1).data;
   if (px[3] === 0) return;
   setColor(rgbToHex(px[0], px[1], px[2]), secondary);

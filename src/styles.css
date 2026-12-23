@@ -1131,3 +1131,4 @@ body.resizing.h { cursor: row-resize !important; }
 .tag-bar span { overflow: hidden; text-overflow: ellipsis; }
 .tag-bar:hover { background: color-mix(in srgb, var(--tag) 45%, transparent); }
 .tag-bar.on { background: var(--tag); color: #10131a; box-shadow: 0 0 0 1px #fff inset; }
+.tl .lref { font-style: normal; font-size: 10px; font-weight: 700; padding: 1px 4px; margin-right: 3px; border-radius: 3px; background: rgba(var(--accent-rgb), .18); color: var(--accent); }

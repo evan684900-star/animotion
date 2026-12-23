@@ -158,7 +158,7 @@ function drawOnion(ctx, T) {
     octx.setTransform(1, 0, 0, 1, 0, 0);
     octx.globalCompositeOperation = 'source-over';
     octx.clearRect(0, 0, onionCanvas.width, onionCanvas.height);
-    drawFrame(octx, d, idx, T);
+    drawFrame(octx, d, idx, T, undefined, false, true);
     octx.setTransform(1, 0, 0, 1, 0, 0);
     octx.globalCompositeOperation = 'source-atop';
     octx.globalAlpha = 0.6;
