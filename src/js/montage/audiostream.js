@@ -2,15 +2,16 @@
 // media = { blob } ou { url } (le « rt » d'un média du montage).
 // decodeAudioData demande le fichier ENTIER en mémoire (une vidéo de 3 min = plusieurs centaines de Mo,
 // en plus de la copie déjà gardée) : de quoi faire planter l'appli. Ici, seule la piste son passe en mémoire.
+import { mediaSource, urlSize, readRange } from './media.js';
 let MB = null;
 const lib = async () => (MB ||= await import('../vendor/mediabunny.min.mjs'));
-const BIG = 300e6; // au-delà, on évite l'ancienne méthode (fichier entier en mémoire)
+const BIG = 150e6; // au-delà, on évite l'ancienne méthode (fichier entier en mémoire)
 
 /** Parcourt la piste son : onBuffer(AudioBuffer, débutEnSecondes). Renvoie false s'il n'y a pas de son lisible. */
 async function eachBuffer(media, onBuffer) {
   if (typeof AudioDecoder !== 'function') return false;
   const B = await lib();
-  const input = new B.Input({ source: media.blob ? new B.BlobSource(media.blob) : new B.UrlSource(media.url), formats: B.ALL_FORMATS });
+  const input = new B.Input({ source: mediaSource(B, media), formats: B.ALL_FORMATS });
   try {
     const track = await input.getPrimaryAudioTrack();
     if (!track || !(await track.canDecode())) return false;
@@ -93,9 +94,10 @@ async function fallback(media, fn, skipIfBig, sr = 44100) {
       if (skipIfBig && media.blob.size > BIG) return null;
       data = await media.blob.arrayBuffer();
     } else {
-      const r = await fetch(media.url);
-      if (skipIfBig && +r.headers.get('content-length') > BIG) { r.body?.cancel(); return null; }
-      data = await r.arrayBuffer();
+      // jamais de demande du fichier entier (voir media.js) : la taille d'abord, puis la lecture par morceaux
+      const size = await urlSize(media.url);
+      if (skipIfBig && size > BIG) return null;
+      data = (await readRange(media.url, 0, size)).buffer;
     }
     return fn(await new OfflineAudioContext(2, 1, sr).decodeAudioData(data));
   } catch {

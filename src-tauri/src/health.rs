@@ -81,7 +81,7 @@ pub fn init() {
         h.crashes.drain(0..n - MAX_CRASHES);
     }
     save_crashes(&h);
-    write("session.json", &json!({ "propre": false, "debut": now(), "vivant": now(), "version": env!("CARGO_PKG_VERSION") }));
+    write("session.json", &json!({ "propre": false, "debut": now(), "vivant": now(), "version": env!("ANIMOTION_VERSION") }));
     write("activite.json", &json!([]));
 }
 
@@ -132,7 +132,7 @@ pub fn crash(kind: &str, reason: &str, exit_code: Option<i32>, process: &str, re
         "processus": if process.is_empty() { Value::Null } else { json!(process) },
         "action_de_claude_en_cours": h.tool,
         "relance_automatique": reloaded,
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("ANIMOTION_VERSION"),
         "avant": tail,
         "vu_par_claude": false,
     });
@@ -197,7 +197,7 @@ fn build_report(mark_seen: bool) -> Value {
         })
         .collect();
     let v = json!({
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": env!("ANIMOTION_VERSION"),
         "ouverte_depuis": ago(h.started),
         "action_de_claude_en_cours": h.tool,
         "plantages_et_blocages": crashes,

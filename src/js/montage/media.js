@@ -350,13 +350,54 @@ export async function serializeProject() {
 /** Octets d'un média, relus à la demande (copie temporaire : ne pas les garder) */
 export async function mediaBytes(rt) {
   if (rt?.blob) return new Uint8Array(await rt.blob.arrayBuffer());
-  if (rt?.url) return new Uint8Array(await (await fetch(rt.url)).arrayBuffer());
+  if (rt?.url) return readRange(rt.url, 0, await urlSize(rt.url));
   return null;
 }
 /** Le média a-t-il un contenu lisible (Blob ou fichier sur le disque) ? */
 export const hasData = (rt) => !!(rt && !rt.missing && (rt.blob || rt.url));
+// Fichiers sur le disque (adresse « asset » de Tauri) : Tauri n'envoie jamais plus d'1 Mo par demande, et une demande
+// SANS morceau lui fait charger tout le fichier en mémoire (des centaines de Mo, copiés plusieurs fois) : avec un film
+// de plusieurs minutes, c'est ce qui faisait tomber le moteur d'affichage. On ne lit donc que par morceaux d'1 Mo au plus.
+const CHUNK = 1000 * 1024;
+/** Taille d'un fichier servi par adresse, sans le lire */
+export async function urlSize(url) {
+  try {
+    const h = await fetch(url, { method: 'HEAD' });
+    const n = +h.headers.get('content-length');
+    if (n > 0) return n;
+  } catch {}
+  const r = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+  r.body?.cancel?.();
+  const m = /\/(\d+)\s*$/.exec(r.headers.get('content-range') || '');
+  if (m) return +m[1];
+  throw new Error('taille du fichier inconnue');
+}
+/** Octets [start, end[ d'un fichier servi par adresse, demandés par morceaux d'1 Mo au plus */
+export async function readRange(url, start, end) {
+  const out = new Uint8Array(end - start);
+  let pos = start;
+  while (pos < end) {
+    const r = await fetch(url, { headers: { Range: `bytes=${pos}-${Math.min(end, pos + CHUNK) - 1}` } });
+    if (!r.ok) throw new Error(`lecture du fichier impossible (${r.status})`);
+    const b = new Uint8Array(await r.arrayBuffer());
+    if (!b.length) throw new Error('lecture du fichier interrompue');
+    const take = Math.min(b.length, end - pos);
+    out.set(b.subarray(0, take), pos - start);
+    pos += take;
+  }
+  return out;
+}
 /** Source pour la bibliothèque vidéo (lecture par morceaux, jamais le fichier entier) */
-export const mediaSource = (B, rt) => (rt.blob ? new B.BlobSource(rt.blob) : new B.UrlSource(rt.url));
+export function mediaSource(B, rt) {
+  if (rt.blob) return new B.BlobSource(rt.blob);
+  let size = null;
+  return new B.CustomSource({
+    getSize: async () => (size ??= await urlSize(rt.url)),
+    read: (start, end) => readRange(rt.url, start, end),
+    maxCacheSize: 32 * 1024 * 1024,
+    prefetchProfile: 'fileSystem',
+  });
+}
 
 export const isMissing = (id) => !!M.media.get(id)?.missing;
 export const runtime = (id) => M.media.get(id);

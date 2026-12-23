@@ -316,7 +316,7 @@ pub fn run_bridge() {
             "initialize" => json!({ "jsonrpc": "2.0", "id": id, "result": {
                 "protocolVersion": msg["params"]["protocolVersion"].as_str().unwrap_or("2025-06-18"),
                 "capabilities": { "tools": {} },
-                "serverInfo": { "name": "animotion", "version": env!("CARGO_PKG_VERSION") },
+                "serverInfo": { "name": "animotion", "version": env!("ANIMOTION_VERSION") },
                 "instructions": INSTRUCTIONS,
             }}),
             "ping" => json!({ "jsonrpc": "2.0", "id": id, "result": {} }),

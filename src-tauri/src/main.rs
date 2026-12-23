@@ -451,8 +451,15 @@ fn watch_crashes(wv: tauri::webview::PlatformWebview, app: tauri::AppHandle) {
                 // les images gardées par la carte graphique ont pu devenir noires : l'interface les refait
                 let _ = app.emit("gpu-reset", ());
             } else if kind == COREWEBVIEW2_PROCESS_FAILED_KIND_BROWSER_PROCESS_EXITED {
-                crate::health::crash("moteur WebView2 arrêté", why, code, &desc, false);
+                crate::health::crash("moteur WebView2 arrêté", why, code, &desc, true);
                 crate::mcp::fail_pending(&app, &format!("le moteur WebView2 s'est arrêté : {why}"));
+                // le moteur ne reviendra pas dans cette fenêtre : Animotion se relance toute seule (la copie de secours
+                // est proposée au démarrage) au lieu de rester figée jusqu'au gestionnaire des tâches
+                let _ = std::fs::remove_file(crate::mcp::data_dir().join("mcp.json"));
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = std::process::Command::new(exe).arg("--relance").spawn();
+                }
+                app.exit(0);
             }
             Ok(())
         }));
@@ -526,7 +533,7 @@ fn main() {
         if mcp::open_in_existing(f) {
             return;
         }
-    } else if mcp::focus_existing() {
+    } else if !std::env::args().any(|a| a == "--relance") && mcp::focus_existing() {
         return;
     }
     tauri::Builder::default()
