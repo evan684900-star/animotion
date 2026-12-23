@@ -3,6 +3,7 @@ import { lang, setLang } from './i18n.js';
 import { el, escapeHtml, baseName } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
+import * as FX from './effects.js';
 import * as Tl from './tools.js';
 import { undo, redo, canUndo, canRedo } from './history.js';
 import { zoomStep, fitView, setZoom, requestRender, gridStep } from './view.js';
@@ -160,6 +161,10 @@ function groups(tab) {
         { title: 'Couleurs', items: [N(colorPair)] },
         { title: 'Image', items: [
           B('image', 'Importer', () => A.importImage(), { tip: 'Ajouter une image (ou glisse-la sur la fenêtre)' }),
+          ...(isPixel ? [
+            B('sparkle', 'Contour', () => FX.outlineDialog(), { tip: 'Entourer la sélection ou le calque d’un contour de couleur' }),
+            B('layers', 'Ombre', () => FX.shadowDialog(), { tip: 'Ajouter une ombre portée décalée derrière la sélection ou le calque' }),
+          ] : []),
           B('swap', 'Remplacer couleur', () => A.replaceColorDialog(), { tip: 'Remplacer une couleur par une autre dans le calque, la frame ou toute l’animation' }),
           B('palette', 'Modifier l’image', showImageAdjust, { tip: isPixel ? 'Luminosité, couleurs, effet pixel art… sur la sélection ou la frame' : 'Luminosité, couleurs… sur l’image sélectionnée avec le Pointeur' }),
         ] },

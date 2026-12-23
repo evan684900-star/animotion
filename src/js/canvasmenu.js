@@ -2,6 +2,7 @@
 import { app, curLayer } from './state.js';
 import * as Tl from './tools.js';
 import * as A from './actions.js';
+import * as FX from './effects.js';
 import * as P from './presets.js';
 import { showMenu } from './ctxmenu.js';
 import { showImageAdjust } from './imageedit.js';
@@ -56,6 +57,8 @@ export function openCanvasMenu(e) {
     pixel ? { label: 'Pivoter de 90°', icon: 'rotCW', act: () => Tl.transform('rotCW') } : null,
     { label: 'Modifier l’image…', icon: 'wand', act: () => showImageAdjust() },
     { label: 'Remplacer une couleur…', icon: 'swap', act: () => A.replaceColorDialog() },
+    pixel ? { label: 'Contour…', icon: 'sparkle', act: () => FX.outlineDialog() } : null,
+    pixel ? { label: 'Ombre portée…', icon: 'layers', act: () => FX.shadowDialog() } : null,
     '-',
     { label: 'Tout sélectionner', icon: 'select', kbd: 'Ctrl+A', act: () => Tl.selectAll() },
     { label: 'Désélectionner', icon: 'close', kbd: 'Échap', disabled: !sel, act: () => Tl.deselect() },

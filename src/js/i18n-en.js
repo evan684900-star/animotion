@@ -1480,6 +1480,23 @@ export const EN = {
  "À la frame": "To frame",
  "Créer le tag": "Create the tag",
  "Toutes les frames": "All frames",
+ "Contour…": "Outline…",
+ "Ombre portée…": "Drop shadow…",
+ "Entourer la sélection ou le calque d’un contour de couleur": "Surround the selection or the layer with a colored outline",
+ "Ajouter une ombre portée décalée derrière la sélection ou le calque": "Add an offset drop shadow behind the selection or the layer",
+ "Contour de la sélection": "Outline of the selection",
+ "Ombre portée de la sélection": "Drop shadow of the selection",
+ "Épaisseur (pixels)": "Thickness (pixels)",
+ "Coins arrondis (sans les diagonales)": "Rounded corners (no diagonals)",
+ "À l’intérieur du dessin (le bord est recoloré au lieu d’être agrandi)": "Inside the drawing (the edge is recolored instead of grown)",
+ "Sur toutes les frames du calque (sinon : cette frame seulement)": "On every frame of the layer (otherwise: this frame only)",
+ "Ajouter le contour": "Add the outline",
+ "Décalage horizontal (pixels, négatif = à gauche)": "Horizontal offset (pixels, negative = left)",
+ "Décalage vertical (pixels, négatif = en haut)": "Vertical offset (pixels, negative = up)",
+ "Opacité (%)": "Opacity (%)",
+ "Ajouter l’ombre": "Add the shadow",
+ "Rien à entourer ici : dessine ou sélectionne quelque chose d’abord": "Nothing to outline here: draw or select something first",
+ "Pas d’ombre possible ici : dessine ou sélectionne quelque chose d’abord": "No shadow possible here: draw or select something first",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -2168,6 +2185,22 @@ export const EN_PATTERNS = [
  [
   "{0} — frames {1} à {2} · clic : lire en boucle (re-clic : tout lire) · double-clic : modifier · clic droit : options",
   "{0} — frames {1} to {2} · click: play in a loop (click again: play everything) · double-click: edit · right click: options"
+ ],
+ [
+  "Contour du calque « {0} »",
+  "Outline of layer “{0}”"
+ ],
+ [
+  "Ombre portée du calque « {0} »",
+  "Drop shadow of layer “{0}”"
+ ],
+ [
+  "Contour ajouté ({0} pixels) · Ctrl+Z pour annuler",
+  "Outline added ({0} pixels) · Ctrl+Z to undo"
+ ],
+ [
+  "Ombre ajoutée ({0} pixels) · Ctrl+Z pour annuler",
+  "Shadow added ({0} pixels) · Ctrl+Z to undo"
  ],
  [
   "Canevas : {0} ×",

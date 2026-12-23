@@ -590,7 +590,7 @@ export function selClear(ctx, s) {
   ctx.restore();
 }
 /** Sélection → tableau W×H (1 = sélectionné) */
-function selToArray(s) {
+export function selToArray(s) {
   const w = W(), h = H(), a = new Uint8Array(w * h);
   if (!s) return a;
   const md = s.mask ? maskData(s.mask) : null;
