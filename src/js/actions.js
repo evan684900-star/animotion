@@ -31,7 +31,7 @@ export function recentColor(hex) {
   refreshUI();
 }
 export function loadPalette(name) {
-  const p = PALETTES[name];
+  const p = PALETTES[name] || customPalettes().find((x) => x.name === name);
   if (!p) return;
   app.palette = [...p.colors];
   app.paletteName = name;
@@ -774,4 +774,130 @@ export async function tagDialog(id = null, fi = app.frameIndex) {
     const nt = addTag(res.name, from, to, res.color);
     toast(`Tag « ${nt.name} » créé : clique-le au-dessus de la timeline pour le lire en boucle`, 'ok', 4000);
   }
+}
+
+// ------------------------------------------------------------ Palettes : importer, extraire, exporter
+export const customPalettes = () => store('customPalettes') || [];
+function saveCustomPalette(name, colors) {
+  const list = customPalettes().filter((p) => p.name !== name);
+  list.unshift({ name, colors });
+  store('customPalettes', list.slice(0, 40));
+}
+export function deleteCustomPalette(name) {
+  store('customPalettes', customPalettes().filter((p) => p.name !== name));
+  refreshUI();
+  toast(`Palette « ${name} » retirée`);
+}
+const hex2 = (n) => Math.max(0, Math.min(255, n | 0)).toString(16).padStart(2, '0');
+/** Lit un fichier de palette : GIMP / Aseprite / Krita (.gpl), Lospec (.hex), JASC (.pal), Paint.NET (.txt), ou n'importe quel texte avec des #rrggbb */
+export function parsePalette(text) {
+  const out = [], add = (r, g, b) => out.push('#' + hex2(r) + hex2(g) + hex2(b));
+  const lines = text.replace(/\r/g, '').split('\n');
+  if (/^GIMP Palette/i.test(lines[0])) {
+    for (const l of lines.slice(1)) { const m = l.match(/^\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})/); if (m) add(+m[1], +m[2], +m[3]); }
+  } else if (/^JASC-PAL/i.test(lines[0])) {
+    for (const l of lines.slice(3)) { const m = l.match(/^\s*(\d{1,3})\s+(\d{1,3})\s+(\d{1,3})/); if (m) add(+m[1], +m[2], +m[3]); }
+  } else {
+    for (const l of lines) {
+      const t = l.trim();
+      if (!t || t.startsWith(';')) continue;
+      // Paint.NET : AARRGGBB ; Lospec : RRGGBB ; ailleurs : #rrggbb dans le texte
+      let m = t.match(/^([0-9a-f]{2})([0-9a-f]{6})$/i);
+      if (m) { out.push('#' + m[2].toLowerCase()); continue; }
+      m = t.match(/^#?([0-9a-f]{6})$/i);
+      if (m) { out.push('#' + m[1].toLowerCase()); continue; }
+      for (const h of t.matchAll(/#([0-9a-f]{6})\b/gi)) out.push('#' + h[1].toLowerCase());
+    }
+  }
+  return [...new Set(out)].slice(0, 256);
+}
+/** Couleurs principales d'une image (coupe médiane) : toutes si l'image en a peu, sinon les max plus représentatives */
+export function extractColors(data, max = 32) {
+  const seen = new Map();
+  for (let i = 0; i < data.length; i += 4) {
+    if (data[i + 3] < 128) continue;
+    const k = (data[i] << 16) | (data[i + 1] << 8) | data[i + 2];
+    seen.set(k, (seen.get(k) || 0) + 1);
+  }
+  const toHex = (k) => '#' + k.toString(16).padStart(6, '0');
+  if (seen.size <= max) return [...seen.entries()].sort((a, b) => b[1] - a[1]).map(([k]) => toHex(k));
+  let boxes = [[...seen.entries()].map(([k, n]) => [(k >> 16) & 255, (k >> 8) & 255, k & 255, n])];
+  while (boxes.length < max) {
+    // on coupe la boîte la plus étendue en deux, sur son axe le plus long
+    let bi = -1, bestR = -1, axis = 0;
+    boxes.forEach((bx, i) => {
+      if (bx.length < 2) return;
+      for (let a = 0; a < 3; a++) {
+        let lo = 255, hi = 0;
+        for (const c of bx) { if (c[a] < lo) lo = c[a]; if (c[a] > hi) hi = c[a]; }
+        if (hi - lo > bestR) { bestR = hi - lo; bi = i; axis = a; }
+      }
+    });
+    if (bi < 0) break;
+    const bx = boxes[bi].sort((u, v) => u[axis] - v[axis]);
+    const total = bx.reduce((s, c) => s + c[3], 0);
+    let acc = 0, cut = 1;
+    for (let i = 0; i < bx.length; i++) { acc += bx[i][3]; if (acc >= total / 2) { cut = Math.max(1, Math.min(bx.length - 1, i + 1)); break; } }
+    boxes.splice(bi, 1, bx.slice(0, cut), bx.slice(cut));
+  }
+  return boxes.map((bx) => {
+    const n = bx.reduce((s, c) => s + c[3], 0) || 1;
+    return { c: '#' + [0, 1, 2].map((a) => hex2(Math.round(bx.reduce((s, c) => s + c[a] * c[3], 0) / n))).join(''), n };
+  }).sort((a, b) => b.n - a.n).map((x) => x.c).filter((c, i, a) => a.indexOf(c) === i);
+}
+function usePalette(name, colors) {
+  if (!colors.length) return toast('Aucune couleur trouvée dans ce fichier', 'warn');
+  saveCustomPalette(name, colors);
+  app.palette = [...colors];
+  app.paletteName = name;
+  refreshUI();
+  toast(`Palette « ${name} » : ${colors.length} couleurs (gardée dans l’onglet Presets › Palettes)`, 'ok', 4000);
+}
+export async function importPalette() {
+  const f = await openFile([{ name: 'Palettes et images', extensions: ['gpl', 'hex', 'pal', 'txt', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp'] }]);
+  if (!f) return;
+  const name = baseName(f.name || 'Palette').replace(/\.[^.]+$/, '').slice(0, 30) || 'Palette';
+  if (/\.(png|jpe?g|gif|webp|bmp)$/i.test(f.name || '')) {
+    const img = await loadImage(bytesToDataURL(f.bytes, mimeFromName(f.name)));
+    const c = makeCanvas(Math.min(img.width, 512), Math.min(img.height, 512 * img.height / Math.max(1, img.width)));
+    const x = ctx2d(c);
+    x.imageSmoothingEnabled = false;
+    x.drawImage(img, 0, 0, c.width, c.height);
+    return usePalette(name, extractColors(x.getImageData(0, 0, c.width, c.height).data, 32));
+  }
+  usePalette(name, parsePalette(new TextDecoder().decode(f.bytes)));
+}
+/** Les couleurs utilisées dans le dessin (toutes les frames, tous les calques) */
+export function paletteFromDrawing() {
+  const d = app.doc;
+  if (!d) return;
+  let colors;
+  if (d.mode === 'pixel') {
+    const all = [];
+    for (let i = 0; i < d.frames.length && i < 200; i++) all.push(compositeFrameFor(d, i));
+    const big = new Uint8ClampedArray(all.reduce((s, a) => s + a.length, 0));
+    let o = 0;
+    for (const a of all) { big.set(a, o); o += a.length; }
+    colors = extractColors(big, 64);
+  } else {
+    const set = new Set();
+    for (const c of d.cels.values()) for (const s of c.shapes || []) { if (s.stroke && s.stroke !== 'transparent') set.add(s.stroke); if (s.fill) set.add(s.fill); }
+    colors = [...set].filter((c) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 64);
+  }
+  usePalette(`${app.fileName || 'Dessin'} (couleurs)`.slice(0, 30), colors);
+}
+function compositeFrameFor(d, i) {
+  const c = makeCanvas(d.width, d.height), x = ctx2d(c);
+  for (const l of d.layers) {
+    if (!l.visible || l.ref || !d.hasContent(l.id, d.frames[i].id)) continue;
+    x.globalAlpha = l.opacity;
+    x.drawImage(d.getCel(l.id, d.frames[i].id), 0, 0);
+  }
+  return x.getImageData(0, 0, c.width, c.height).data;
+}
+export async function exportPalette() {
+  const rows = app.palette.filter((c) => c && c !== 'transparent').map((c) => { const [r, g, b] = hexToRgba(c); return `${String(r).padStart(3)} ${String(g).padStart(3)} ${String(b).padStart(3)}\t${c}`; });
+  const text = `GIMP Palette\nName: ${app.paletteName || 'Animotion'}\nColumns: 8\n#\n${rows.join('\n')}\n`;
+  const ok = await saveFile(new TextEncoder().encode(text), `${(app.paletteName || 'palette').replace(/[\\/:*?"<>|]/g, '')}.gpl`, [{ name: 'Palette GIMP / Aseprite / Krita', extensions: ['gpl'] }]);
+  if (ok) toast('Palette exportée (.gpl : marche dans Aseprite, Krita, GIMP…)', 'ok');
 }

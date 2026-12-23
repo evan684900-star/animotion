@@ -322,14 +322,23 @@ function groups(tab) {
         ] },
         { title: 'Palettes', items: [N(() => {
           const box = el('div', 'palette-presets');
-          for (const [name, p] of Object.entries(PALETTES)) {
-            const b = el('button', 'pal-preset' + (app.paletteName === name ? ' active' : ''));
+          const mine = A.customPalettes();
+          for (const [name, p, custom] of [...mine.map((x) => [x.name, x, true]), ...Object.entries(PALETTES)]) {
+            const b = el('button', 'pal-preset' + (app.paletteName === name ? ' active' : '') + (custom ? ' custom' : ''));
             b.innerHTML = `<span class="strip">${p.colors.slice(0, 8).map((c) => `<i style="background:${c}"></i>`).join('')}</span><span>${escapeHtml(name)}</span>`;
             b.onclick = () => A.loadPalette(name);
+            if (custom) {
+              b.title = 'Ta palette · clic droit : la retirer';
+              b.oncontextmenu = (e) => { e.preventDefault(); A.deleteCustomPalette(name); };
+            }
             box.appendChild(b);
           }
           return box;
-        })] },
+        }), N(() => stack(
+          (() => { const b = el('button', 'rbtn-mini', icon('open', 14) + ' Importer'); b.title = 'Importer une palette (.gpl, .hex de Lospec, .pal, .txt) ou les couleurs d’une image'; b.onclick = () => A.importPalette(); return b; })(),
+          (() => { const b = el('button', 'rbtn-mini', icon('picker', 14) + ' Du dessin'); b.title = 'Créer une palette avec les couleurs utilisées dans ton dessin'; b.onclick = () => A.paletteFromDrawing(); return b; })(),
+          (() => { const b = el('button', 'rbtn-mini', icon('save', 14) + ' Exporter'); b.title = 'Enregistrer la palette actuelle en .gpl (Aseprite, Krita, GIMP…)'; b.onclick = () => A.exportPalette(); return b; })(),
+        ))] },
         { title: 'Pinceaux', items: [B('star', 'Enregistrer', A.saveBrush), N(() => {
           const box = el('div', 'brush-list');
           const list = A.getBrushes();

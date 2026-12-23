@@ -1501,6 +1501,15 @@ export const EN = {
  "Ne plus être un calque de référence": "Stop being a reference layer",
  "Calque de référence : visible pour dessiner, jamais exporté": "Reference layer: visible while drawing, never exported",
  "réf.": "ref.",
+ "Du dessin": "From drawing",
+ "Importer une palette (.gpl, .hex de Lospec, .pal, .txt) ou les couleurs d’une image": "Import a palette (.gpl, Lospec .hex, .pal, .txt) or the colors of an image",
+ "Créer une palette avec les couleurs utilisées dans ton dessin": "Create a palette with the colors used in your drawing",
+ "Enregistrer la palette actuelle en .gpl (Aseprite, Krita, GIMP…)": "Save the current palette as .gpl (Aseprite, Krita, GIMP…)",
+ "Ta palette · clic droit : la retirer": "Your palette · right click: remove it",
+ "Aucune couleur trouvée dans ce fichier": "No color found in this file",
+ "Palettes et images": "Palettes and images",
+ "Palette GIMP / Aseprite / Krita": "GIMP / Aseprite / Krita palette",
+ "Palette exportée (.gpl : marche dans Aseprite, Krita, GIMP…)": "Palette exported (.gpl: works in Aseprite, Krita, GIMP…)",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -2205,6 +2214,14 @@ export const EN_PATTERNS = [
  [
   "Ombre ajoutée ({0} pixels) · Ctrl+Z pour annuler",
   "Shadow added ({0} pixels) · Ctrl+Z to undo"
+ ],
+ [
+  "Palette « {0} » retirée",
+  "Palette “{0}” removed"
+ ],
+ [
+  "Palette « {0} » : {1} couleurs (gardée dans l’onglet Presets › Palettes)",
+  "Palette “{0}”: {1} colors (kept in the Presets tab › Palettes)"
  ],
  [
   "Canevas : {0} ×",
