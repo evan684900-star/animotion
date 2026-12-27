@@ -3,7 +3,7 @@
 import { app, store } from './state.js';
 import { el } from './util.js';
 
-export const ghostSettings = { enabled: true, speed: 'rapide', ...(store('ghost') || {}) };
+export const ghostSettings = { enabled: true, speed: 'rapide', byHand: false, ...(store('ghost') || {}) };
 const FACTOR = { rapide: 0.7, normale: 1.4, lente: 2.6 };
 const f = () => FACTOR[ghostSettings.speed] || 1;
 export const ghostOn = () => ghostSettings.enabled && !document.hidden;

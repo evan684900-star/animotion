@@ -16,7 +16,8 @@ import { API_DOC } from './codeanim-engine.js';
 import { VECTOR_BRUSHES } from './render.js';
 import { scaleNearest, loadImage, bytesToDataURL, mimeFromName } from './util.js';
 import { readPath } from './platform.js';
-import { ghostOn, clickOn, animateSteps, moveTo, docToScreen } from './ghost.js';
+import { ghostOn, ghostSettings, clickOn, animateSteps, moveTo, docToScreen } from './ghost.js';
+import { revealFrames } from './reveal.js';
 import { bbox, shapePath } from './render.js';
 import { renderAdjust } from './imageedit.js';
 import { fitView, setZoom } from './view.js';
@@ -69,6 +70,8 @@ function editableLayer(li) {
   need(!l.locked, `Le calque « ${l.name} » est verrouillé.`);
   return l;
 }
+/** Réglage « À la main » : l'utilisateur veut voir le dessin se faire, pas une animation qui apparaît d'un coup */
+const needHand = () => need(!ghostSettings.byHand, 'L’utilisateur a choisi « À la main » : il veut te voir dessiner. Les animations créées d’un coup (animate_code, open_animo) sont coupées. Dessine avec new_project, add_layer, draw_pixels, draw_shapes, draw_line, draw_rect, draw_ellipse, fill, puis anime frame par frame : add_frames (duplicate: true), move_selection, move_content, retouches. Ne lui demande pas de changer ce réglage, sauf si c’est vraiment impossible autrement.');
 function guardDirty(discard) {
   if (hooks.montage?.dirty() && !discard) {
     throw new UserError(`Le montage « ${hooks.montage.name()} » a des modifications non enregistrées. Demande à l'utilisateur de l'enregistrer (Ctrl+S dans le montage) ou s'il accepte de l'abandonner (puis rappelle avec discard_changes: true).`);
@@ -99,6 +102,7 @@ function summary() {
     hauteur: d.height,
     fps: d.fps,
     enregistre: !app.dirty,
+    methode: ghostSettings.byHand ? 'À la main : dessine étape par étape, animate_code et open_animo sont coupés par l’utilisateur.' : undefined,
     fichier: app.filePath,
     calques: d.layers.map((l, i) => ({ index: i, id: l.id, nom: l.name, visible: l.visible, verrouille: l.locked, opacite: l.opacity, fusion: l.blend || undefined })),
     frames: d.frames.map((f, i) => ({
@@ -282,6 +286,7 @@ const TOOLS = {
   },
 
   async open_animo({ animo, name, discard_changes }) {
+    needHand();
     guardDirty(discard_changes);
     let obj = typeof animo === 'string' ? parseLooseJSON(animo) : animo;
     need(obj && typeof obj === 'object', 'animo doit être un objet JSON.');
@@ -290,6 +295,7 @@ const TOOLS = {
     A.setDoc(doc, { name: name || 'Animation de Claude' });
     app.dirty = true;
     refreshUI();
+    await revealFrames(0, doc.frames.length, doc.layers.map((l) => l.id));
     return text({ ok: true, ...summary() });
   },
 
@@ -816,6 +822,7 @@ const TOOLS = {
 
   // ======================================================== animation par le code (pixel art)
   async animate_code({ code, target = 'layers', from = 'current', set_fps = true, dry_run = false, discard_changes }) {
+    needHand();
     need(code, 'code : le script JavaScript (voir la description de l’outil).');
     if (target !== 'project') { requireDoc(); requireMode('pixel'); }
     need(['layers', 'replace', 'project'].includes(target), "target : 'layers', 'replace' ou 'project'.");
@@ -824,8 +831,11 @@ const TOOLS = {
     const info = { frames: r.n, taille: `${r.W}×${r.H}`, fps: r.fps, calques: r.order, log: r.logs?.length ? r.logs : undefined };
     if (dry_run) return text({ essai: info });
     if (target === 'project' || !app.doc || onStart()) guardDirty(discard_changes);
+    const old = new Set(target === 'project' ? [] : app.doc.layers.map((l) => l.id));
+    if (target === 'replace') old.delete(curLayer().id);
     const done = await applyCodeResult(r, { dest: target, from, setFps: set_fps });
     need(done, 'Annulé (projet non enregistré ?).');
+    await revealFrames(done.debut, done.frames, app.doc.layers.map((l) => l.id).filter((id) => !old.has(id)));
     return text({ ...info, ajoute: done, conseil: 'Vérifie avec get_frame_image.' });
   },
 

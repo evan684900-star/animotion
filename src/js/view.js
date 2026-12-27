@@ -329,7 +329,14 @@ function renderViewNow(ctx) {
   const T = [z, 0, 0, z, ox, oy];
   if (app.onion.enabled && !app.playing) drawOnion(ctx, T);
   const live = d.mode === 'vector' ? liveShapes() : null;
-  if (!(live && drawVectorLive(ctx, d, T, live))) {
+  // animation en train d'être « redessinée » (reveal.js) : on montre l'image en cours, pas encore le vrai dessin
+  if (app.reveal && app.reveal.frameId === d.frames[app.frameIndex]?.id) {
+    ctx.save();
+    ctx.setTransform(...T);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(app.reveal.canvas, 0, 0);
+    ctx.restore();
+  } else if (!(live && drawVectorLive(ctx, d, T, live))) {
     liveCache.key = '';
     // au repos (pas de geste, pas de sélection flottante) : l'image des calques est gardée, seul le curseur se redessine
     if (!app.floating && !isDrawing() && !app.playing) {

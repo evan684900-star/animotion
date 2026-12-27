@@ -404,6 +404,9 @@ function groups(tab) {
           B('pointer', ghostSettings.enabled ? 'Actions visibles' : 'Actions cachées', () => { setGhost('enabled', !ghostSettings.enabled); refreshUI(); }, {
             active: ghostSettings.enabled, tip: 'Montrer la souris de Claude quand il agit (sinon tout apparaît d’un coup)',
           }),
+          B(ghostSettings.byHand ? 'pencil' : 'code', ghostSettings.byHand ? 'À la main' : 'Code permis', () => { setGhost('byHand', !ghostSettings.byHand); refreshUI(); }, {
+            active: ghostSettings.byHand, tip: 'À la main : Claude dessine étape par étape sous tes yeux, sans créer toute l’animation d’un coup avec du code',
+          }),
           N(() => stack(field('Vitesse', select([['rapide', 'Rapide'], ['normale', 'Normale'], ['lente', 'Lente']], ghostSettings.speed, (v) => setGhost('speed', v))))),
         ] },
         { title: 'Langue', items: [N(() => stack(field('Interface', select([['fr', 'Français'], ['en', 'English']], lang, (v) => { setLang(v); refreshUI(); }))))] },

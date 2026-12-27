@@ -53,6 +53,7 @@ export const app = {
   },
   onion: { enabled: false, before: 1, after: 1 },
   playing: false,
+  reveal: null, // { frameId, canvas } : animation redessinée à l'écran (reveal.js)
   playMode: 'loop',
   playTag: null, // tag d'animation choisi : la lecture boucle sur ses frames
   filePath: null,
