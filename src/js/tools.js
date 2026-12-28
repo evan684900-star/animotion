@@ -2393,6 +2393,8 @@ function pixelRotate(p0) {
       parts: (f.parts || []).map((p) => rotationSource(p.canvas)),
     };
   }
+  // objet déplacé depuis la dernière rotation (souris, flèches…) : le centre le suit
+  else base.c = { x: base.c.x + f.x - base.x, y: base.c.y + f.y - base.y };
   const c = base.c, start = base.deg;
   let last = null;
   const apply = (deg) => {
@@ -2419,6 +2421,8 @@ function pixelRotate(p0) {
       if (last !== null && app.floating === f) {
         base.deg = last;
         base.out = f.canvas;
+        base.x = f.x;
+        base.y = f.y;
         f.rot = base;
         // la suite (retourner, redimensionner…) repart de l'image tournée
         f.src = f.canvas;
