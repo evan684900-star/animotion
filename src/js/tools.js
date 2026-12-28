@@ -1,5 +1,5 @@
 import { app, hooks, curLayer, curFrame, refreshUI, emit } from './state.js';
-import { requestRender, requestHover, screenToDoc, gridStep } from './view.js';
+import { requestRender, requestHover, screenToDoc, gridStep, viewSize } from './view.js';
 
 // Magnétisme : en mode dessin, arrondit un point (ou un déplacement) au pas de la grille
 const snapOn = () => app.mode === 'vector' && app.grid.snap;
@@ -8,7 +8,7 @@ const snapV = (v) => {
   const s = gridStep();
   return Math.round(v / s) * s;
 };
-import { pushHistory, celEntry } from './history.js';
+import { pushHistory, celEntry, samePixels } from './history.js';
 import { makeCanvas, ctx2d, hexToRgba, rgbToHex, clamp, cloneCanvas, scaleNearest } from './util.js';
 import { shapePath, compositeFrame, bbox } from './render.js';
 import { newId } from './doc.js';
@@ -75,15 +75,14 @@ function selEditable() {
   return true;
 }
 /** Une seule entrée d'historique pour plusieurs cels modifiées ensemble */
-function commitMulti(list, frameId) {
-  const d = app.doc;
-  const items = list.map(({ layerId, before }) => ({ layerId, before, after: celCtx(layerId, frameId).getImageData(0, 0, W(), H()) }));
-  if (!items.length) return;
-  pushHistory({
-    undo: () => items.forEach((it) => d.setCelData(it.layerId, frameId, it.before)),
-    redo: () => items.forEach((it) => d.setCelData(it.layerId, frameId, it.after)),
-  });
-  items.forEach((it) => d.updateFlag(it.layerId, frameId));
+function commitMulti(list, frameId, sels = null) {
+  const items = [];
+  for (const { layerId, before } of list) {
+    const after = celCtx(layerId, frameId).getImageData(0, 0, W(), H());
+    if (!samePixels(before, after)) items.push(celEntry(layerId, frameId, before, after));
+    app.doc.updateFlag(layerId, frameId);
+  }
+  if (items.length) pushHistory(withSel({ undo: () => items.forEach((it) => it.undo()), redo: () => items.forEach((it) => it.redo()), bytes: items.reduce((n, it) => n + it.bytes, 0) }, sels));
   refreshUI();
 }
 /** Redimensionne les pixels flottants (toujours depuis l'image d'origine pour ne rien abîmer) */
@@ -101,11 +100,14 @@ export function scaleFloat(f, w, h) {
 // ---------------------------------------------------------------- Gestes
 let active = null;
 export function pointerDown(e) {
+  if (active) return; // deuxième doigt ou deuxième bouton : le geste en cours continue
   const p = screenToDoc(e.clientX, e.clientY);
   active = (app.mode === 'pixel' ? pixelDown : vectorDown)(p, e) || null;
   requestRender();
 }
 export function pointerMove(e) {
+  // bouton relâché hors de la fenêtre sans qu'on l'ait su : on termine le geste au lieu de coller à la souris
+  if (active && e.buttons === 0) pointerUp(e);
   const p = screenToDoc(e.clientX, e.clientY);
   app.hover = p;
   if (active?.move) {
@@ -152,9 +154,16 @@ const H = () => app.doc.height;
 function celCtx(layerId = curLayer().id, frameId = curFrame().id) {
   return ctx2d(app.doc.getCel(layerId, frameId));
 }
-function commitPixel(before, layerId = curLayer().id, frameId = curFrame().id) {
+/** Le cadre de sélection s'annule et se rétablit avec les pixels : sels = [avant, après] */
+function withSel(entry, sels) {
+  if (!sels) return entry;
+  const [a, b] = sels;
+  return { ...entry, undo: () => { entry.undo(); app.sel = a; }, redo: () => { entry.redo(); app.sel = b; } };
+}
+function commitPixel(before, layerId = curLayer().id, frameId = curFrame().id, sels = null) {
   const after = celCtx(layerId, frameId).getImageData(0, 0, W(), H());
-  pushHistory(celEntry(layerId, frameId, before, after));
+  // rien n'a changé (simple clic, objet reposé au même endroit) : pas d'annulation vide
+  if (!samePixels(before, after)) pushHistory(withSel(celEntry(layerId, frameId, before, after), sels));
   app.doc.updateFlag(layerId, frameId);
   refreshUI();
 }
@@ -425,6 +434,8 @@ function pixelDown(p, e) {
     }
     return wandClick(x, y, e);
   }
+  // sélection encore en main (flèches, miroir… avec le crayon choisi) : on la pose avant de dessiner
+  commitFloating();
   if (!editable()) return null;
   const ctx = celCtx();
   const before = ctx.getImageData(0, 0, W(), H());
@@ -653,9 +664,7 @@ function pixelSelectDown(x, y, e) {
   // dans le cadre de la sélection = on la déplace, même en cliquant dans un petit trou
   // (une sélection à la baguette sur un dessin très détaillé en a plein)
   if (!mod && app.sel && !app.floating && inRect(x, y, app.sel)) {
-    if (!selEditable()) return null;
-    lift();
-    return dragFloating(x, y);
+    return selEditable() ? dragSelection(x, y) : null;
   }
   commitFloating();
   const sx = clamp(x, 0, W() - 1), sy = clamp(y, 0, H() - 1);
@@ -704,7 +713,7 @@ async function textAt(p) {
     drawPixelText(ctx2d(c), text, 0, 0, color, app.textScale);
     commitFloating();
     const ctx = celCtx(), before = ctx.getImageData(0, 0, W(), H()), x = Math.floor(p.x), y = Math.floor(p.y);
-    app.floating = { canvas: c, x, y, before, layerId: curLayer().id, frameId: curFrame().id, mask: null };
+    app.floating = { canvas: c, x, y, before, layerId: curLayer().id, frameId: curFrame().id, mask: null, sel0: app.sel };
     app.sel = { x, y, w: c.width, h: c.height };
     setTool('pointer');
     toast('Texte ajouté : déplace-le avec le Pointeur, puis clique à côté pour le poser', 'ok');
@@ -767,9 +776,7 @@ function pixelLassoDown(p, e) {
   // dans la sélection : on la déplace, comme avec l'outil Sélection
   if (!mod && app.floating && inRect(x, y, floatRect(app.floating))) return dragFloating(x, y);
   if (!mod && app.sel && !app.floating && inRect(x, y, app.sel)) {
-    if (!selEditable()) return null;
-    lift();
-    return dragFloating(x, y);
+    return selEditable() ? dragSelection(x, y) : null;
   }
   commitFloating();
   const add = lassoTrace(p);
@@ -819,6 +826,21 @@ function vectorLassoDown(p, e) {
   };
 }
 
+/** Déplacer la sélection : elle n'est soulevée qu'au premier vrai mouvement (un simple clic ne change rien) */
+function dragSelection(x, y) {
+  let d = null;
+  return {
+    move(q) {
+      if (!d) {
+        if (Math.floor(q.x) === x && Math.floor(q.y) === y) return;
+        lift();
+        d = dragFloating(x, y);
+      }
+      d.move(q);
+    },
+    up: () => refreshUI(),
+  };
+}
 function dragFloating(x, y) {
   const f = app.floating;
   const ox = x - f.x, oy = y - f.y;
@@ -835,6 +857,10 @@ function dragFloating(x, y) {
 
 function lift() {
   const s = app.sel;
+  liftPixels(s);
+  app.floating.sel0 = s; // le cadre d'avant, pour Ctrl+Z
+}
+function liftPixels(s) {
   if (multiOn()) {
     const d = app.doc, fr = curFrame(), comp = makeCanvas(s.w, s.h), cx = ctx2d(comp), parts = [];
     for (const l of multiLayers()) {
@@ -897,6 +923,35 @@ function trimFloating() {
   app.sel = floatSel(f);
 }
 
+/** Historique d'une sélection posée ou supprimée : tout ce qu'elle a touché s'annule en une fois */
+function recordFloating(f, sels) {
+  const exists = (p) => app.doc.layers.some((l) => l.id === p.layerId);
+  if (f.parts) commitMulti(f.parts.filter(exists), f.frameId, sels);
+  // envoyée sur un autre calque : le trou laissé sur le calque de départ s'annule en même temps
+  else if (f.left?.length) commitMulti([...f.left, { layerId: f.layerId, before: f.before }].filter(exists), f.frameId, sels);
+  else commitPixel(f.before, f.layerId, f.frameId, sels);
+}
+
+/**
+ * Posé par-dessus un autre dessin, l'objet peut avoir des trous où l'on voit ce dessin : ces pixels-là ne sont pas à lui.
+ * On les retire de la sélection, sinon ils partiraient avec l'objet au prochain déplacement.
+ */
+function withoutOthers(ns, f, cels) {
+  const w = ns.w, obj = new Uint8Array(w * ns.h), oth = new Uint8Array(w * ns.h);
+  const read = (c, x, y) => new Uint32Array(ctx2d(c).getImageData(x, y, w, ns.h).data.buffer);
+  cels.forEach((cel, k) => {
+    const o = read(f.parts ? f.parts[k].canvas : f.canvas, ns.x - f.x, ns.y - f.y), c = read(cel, ns.x, ns.y);
+    for (let i = 0; i < o.length; i++) {
+      if (o[i] >>> 24) obj[i] = 1;
+      else if (c[i] >>> 24) oth[i] = 1;
+    }
+  });
+  if (!oth.some((v, i) => v && !obj[i])) return ns;
+  const a = selToArray(ns);
+  for (let j = 0; j < ns.h; j++) for (let i = 0; i < w; i++) if (oth[j * w + i] && !obj[j * w + i]) a[(ns.y + j) * W() + ns.x + i] = 0;
+  return selFromArray(a) || ns;
+}
+
 export function commitFloating() {
   const f = app.floating;
   if (!f) return;
@@ -911,15 +966,11 @@ export function commitFloating() {
   };
   const exists = (id) => app.doc.layers.some((l) => l.id === id);
   if (f.parts) {
-    const parts = f.parts.filter((p) => exists(p.layerId));
-    for (const p of parts) put(celCtx(p.layerId, f.frameId), p.canvas);
-    commitMulti(parts, f.frameId);
+    f.parts = f.parts.filter((p) => exists(p.layerId));
+    for (const p of f.parts) put(celCtx(p.layerId, f.frameId), p.canvas);
   } else {
     if (!exists(f.layerId)) return;
     put(celCtx(f.layerId, f.frameId), f.canvas);
-    // envoyée sur un autre calque : le trou laissé sur le calque de départ s'annule en même temps
-    if (f.left?.length) commitMulti([...f.left.filter((p) => exists(p.layerId)), { layerId: f.layerId, before: f.before }], f.frameId);
-    else commitPixel(f.before, f.layerId, f.frameId);
   }
   const r = floatRect(f);
   const x0 = clamp(r.x, 0, W()), y0 = clamp(r.y, 0, H());
@@ -930,7 +981,9 @@ export function commitFloating() {
     ctx2d(m).drawImage(f.mask, r.x - x0, r.y - y0);
     ns.mask = m;
   }
-  app.sel = ns;
+  const cels = (f.parts || [f]).map((p) => app.doc.getCel(p.layerId, f.frameId));
+  app.sel = ns && !f.behind ? withoutOthers(ns, f, cels) : ns;
+  recordFloating(f, [f.sel0 || null, app.sel]);
   requestRender();
 }
 hooks.commitPending = commitFloating;
@@ -1832,8 +1885,13 @@ function vectorSelectDown(p, e) {
     }
   }
   const h = topHit(cel.shapes, p.x, p.y, tol);
-  if (h) {
-    if (e.shiftKey) {
+  // Pointeur dans le cadre de la sélection, mais pas sur un trait (forme vide) : on déplace quand même, comme l'annonce le curseur
+  const box = !h && !e.shiftKey && app.tool === 'pointer' ? selBox() : null;
+  const inBox = !!box && inRect(p.x, p.y, box);
+  if (h || inBox) {
+    const group = !inBox && !e.shiftKey && app.vsel.size > 1 && app.vsel.has(h.id);
+    if (inBox) { /* la sélection reste telle quelle */ }
+    else if (e.shiftKey) {
       if (app.vsel.has(h.id)) {
         app.vsel.delete(h.id);
         refreshUI();
@@ -1845,18 +1903,26 @@ function vectorSelectDown(p, e) {
       app.vsel.add(h.id);
     }
     refreshUI();
-    if (curLayer().locked) return null;
+    if (!editable()) return null;
     const before = structuredClone(cel.shapes);
     const sel = cel.shapes.filter((s) => app.vsel.has(s.id));
     const orig = sel.map((s) => s.pts.map((q) => [...q]));
-    let moved = false;
+    let moved = false, dx = 0, dy = 0;
     return {
       move(q) {
-        const dx = snapV(q.x - p.x), dy = snapV(q.y - p.y);
+        // un clic avec la main qui tremble un peu ne déplace rien
+        if (!moved && Math.hypot(q.x - p.x, q.y - p.y) * app.zoom < 3) return;
         moved = true;
+        dx = snapV(q.x - p.x);
+        dy = snapV(q.y - p.y);
         sel.forEach((s, i) => (s.pts = orig[i].map((r) => [R2(r[0] + dx), R2(r[1] + dy)])));
       },
-      up: () => moved && commitVector(before),
+      up() {
+        if (dx || dy) return commitVector(before);
+        // simple clic : dans le vide du cadre = désélectionner ; sur une forme d'un groupe = elle seule
+        if (!moved && (inBox || group)) app.vsel = new Set(group ? [h.id] : []);
+        refreshUI();
+      },
     };
   }
   if (!e.shiftKey) app.vsel.clear();
@@ -1942,11 +2008,10 @@ export function deleteSel() {
     if (app.floating) {
       const f = app.floating;
       app.floating = null;
-      if (f.parts) commitMulti(f.parts, f.frameId);
-      else commitPixel(f.before, f.layerId, f.frameId);
       app.sel = null;
+      recordFloating(f, [f.sel0 || null, null]);
     } else if (app.sel && multiOn()) {
-      if (!selEditable()) return;
+      if (!selEditable()) return false;
       const fr = curFrame(), list = [];
       for (const l of multiLayers()) {
         if (!app.doc.cels.has(app.doc.key(l.id, fr.id))) continue;
@@ -1956,14 +2021,14 @@ export function deleteSel() {
       }
       commitMulti(list, fr.id);
     } else if (app.sel) {
-      if (!editable()) return;
+      if (!editable()) return false;
       const ctx = celCtx();
       const before = ctx.getImageData(0, 0, W(), H());
       selClear(ctx, app.sel);
       commitPixel(before);
     }
   } else if (app.vsel.size) {
-    if (!editable()) return;
+    if (!editable()) return false;
     const cel = vcel();
     const before = structuredClone(cel.shapes);
     cel.shapes = cel.shapes.filter((s) => !app.vsel.has(s.id));
@@ -1971,13 +2036,11 @@ export function deleteSel() {
     commitVector(before);
   }
   requestRender();
+  return true;
 }
 
 export function cutSel() {
-  if (copySel(true)) {
-    deleteSel();
-    toast('Coupé');
-  }
+  if (copySel(true) && deleteSel()) toast('Coupé');
 }
 
 export function paste() {
@@ -1990,8 +2053,9 @@ export function paste() {
     const ctx = celCtx();
     const before = ctx.getImageData(0, 0, W(), H());
     const x = app.sel ? app.sel.x : 0, y = app.sel ? app.sel.y : 0;
-    app.floating = { canvas: cloneCanvas(cb.canvas), x, y, before, layerId: curLayer().id, frameId: curFrame().id };
+    app.floating = { canvas: cloneCanvas(cb.canvas), x, y, before, layerId: curLayer().id, frameId: curFrame().id, sel0: app.sel };
     app.sel = floatSel(app.floating);
+    trimFloating(); // les pointillés collent à l'objet, pas au vide autour
   } else {
     const cel = vcel();
     const before = structuredClone(cel.shapes);
@@ -2047,8 +2111,9 @@ export function transform(kind) {
         return n;
       };
       if (rot) {
-        f.x += Math.floor((c.width - c.height) / 2);
-        f.y += Math.floor((c.height - c.width) / 2);
+        // arrondi symétrique : quatre quarts de tour ramènent l'objet exactement à sa place
+        f.x += Math.trunc((c.width - c.height) / 2);
+        f.y += Math.trunc((c.height - c.width) / 2);
       }
       // on tourne aussi l'image d'origine : un redimensionnement après ne perd pas en qualité
       if (f.src && f.src !== c) f.src = turn(f.src);
@@ -2070,9 +2135,11 @@ export function transform(kind) {
         ctx.save();
         ctx.imageSmoothingEnabled = false;
         if (rot) {
-          ctx.translate(Math.floor(W() / 2), Math.floor(H() / 2));
+          // centre exact quand c'est possible, sinon une ligne de pixels sortirait du dessin
+          const even = (W() - H()) % 2 === 0, mx = even ? W() / 2 : Math.floor(W() / 2), my = even ? H() / 2 : Math.floor(H() / 2);
+          ctx.translate(mx, my);
           ctx.rotate(kind === 'rotCW' ? Math.PI / 2 : -Math.PI / 2);
-          ctx.translate(-Math.floor(W() / 2), -Math.floor(H() / 2));
+          ctx.translate(-mx, -my);
         } else apply(ctx, W(), H());
         ctx.drawImage(tmp, 0, 0);
         ctx.restore();
@@ -2126,7 +2193,14 @@ export function transform(kind) {
 const HANDLES = [['nw', 0, 0], ['n', 0.5, 0], ['ne', 1, 0], ['e', 1, 0.5], ['se', 1, 1], ['s', 0.5, 1], ['sw', 0, 1], ['w', 0, 0.5]];
 const CURSORS = { nw: 'nwse-resize', se: 'nwse-resize', ne: 'nesw-resize', sw: 'nesw-resize', n: 'ns-resize', s: 'ns-resize', e: 'ew-resize', w: 'ew-resize', rot: 'grab' };
 const ROT_GAP = 26; // distance (pixels d'écran) entre le haut de la sélection et la poignée ronde de rotation
-const rotHandle = (b) => ({ x: b.x + b.w / 2, y: b.y - ROT_GAP / app.zoom });
+/** Poignée de rotation : au-dessus de la sélection ; si elle sortait de l'écran, dessous, sinon au bord de l'écran */
+function rotHandle(b) {
+  const z = app.zoom, m = 14, { w, h } = viewSize();
+  const top = app.panY + b.y * z - ROT_GAP, bot = app.panY + (b.y + b.h) * z + ROT_GAP;
+  const y = top >= m && top <= h - m ? top : bot >= m && bot <= h - m ? bot : clamp(top, m, Math.max(m, h - m));
+  const x = clamp(app.panX + (b.x + b.w / 2) * z, m, Math.max(m, w - m));
+  return { x: (x - app.panX) / z, y: (y - app.panY) / z };
+}
 
 /** Rectangle englobant de la sélection (coordonnées du document) */
 function selBox() {
@@ -2148,13 +2222,19 @@ function handleAt(p) {
   if (app.tool !== 'pointer') return null;
   const b = selBox();
   if (!b) return null;
-  // petite sélection : on réduit la zone des poignées pour pouvoir encore attraper le milieu (déplacer)
-  const tol = Math.min(7 / app.zoom, Math.max(1 / app.zoom, Math.min(b.w, b.h) / 4));
+  // une poignée s'attrape largement par l'extérieur ; vers l'intérieur, on laisse de la place pour déplacer les petits objets
+  const px = 1 / app.zoom, inner = (len) => Math.min(7 * px, Math.max(px, len / 4));
+  const near = (d, f, len) => (f === 0 ? d >= -7 * px && d <= inner(len) : f === 1 ? d <= 7 * px && d >= -inner(len) : Math.abs(d) <= inner(len));
+  // objet très fin (une ligne) : les poignées du milieu ne se prennent que par l'extérieur, le trait lui-même se déplace
+  const thin = (d, f, len) => len < 12 * px && (f === 0 ? d > -3 * px : d < 3 * px);
   // poignée ronde au-dessus : rotation
   const r = rotHandle(b);
   if (Math.hypot(p.x - r.x, p.y - r.y) <= 8 / app.zoom) return { id: 'rot', b: { ...b } };
   for (const [id, fx, fy] of HANDLES) {
-    if (Math.abs(p.x - (b.x + fx * b.w)) <= tol && Math.abs(p.y - (b.y + fy * b.h)) <= tol) return { id, fx, fy, b: { ...b } };
+    const dx = p.x - (b.x + fx * b.w), dy = p.y - (b.y + fy * b.h);
+    if (!near(dx, fx, b.w) || !near(dy, fy, b.h)) continue;
+    if ((fx === 0.5 && thin(dy, fy, b.h)) || (fy === 0.5 && thin(dx, fx, b.w))) continue;
+    return { id, fx, fy, b: { ...b } };
   }
   return null;
 }
@@ -2435,13 +2515,16 @@ function pixelRotate(p0) {
 }
 
 /** Dessin : la poignée ronde fait tourner les traits sélectionnés (et les images) autour du centre de la sélection */
+let vecPivot = null;
 function vectorRotate(p0, b) {
   if (!editable()) return null;
   const cel = vcel();
   const before = structuredClone(cel.shapes);
   const sel = cel.shapes.filter((s) => app.vsel.has(s.id));
   const orig = sel.map((s) => s.pts.map((q) => [...q]));
-  const c = { x: b.x + b.w / 2, y: b.y + b.h / 2 };
+  // tourner plusieurs fois de suite : même pivot (le centre du cadre change avec l'angle, la forme se promènerait)
+  const key = [...app.vsel].sort().join(), v = vecPivot, near = (p, q) => Math.abs(p - q) < 0.1;
+  const c = v && v.key === key && near(v.b.w, b.w) && near(v.b.h, b.h) ? { x: v.c.x + b.x - v.b.x, y: v.c.y + b.y - v.b.y } : { x: b.x + b.w / 2, y: b.y + b.h / 2 };
   let moved = false;
   return {
     move(q, ev) {
@@ -2452,7 +2535,9 @@ function vectorRotate(p0, b) {
     },
     up() {
       app.rotating = null;
-      if (moved) commitVector(before);
+      if (!moved) return;
+      vecPivot = { key, b: selBox(), c };
+      commitVector(before);
     },
   };
 }
@@ -2463,14 +2548,15 @@ function vectorResize(h) {
   const before = structuredClone(cel.shapes);
   const sel = cel.shapes.filter((s) => app.vsel.has(s.id));
   const orig = sel.map((s) => s.pts.map((q) => [...q]));
-  const b = h.b;
+  const b = h.b, m = Math.max(0, ...sel.map((s) => (s.img ? 0 : (s.width || 0) / 2)));
   let moved = false;
   return {
     move(q, ev) {
       moved = true;
       const r = resizeRect(h, { x: snapV(q.x), y: snapV(q.y) }, ev.shiftKey, false);
-      const sx = b.w > 1e-6 ? r.w / b.w : 1, sy = b.h > 1e-6 ? r.h / b.h : 1;
-      sel.forEach((s, i) => (s.pts = orig[i].map(([x, y]) => [R2(r.x + (x - b.x) * sx), R2(r.y + (y - b.y) * sy)])));
+      // l'épaisseur du trait ne s'étire pas : on étire l'intérieur du cadre pour que le bord suive vraiment la souris
+      const sx = b.w - 2 * m > 1e-6 ? Math.max(0.01, r.w - 2 * m) / (b.w - 2 * m) : 1, sy = b.h - 2 * m > 1e-6 ? Math.max(0.01, r.h - 2 * m) / (b.h - 2 * m) : 1;
+      sel.forEach((s, i) => (s.pts = orig[i].map(([x, y]) => [R2(r.x + m + (x - b.x - m) * sx), R2(r.y + m + (y - b.y - m) * sy)])));
     },
     up: () => moved && commitVector(before),
   };
@@ -2491,8 +2577,8 @@ function drawHandles(ctx, X, Y, accent) {
   ctx.strokeStyle = accent;
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(rx, Math.round(Y(b.y)));
-  ctx.lineTo(rx, ry + 6);
+  ctx.moveTo(rx, Math.round(Y(clamp(r.y, b.y, b.y + b.h))));
+  ctx.lineTo(rx, ry);
   ctx.stroke();
   ctx.beginPath();
   ctx.arc(rx, ry, 6, 0, Math.PI * 2);

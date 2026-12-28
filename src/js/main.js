@@ -205,6 +205,8 @@ window.addEventListener('keydown', (e) => {
   }
   if (!app.doc) return;
   if (!document.getElementById('startScreen').classList.contains('hidden')) return;
+  // souris enfoncée (on déplace, on dessine…) : les raccourcis attendent la fin du geste, sinon le dessin et le cadre se séparent
+  if (Tl.isDrawing()) return e.preventDefault();
   const k = shortcutKey(e); // AZERTY / QWERTY : voir util.js
   const mod = e.ctrlKey || e.metaKey;
   if (mod) {

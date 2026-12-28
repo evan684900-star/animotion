@@ -336,7 +336,7 @@ export async function insertPreset(p, how = 'layer', allFrames = null) {
     const cel = d.getCel(target.L.id, target.F.id), before = ctx2d(cel).getImageData(0, 0, d.width, d.height);
     const c = makeCanvas(img.width, img.height);
     ctx2d(c).drawImage(img, 0, 0);
-    app.floating = { canvas: c, x: px0, y: py0, before, layerId: target.L.id, frameId: target.F.id, mask: null };
+    app.floating = { canvas: c, x: px0, y: py0, before, layerId: target.L.id, frameId: target.F.id, mask: null, sel0: app.sel };
     app.sel = { x: px0, y: py0, w: c.width, h: c.height };
   }
   if (!asFond) setTool('pointer');

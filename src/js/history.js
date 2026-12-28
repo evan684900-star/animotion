@@ -30,7 +30,12 @@ function afterChange() {
   const d = app.doc;
   app.layerIndex = Math.min(app.layerIndex, d.layers.length - 1);
   app.frameIndex = Math.min(app.frameIndex, d.frames.length - 1);
-  app.vsel.clear();
+  // Dessin : les traits sélectionnés qui existent encore restent sélectionnés
+  const shapes = d.mode === 'vector' && app.vsel.size ? d.cels.get(d.key(d.layers[app.layerIndex]?.id, d.frames[app.frameIndex]?.id))?.shapes || [] : [];
+  app.vsel = new Set(shapes.filter((s) => app.vsel.has(s.id)).map((s) => s.id));
+  // canevas devenu plus petit : pas de cadre de sélection dans le vide
+  const s = app.sel;
+  if (s && !app.floating && (s.x + s.w > d.width || s.y + s.h > d.height)) app.sel = null;
   markDirty();
   requestRender();
   refreshUI();
@@ -78,6 +83,8 @@ function diffBox(a, b) {
   }
   return { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
 }
+/** Deux images identiques (rien à annuler) ? */
+export const samePixels = (a, b) => a.width === b.width && a.height === b.height && !diffBox(a, b);
 function cropData(img, r) {
   const out = new ImageData(r.w, r.h), S = new Uint32Array(img.data.buffer), D = new Uint32Array(out.data.buffer);
   for (let j = 0; j < r.h; j++) D.set(S.subarray((r.y + j) * img.width + r.x, (r.y + j) * img.width + r.x + r.w), j * r.w);
