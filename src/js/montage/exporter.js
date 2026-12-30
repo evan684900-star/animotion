@@ -1,7 +1,7 @@
 // Mode Montage : export vidéo (avec le son), GIF et image
 import { M, projectDuration, fmtTime } from './model.js';
 import { renderFrame, hooks } from './engine.js';
-import { audio, syncMedia, settle, pause } from './player.js';
+import { range, audio, syncMedia, settle, pause } from './player.js';
 import { encodeGIF } from '../gif.js';
 import { saveFile, logActivity, isTauri, pickSavePath, writeAt } from '../platform.js';
 import { backupNow } from '../recovery.js';
@@ -28,8 +28,11 @@ export async function showMontageExport() {
   const saved = store('montageExport') || {};
   const fast = fastAvailable();
   const o = { tab: 'video', kind: fast || videoMime('mp4') ? 'mp4' : 'webm', scale: 1, fps: p.fps, quality: 'normale', sound: true, gifWidth: 480, gifFps: 15, loop: true, from: 0, to: dur, ...saved };
-  o.from = 0;
-  o.to = dur;
+  // zone de travail posée avec I et O : c'est elle qu'on propose d'exporter
+  const z = range();
+  o.from = z ? Math.min(z.a, dur) : 0;
+  o.to = z ? Math.min(z.b, dur) : dur;
+  if (o.to - o.from < 0.05) { o.from = 0; o.to = dur; }
   const box = el('div', 'mx');
   const tabs = el('div', 'xp-tabs');
   const opts = el('div', 'mx-opts');

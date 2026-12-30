@@ -113,9 +113,26 @@ function filterOf(c, extraBlur, sx) {
 
 // ---------------------------------------------------------- textes, formes
 const textCache = new Map();
+/** Texte vivant (chrono, compte à rebours, nombre qui monte) : « # » dans le texte est remplacé par la valeur ; null = texte normal */
+export function counterText(c, local) {
+  const k = c.text?.counter;
+  if (!k?.mode) return null;
+  const at = Number.isFinite(local) ? Math.max(0, Math.min(c.duration, local)) : c.duration;
+  const clock = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  let v;
+  if (k.mode === 'up') v = clock(Math.floor(at + 1e-6));
+  else if (k.mode === 'down') v = clock(Math.ceil(c.duration - at - 1e-6));
+  else {
+    // le nombre arrive un peu avant la fin du clip, en ralentissant
+    const p = 1 - (1 - Math.min(1, at / Math.max(0.05, c.duration * 0.8))) ** 3;
+    v = Math.round((k.from || 0) + ((k.to ?? 100) - (k.from || 0)) * p).toLocaleString('fr-FR').replace(/\s/g, ' ');
+  }
+  const t = String(c.text.content ?? '');
+  return t.includes('#') ? t.replace('#', v) : v;
+}
 export function renderText(c, local = Infinity) {
   const T = c.text;
-  const full = String(T.content ?? '');
+  const full = counterText(c, local) ?? String(T.content ?? '');
   // machine à écrire : ~14 lettres par seconde, sans dépasser 70 % de la durée du clip
   const progress = local / Math.max(0.3, Math.min(c.duration * 0.7, full.length * 0.07));
   const shown = T.typewriter ? full.slice(0, Math.round(full.length * Math.min(1, progress))) : full;
@@ -129,7 +146,7 @@ export function renderText(c, local = Infinity) {
     for (let i = 0; i < ws.length; i++) { if (local >= (acc / total) * span) wordAt = i; acc += ws[i].length + 1; }
     if (local === Infinity) wordAt = ws.length - 1;
   }
-  const key = JSON.stringify(T) + '|' + shown.length + '|' + wordAt;
+  const key = JSON.stringify(T) + '|' + (T.counter ? full : '') + '|' + shown.length + '|' + wordAt;
   if (textCache.has(key)) return textCache.get(key);
   const font = `${T.italic ? 'italic ' : ''}${T.bold ? 800 : 400} ${T.size}px "${T.font}", "Segoe UI", sans-serif`;
   const m = makeCanvas(4, 4).getContext('2d');
@@ -292,7 +309,8 @@ let colorCv = null;
 export const frameSource = { get: null };
 
 function sourceOf(c, local, W, H) {
-  const mt = c.in + local * c.speed;
+  // GIF et animations à l'envers : on lit depuis la fin (une vidéo à l'envers est, elle, un vrai nouveau fichier)
+  const mt = c.reverse && (c.type === 'gif' || c.type === 'anim') ? c.in + Math.max(0, c.duration - local - 1e-3) * c.speed : c.in + local * c.speed;
   const m = c.media && mediaById(c.media);
   const rt = c.media && M.media.get(c.media);
   switch (c.type) {
@@ -435,12 +453,83 @@ function chromaKey(src, sx, sy, sw, sh, dw, dh, ch) {
 }
 
 // ---------------------------------------------------------- dessin d'un clip
+// Masque (une forme découpe le clip) et habillage (coins arrondis, bordure, ombre)
+export const MASKS = { none: 'Aucun', circle: 'Cercle', rect: 'Rectangle', heart: 'Cœur', star: 'Étoile', linear: 'Moitié (ligne)', mirror: 'Bande' };
+export const MASK = () => ({ type: 'none', x: 0.5, y: 0.5, w: 0.6, h: 0.6, rotation: 0, feather: 0, radius: 0, invert: false });
+export const STYLE = () => ({ radius: 0, border: 0, borderColor: '#ffffff', shadow: 0, shadowColor: '#000000' });
+const hasMask = (c) => !!c.mask && c.mask.type !== 'none';
+const hasStyle = (c) => !!c.style && (c.style.radius > 0 || c.style.border > 0 || c.style.shadow > 0);
+const decoCv = makeCanvas(2, 2), decoMask = makeCanvas(2, 2);
+function outline(c, w, h) {
+  const p = new Path2D(), m = c.mask;
+  if (!hasMask(c)) {
+    p.roundRect(0, 0, w, h, ((c.style?.radius || 0) / 100) * (Math.min(w, h) / 2));
+    return p;
+  }
+  const q = new Path2D(), mw = Math.max(1, m.w * w), mh = Math.max(1, m.h * h), big = (w + h) * 2;
+  switch (m.type) {
+    case 'circle': { const r = Math.min(w, h) / 2; q.ellipse(0, 0, Math.max(1, m.w * r), Math.max(1, m.h * r), 0, 0, Math.PI * 2); break; }
+    case 'heart':
+      q.moveTo(0, mh * 0.45);
+      q.bezierCurveTo(-mw * 0.6, mh * 0.05, -mw * 0.4, -mh * 0.6, 0, -mh * 0.22);
+      q.bezierCurveTo(mw * 0.4, -mh * 0.6, mw * 0.6, mh * 0.05, 0, mh * 0.45);
+      q.closePath();
+      break;
+    case 'star': {
+      const r = (Math.min(w, h) / 2) * Math.max(m.w, 0.02);
+      for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + (i * Math.PI) / 5, rr = i % 2 ? r * 0.45 : r; q[i ? 'lineTo' : 'moveTo'](Math.cos(a) * rr, Math.sin(a) * rr); }
+      q.closePath();
+      break;
+    }
+    case 'linear': q.rect(-big, 0, big * 2, big); break;
+    case 'mirror': q.rect(-big, -mh / 2, big * 2, mh); break;
+    default: q.roundRect(-mw / 2, -mh / 2, mw, mh, ((m.radius || 0) / 100) * (Math.min(mw, mh) / 2));
+  }
+  p.addPath(q, new DOMMatrix().translate(m.x * w, m.y * h).rotate(m.rotation || 0));
+  return p;
+}
+/** Dessine le clip (paint) sur une image à part, le découpe et l'habille ; renvoie cette image */
+function decorate(c, paint, dw, dh, css, smooth, sxF) {
+  const k = Math.min(1, 2560 / Math.max(dw, dh)), w = Math.max(1, Math.round(dw * k)), h = Math.max(1, Math.round(dh * k));
+  decoCv.width = w;
+  decoCv.height = h;
+  const x = decoCv.getContext('2d'), m = c.mask, path = outline(c, w, h);
+  x.imageSmoothingEnabled = smooth;
+  x.filter = css;
+  paint(x, w, h);
+  x.filter = 'none';
+  if (hasMask(c)) {
+    decoMask.width = w;
+    decoMask.height = h;
+    const y = decoMask.getContext('2d'), blur = ((m.feather || 0) / 100) * Math.min(w, h) * 0.25;
+    if (blur > 0.3) y.filter = `blur(${blur}px)`;
+    y.fill(path);
+    x.globalCompositeOperation = m.invert ? 'destination-out' : 'destination-in';
+    x.drawImage(decoMask, 0, 0);
+  } else if (c.style?.radius > 0) {
+    x.globalCompositeOperation = 'destination-in';
+    x.fill(path);
+  }
+  x.globalCompositeOperation = 'source-over';
+  if (c.style?.border > 0 && !(hasMask(c) && m.invert)) {
+    // le trait reste à l'intérieur du clip : sa taille ne change pas
+    x.save();
+    x.clip(path);
+    x.lineWidth = c.style.border * sxF * k * 2;
+    x.strokeStyle = c.style.borderColor;
+    x.stroke(path);
+    x.restore();
+  }
+  return decoCv;
+}
+
 const offCv = makeCanvas(2, 2), maskCv = makeCanvas(2, 2);
 /** mod : { local, alpha, dx, dy, scale, blur, clip(ctx) } — utilisé par les transitions */
 export function drawClip(ctx, c, t, W, H, mod = {}, bounds = null) {
   const local = mod.local ?? t - c.start;
   const s = sourceOf(c, local, W, H);
   if (!s) return;
+  if (M.compare) c = { ...c, adjust: null, filter: { name: 'none' }, grade: null, overlay: null }; // bouton « avant / après »
   const sxF = W / M.project.width;
   const tf = transformAt(c, local);
   tf.opacity *= mod.alpha ?? 1;
@@ -466,12 +555,16 @@ export function drawClip(ctx, c, t, W, H, mod = {}, bounds = null) {
   ctx.rotate((tf.rotation * Math.PI) / 180);
   ctx.scale(tf.flipH ? -1 : 1, tf.flipV ? -1 : 1);
   ctx.imageSmoothingEnabled = !s.pixel;
-  ctx.filter = f.css;
+  const deco = hasMask(c) || hasStyle(c);
+  if (!deco) ctx.filter = f.css;
+  // forme qui se remplit pendant le clip (barre de progression) : elle grandit depuis la gauche
+  const grow = c.type === 'shape' && c.shape?.progress ? Math.max(0.001, Math.min(1, local / c.duration)) : 1;
+  let img = null;
   const ov = c.overlay && M.media.get(c.overlay.media)?.img;
   const grade = effectiveGrade(c), gr = gradeActive(grade);
   if (c.chroma?.enabled || f.tint || ov || gr) {
     // passage par une image intermédiaire : incrustation, teinte et/ou filtre perso (image par-dessus)
-    let img = c.chroma?.enabled ? chromaKey(s.src, sx, sy, sw, sh, dw, dh, c.chroma) : null;
+    img = c.chroma?.enabled ? chromaKey(s.src, sx, sy, sw, sh, dw, dh, c.chroma) : null;
     if (f.tint || ov || gr) {
       const w = Math.max(1, Math.round(Math.min(dw, 1920))), h = Math.max(1, Math.round(Math.min(dh, 1920)));
       offCv.width = w;
@@ -505,8 +598,17 @@ export function drawClip(ctx, c, t, W, H, mod = {}, bounds = null) {
       // étalonnage avancé (carte graphique)
       if (gr) img = applyGrade(offCv, w, h, grade, Math.floor(local * (M.project.fps || 30)));
     }
-    ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
-  } else ctx.drawImage(s.src, sx, sy, sw, sh, -dw / 2, -dh / 2, dw, dh);
+  }
+  const paint = (x, px, py, w, h) => (img ? x.drawImage(img, 0, 0, Math.max(1, img.width * grow), img.height, px, py, w * grow, h) : x.drawImage(s.src, sx, sy, sw * grow, sh, px, py, w * grow, h));
+  if (deco) {
+    const d = decorate(c, (x, w, h) => paint(x, 0, 0, w, h), dw, dh, f.css, !s.pixel, sxF);
+    if (c.style?.shadow > 0) {
+      ctx.shadowColor = c.style.shadowColor;
+      ctx.shadowBlur = c.style.shadow * 0.8 * sxF;
+      ctx.shadowOffsetY = c.style.shadow * 0.25 * sxF;
+    }
+    ctx.drawImage(d, -dw / 2, -dh / 2, dw, dh);
+  } else paint(ctx, -dw / 2, -dh / 2, dw, dh);
   ctx.restore();
   bounds?.push({ id: c.id, cx: tf.x * W, cy: tf.y * H, w: dw, h: dh, rot: (tf.rotation * Math.PI) / 180 });
 }
@@ -515,7 +617,7 @@ export function drawClip(ctx, c, t, W, H, mod = {}, bounds = null) {
 // ---------------------------------------------------------- transitions (bibliothèque dans fx.js)
 export const TRANSITIONS = { none: 'Aucune', ...Object.fromEntries(TRANSITION_LIST.map((t) => [t.id, t.label])) };
 function previousOf(c) {
-  const list = clipsOn(c.track).filter((x) => x.type !== 'audio' && x.type !== 'effect');
+  const list = clipsOn(c.track).filter((x) => x.type !== 'audio' && x.type !== 'effect' && !x.off);
   const i = list.findIndex((x) => x.id === c.id);
   const prev = list[i - 1];
   return prev && Math.abs(clipEnd(prev) - c.start) < 0.08 ? prev : null;
@@ -539,7 +641,7 @@ function applyEffect(ctx, c, local, W, H) {
 }
 
 // ---------------------------------------------------------- image complète au temps t
-const isActive = (c, t) => t >= c.start && t < clipEnd(c);
+const isActive = (c, t) => !c.off && t >= c.start && t < clipEnd(c);
 
 /** Dessine l'image du montage au temps t dans ctx (taille W × H). Renvoie les contours des clips dessinés. */
 export function renderFrame(ctx, t, W, H) {
@@ -589,8 +691,8 @@ export function mediaTimeAt(c, t) {
 /** Le clip doit-il jouer au temps t ? (inclut la « traîne » utilisée par la transition du clip suivant) */
 export function playsAt(c, t) {
   if (isActive(c, t)) return true;
-  if (c.type !== 'video') return false;
-  const next = clipsOn(c.track).find((x) => x.type !== 'audio' && x.type !== 'effect' && Math.abs(x.start - clipEnd(c)) < 0.08 && x.transition?.type && x.transition.type !== 'none');
+  if (c.type !== 'video' || c.off) return false;
+  const next = clipsOn(c.track).find((x) => x.type !== 'audio' && x.type !== 'effect' && !x.off && Math.abs(x.start - clipEnd(c)) < 0.08 && x.transition?.type && x.transition.type !== 'none');
   return !!next && t >= next.start && t < next.start + next.transition.duration;
 }
 export { trackById };

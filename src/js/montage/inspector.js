@@ -1,6 +1,6 @@
 // Mode Montage : panneau de droite (réglages du clip sélectionné, ou du projet)
 import { M, selectedClips, mediaById, commit, emitChange, FORMATS, TRANSFORM, ADJUST, clipEnd, mediaLength, editTarget, keyAtTime, addKey, removeKey } from './model.js';
-import { FILTERS, ANIMS, TRANSITIONS, EFFECTS, LOOPS } from './engine.js';
+import { FILTERS, ANIMS, LOOPS, MASKS, MASK, STYLE } from './engine.js';
 import { TRANSITION_LIST, EFFECT_LIST, groupsOf, TRANSITION_BY_ID } from './fx.js';
 import { setSpeed, extractAudio, freezeFrame, LAYOUTS, layoutClip, youtubeChapters } from './edit.js';
 import { el, escapeHtml } from '../util.js';
@@ -10,6 +10,7 @@ import { applyStyleToLine } from './subtitles.js';
 import { seek } from './player.js';
 import { icon } from '../icons.js';
 import { toast } from '../dialogs.js';
+import { tr } from '../i18n.js';
 import { VOICES, changeVoice, normalize, denoise, detectBeats, splitVocals } from './audiotools.js';
 
 let root;
@@ -120,7 +121,7 @@ function keyframesSection(c) {
   if (next !== undefined) button(row, 'Suivante ▶', () => { seek(next); render(); });
   if (c.keys?.length) button(row, 'Tout effacer', () => { delete c.keys; done(); render(); });
   s.appendChild(row);
-  if (at) select(s, 'Arrivée sur cette image clé', [['smooth', 'En douceur'], ['linear', 'Régulière']], () => at.ease || 'smooth', (v) => (at.ease = v));
+  if (at) select(s, 'Arrivée sur cette image clé', [['smooth', 'En douceur'], ['linear', 'Régulière'], ['in', 'Démarre doucement'], ['out', 'Freine à la fin'], ['hold', 'D’un coup (sans glisser)']], () => at.ease || 'smooth', (v) => (at.ease = v));
   s.appendChild(el('p', 'mt-tip', escapeHtml(c.keys?.length
     ? 'Déplace la tête de lecture puis bouge, agrandis, tourne ou change l’opacité ou le volume : une image clé se crée toute seule. Entre deux images clés, tout glisse en douceur.'
     : (inClip ? 'Pose une image clé, avance la tête de lecture, puis modifie la position, la taille, la rotation, l’opacité ou le volume : le clip s’animera entre les deux.' : 'Place la tête de lecture sur ce clip pour poser une image clé.'))));
@@ -198,6 +199,19 @@ function clipPanel(c, count) {
     t.appendChild(st);
     select(t, 'Alignement', [['left', 'Gauche'], ['center', 'Centré'], ['right', 'Droite']], () => c.text.align, (v) => (c.text.align = v));
     slider(t, 'Espacement', () => c.text.spacing || 0, (v) => (c.text.spacing = v), -10, 60, 1, 'px');
+    // texte vivant : chrono, compte à rebours, nombre qui monte
+    select(t, 'Compteur', [['', 'Aucun'], ['up', 'Chrono'], ['down', 'Compte à rebours'], ['number', 'Nombre qui monte']], () => c.text.counter?.mode || '', (v) => {
+      if (!v) { delete c.text.counter; if (c.text.content === '#') c.text.content = tr('Ton texte'); return; }
+      if (!c.text.content.includes('#')) c.text.content = '#';
+      c.text.counter = { from: 0, to: 1000, ...c.text.counter, mode: v };
+    }, true);
+    if (c.text.counter) {
+      if (c.text.counter.mode === 'number') {
+        slider(t, 'De', () => c.text.counter.from, (v) => (c.text.counter.from = v), 0, 1000000, 1);
+        slider(t, 'À', () => c.text.counter.to, (v) => (c.text.counter.to = v), 0, 1000000, 1);
+      }
+      t.appendChild(el('p', 'mt-tip', 'Dans le texte, le signe # est remplacé par la valeur (par exemple « # abonnés »). La durée du clip règle la vitesse.'));
+    }
     // sous-titres animés (style CapCut) : les mots suivent la durée du clip
     select(t, 'Mots', [['none', 'Tout le texte'], ['appear', 'Apparaissent un par un'], ['pop', 'Un par un, le dernier en couleur'], ['karaoke', 'Karaoké (le mot en cours en couleur)']], () => c.text.words || 'none', (v) => (c.text.words = v), true);
     if (c.text.words && c.text.words !== 'none' && c.text.words !== 'appear') color(t, 'Couleur du mot en cours', () => c.text.hlColor || '#ffec27', (v) => (c.text.hlColor = v));
@@ -224,6 +238,7 @@ function clipPanel(c, count) {
     color(f, 'Couleur', () => c.color, (v) => (c.color = v));
     if (c.type === 'shape') {
       select(f, 'Forme', [['rect', 'Rectangle'], ['round', 'Rectangle arrondi'], ['circle', 'Cercle / ellipse'], ['ring', 'Anneau'], ['triangle', 'Triangle'], ['star', 'Étoile'], ['heart', 'Cœur'], ['arrow', 'Flèche'], ['curve-arrow', 'Flèche courbe'], ['check', 'Coche'], ['cross', 'Croix'], ['burst', 'Badge (éclat)'], ['bubble', 'Bulle de dialogue']], () => c.shape.kind, (v) => (c.shape.kind = v));
+      check(f, 'Se remplit pendant le clip (barre de progression)', () => !!c.shape.progress, (v) => { if (v) c.shape.progress = true; else delete c.shape.progress; });
       slider(f, 'Largeur', () => c.shape.w, (v) => (c.shape.w = v), 4, 4000, 1, 'px');
       slider(f, 'Hauteur', () => c.shape.h, (v) => (c.shape.h = v), 4, 4000, 1, 'px');
     }
@@ -264,6 +279,28 @@ function clipPanel(c, count) {
       const cr = section('Recadrage', false);
       for (const [k, lab] of [['l', 'Gauche'], ['r', 'Droite'], ['t', 'Haut'], ['b', 'Bas']]) slider(cr, lab, () => c.crop[k] * 100, (v) => (c.crop[k] = Math.min(0.95, v / 100)), 0, 90, 0.5, '%');
     }
+    // --- Masque
+    const mk = section('Masque', !!c.mask && c.mask.type !== 'none');
+    select(mk, 'Forme', Object.entries(MASKS), () => c.mask?.type || 'none', (v) => { if (v === 'none') delete c.mask; else c.mask = { ...MASK(), ...c.mask, type: v }; }, true);
+    if (c.mask) {
+      const m = c.mask;
+      slider(mk, 'Position X', () => m.x * 100, (v) => (m.x = v / 100), -50, 150, 0.5, '%');
+      slider(mk, 'Position Y', () => m.y * 100, (v) => (m.y = v / 100), -50, 150, 0.5, '%');
+      if (!['linear', 'mirror'].includes(m.type)) slider(mk, 'Largeur', () => m.w * 100, (v) => (m.w = v / 100), 1, 250, 0.5, '%');
+      if (!['linear', 'star'].includes(m.type)) slider(mk, 'Hauteur', () => m.h * 100, (v) => (m.h = v / 100), 1, 250, 0.5, '%');
+      if (m.type === 'rect') slider(mk, 'Arrondi', () => m.radius || 0, (v) => (m.radius = v), 0, 100, 1, '%');
+      slider(mk, 'Rotation', () => m.rotation || 0, (v) => (m.rotation = v), -180, 180, 1, '°');
+      slider(mk, 'Bords flous', () => m.feather || 0, (v) => (m.feather = v), 0, 100, 1, '%');
+      check(mk, 'Inverser (garder l’extérieur)', () => m.invert, (v) => (m.invert = v));
+    }
+    // --- Bordure, coins arrondis, ombre
+    const stl = section('Bordure et ombre', !!c.style);
+    const sty = () => (c.style ||= STYLE()), st0 = c.style || STYLE();
+    if (!c.mask) slider(stl, 'Coins arrondis', () => st0.radius, (v) => (sty().radius = v), 0, 100, 1, '%');
+    slider(stl, 'Bordure', () => st0.border, (v) => (sty().border = v), 0, 80, 1, 'px');
+    color(stl, 'Couleur de la bordure', () => st0.borderColor, (v) => (sty().borderColor = v));
+    slider(stl, 'Ombre', () => st0.shadow, (v) => (sty().shadow = v), 0, 100, 1);
+    color(stl, 'Couleur de l’ombre', () => st0.shadowColor, (v) => (sty().shadowColor = v));
     // --- Animation
     const a = section('Animation', false);
     const animOpts = Object.entries(ANIMS);
@@ -338,6 +375,7 @@ function clipPanel(c, count) {
     const au = section('Son', c.type === 'audio');
     check(au, 'Muet', () => c.muted, (v) => (c.muted = v));
     slider(au, 'Volume', () => (c.keys?.length ? editTarget(c).volume : c.volume) * 100, (v) => { if (c.keys?.length) editTarget(c).volume = v / 100; else c.volume = v / 100; }, 0, 300, 1, '%');
+    slider(au, 'Gauche / droite', () => c.pan || 0, (v) => { if (v) c.pan = v; else delete c.pan; }, -100, 100, 1);
     if (c.type === 'audio') keyframesSection(c);
     slider(au, 'Fondu d’entrée', () => c.fadeIn, (v) => (c.fadeIn = Math.min(v, c.duration / 2)), 0, 10, 0.05, 's');
     slider(au, 'Fondu de sortie', () => c.fadeOut, (v) => (c.fadeOut = Math.min(v, c.duration / 2)), 0, 10, 0.05, 's');

@@ -3,11 +3,14 @@ import {
   M, FORMATS, createProject, makeClip, TEXT_DEFAULT, onChange, emitChange, undo, redo, resetHistory, commit,
   fmtTime, projectDuration, clipById, trackById, ensureLines, editTarget } from './model.js';
 import { renderFrame, hooks as engineHooks, disposeAll, pruneElements } from './engine.js';
-import { player, play, pause, toggle, seek, setPreviewMuted } from './player.js';
-import { initTimeline, renderTimeline, updatePlayhead, setZoom } from './timeline.js';
+import { player, play, pause, toggle, seek, setPreviewMuted, levels } from './player.js';
+import { initTimeline, renderTimeline, updatePlayhead, setZoom, cycleRowSize } from './timeline.js';
 import { initInspector, render as renderInspector } from './inspector.js';
 import { initLibrary, render as renderLibrary, importMediaFiles, pickAndImport } from './library.js';
 import * as E from './edit.js';
+import * as X from './pro.js';
+import { allActions, toolsMenu } from './menus.js';
+import { showCommands } from '../commands.js';
 import { loadProjectMedia, serializeProject, addAnimation, streamable, clearAnimCache, backgroundWork } from './media.js';
 import { showMontageExport } from './exporter.js';
 import { app, hooks, emit, store } from '../state.js';
@@ -114,6 +117,7 @@ function ensure() {
   player.onFrame = () => {
     draw();
     updatePlayhead();
+    drawMeter();
   };
   player.onState = () => {
     renderControls();
@@ -182,6 +186,7 @@ function timelineToolbar() {
   btn('dup', 'Dupliquer', 'Dupliquer la sélection (Ctrl+D)', () => E.duplicateSelected());
   btn('freeze', 'Figer', 'Figer l’image : insère 2 s d’image fixe à la tête de lecture', () => E.freezeFrame());
   btn('music', 'Extraire l’audio', 'Sépare le son de la vidéo sélectionnée sur une piste audio', () => E.extractAudio());
+  const toolsB = btn('sparkle', 'Outils', 'Outils automatiques : couper les silences, séparer les plans, caler sur le rythme, mettre à l’envers…', () => { const r = toolsB.getBoundingClientRect(); toolsMenu(r.left, r.bottom + 4); }, 'mt-tools');
   sep();
   const snapB = btn('magnet', '', 'Aimantation des clips (bords, tête de lecture, marqueurs)', () => {
     M.snap = !M.snap;
@@ -190,6 +195,7 @@ function timelineToolbar() {
   });
   snapB.classList.toggle('on', M.snap);
   btn('flag', '', 'Ajouter / retirer un marqueur à la tête de lecture (M)', () => E.toggleMarker());
+  btn('resize', '', 'Hauteur des lignes : petite, normale, grande', cycleRowSize);
   bar.appendChild(el('div', 'grow'));
   btn('zoomOut', '', 'Dézoomer la timeline (−)', () => setZoom(M.zoom / 1.3));
   const zr = el('input', 'mt-zoom');
@@ -227,10 +233,24 @@ function buildControls() {
   b('play mt-play', 'play', 'Lecture / pause (Espace)', toggle);
   b('', 'chevR', 'Image suivante (→) — Maj : 1 seconde', () => step(1));
   b('', 'last', 'Fin (Fin)', () => seek(projectDuration()));
-  controls.appendChild(el('span', 'mt-time'));
+  const time = el('span', 'mt-time');
+  time.title = 'Clique pour taper un temps (1:23, 83, +5, -2…)';
+  time.onclick = editTime;
+  controls.appendChild(time);
+  controls.appendChild(el('span', 'mt-rate hidden'));
+  meter = el('canvas', 'mt-meter');
+  meter.width = 120;
+  meter.height = 14;
+  meter.title = 'Niveau du son (gauche et droite) : dans le rouge, ça sature';
+  controls.appendChild(meter);
+  drawMeter();
   controls.appendChild(el('div', 'grow'));
-  b('mt-loop', 'loop', 'Lecture en boucle (L)', () => { M.loop = !M.loop; renderControls(); });
+  b('mt-loop', 'loop', 'Lecture en boucle (Ctrl+L)', () => { M.loop = !M.loop; renderControls(); });
   b('mt-mute', 'speaker', 'Couper le son de l’aperçu', () => { setPreviewMuted(!M.previewMuted); renderControls(); });
+  const cmp = b('mt-compare', 'chroma', 'Avant / après : maintiens appuyé pour voir l’image sans filtre ni étalonnage', () => {});
+  const hold = (v) => { M.compare = v; cmp.classList.toggle('on', v); requestDraw(); };
+  cmp.onpointerdown = (e) => { cmp.setPointerCapture(e.pointerId); hold(true); };
+  cmp.onpointerup = cmp.onpointercancel = () => hold(false);
   b('mt-thirds', 'thirds', 'Grille des tiers (aide au cadrage)', () => { showThirds = !showThirds; renderControls(); drawOverlay(); });
   b('mt-safe', 'safe', 'Zones de sécurité (titres et action)', () => { showSafe = !showSafe; renderControls(); drawOverlay(); });
   b('', 'full', 'Aperçu en plein écran', () => {
@@ -250,7 +270,56 @@ function renderControls() {
   q('.mt-safe').classList.toggle('on', showSafe);
   updateTime();
 }
+let meter = null, meterRaf = 0;
+const peakHold = [0, 0];
+/** Niveaux gauche / droite sous l'aperçu ; ils redescendent en douceur à la pause */
+function drawMeter() {
+  if (!meter) return;
+  const x = meter.getContext('2d'), lv = M.playing ? levels() : [0, 0];
+  x.clearRect(0, 0, 120, 14);
+  let alive = false;
+  for (let i = 0; i < 2; i++) {
+    peakHold[i] = Math.max(lv[i] || 0, peakHold[i] * 0.88);
+    if (peakHold[i] < 0.002) peakHold[i] = 0; else alive = true;
+    // échelle en décibels : −48 dB à gauche, 0 dB au début du rouge
+    const w = peakHold[i] ? Math.max(0, Math.min(1, (20 * Math.log10(peakHold[i]) + 48) / 51)) * 120 : 0;
+    x.fillStyle = '#1c2536';
+    x.fillRect(0, i * 8, 120, 6);
+    for (const [a, b2, col] of [[0, 85, '#2fd47a'], [85, 112, '#ffec27'], [112, 120, '#ff4d6d']]) if (w > a) { x.fillStyle = col; x.fillRect(a, i * 8, Math.min(w, b2) - a, 6); }
+  }
+  cancelAnimationFrame(meterRaf);
+  if (!M.playing && alive) meterRaf = requestAnimationFrame(drawMeter);
+}
+function editTime() {
+  const t = controls.querySelector('.mt-time');
+  if (t.classList.contains('hidden')) return;
+  pause();
+  const i = el('input', 'mt-time-input');
+  i.value = fmtTime(M.time);
+  t.classList.add('hidden');
+  t.after(i);
+  i.focus();
+  i.select();
+  const close = (ok) => {
+    if (!i.isConnected) return;
+    const v = ok ? X.parseTime(i.value) : null;
+    i.onblur = null;
+    i.remove();
+    t.classList.remove('hidden');
+    if (v !== null) seek(v);
+    else if (ok) toast('Temps illisible : essaie 1:23, 83 ou +5');
+  };
+  i.onblur = () => close(true);
+  i.onkeydown = (e) => { e.stopPropagation(); if (e.key === 'Enter') close(true); else if (e.key === 'Escape') close(false); };
+}
+/** J, K, L : lecture en arrière, pause, lecture ; plusieurs appuis accélèrent */
+function shuttle(dir) {
+  const r = M.playing ? M.rate : 0;
+  play(M.time, r * dir > 0 ? Math.max(-8, Math.min(8, r * 2)) : dir);
+}
 function updateTime() {
+  const rate = controls?.querySelector('.mt-rate');
+  if (rate) { const on = M.playing && M.rate !== 1; rate.classList.toggle('hidden', !on); rate.textContent = on ? (M.rate < 0 ? '◀ ' : '▶ ') + '×' + Math.abs(M.rate) : ''; }
   const t = controls?.querySelector('.mt-time');
   if (t && M.project) t.innerHTML = `<b>${fmtTime(M.time)}</b> / ${fmtTime(projectDuration())}`;
 }
@@ -425,8 +494,8 @@ function setupOverlay() {
     }
     const c = clipById(hit.b.id);
     if (!c) return;
-    if (e.shiftKey) M.sel.add(c.id);
-    else if (!M.sel.has(c.id)) M.sel = new Set([c.id]);
+    if (e.shiftKey) for (const id of X.withGroups(new Set([c.id]))) M.sel.add(id);
+    else if (!M.sel.has(c.id)) M.sel = X.withGroups(new Set([c.id]));
     emitChange('selection');
     renderTimeline();
     if (trackById(c.track)?.locked) return toast('Cette piste est verrouillée');
@@ -766,6 +835,7 @@ export async function dropFiles(list) {
 const typing = (t) => t && (t.tagName === 'INPUT' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
 window.addEventListener('keydown', (e) => {
   if (!isMontageOpen() || isModalOpen() || typing(e.target)) return;
+  if (document.querySelector('.ctx-root')) return; // un menu est ouvert : Échap le ferme, le reste attend
   const k = shortcutKey(e), mod = e.ctrlKey || e.metaKey; // AZERTY / QWERTY : voir util.js
   let done = true;
   if (mod && e.shiftKey && ['+', '=', '-', '_', '0', ')'].includes(k)) return; // taille de l'interface (main.js)
@@ -778,9 +848,12 @@ window.addEventListener('keydown', (e) => {
       case 'o': openProject(); break;
       case 'i': pickAndImport(); break;
       case 'd': E.duplicateSelected(); break;
-      case 'c': E.copySelected(); break;
+      case 'c': e.shiftKey ? X.copyLook() : E.copySelected(); break;
       case 'x': E.copySelected(); E.removeSelected(false); break;
-      case 'v': E.paste(); break;
+      case 'v': e.shiftKey ? X.pasteLook() : E.paste(); break;
+      case 'g': e.shiftKey ? X.ungroupSelected() : X.groupSelected(); break;
+      case 'l': M.loop = !M.loop; renderControls(); toast(M.loop ? 'Lecture en boucle' : 'Boucle désactivée'); break;
+      case 'k': openCommands(); break;
       case 'b': E.split(); break;
       case 'a':
         M.sel = new Set(M.project.clips.map((c) => c.id));
@@ -789,9 +862,23 @@ window.addEventListener('keydown', (e) => {
         break;
       default: done = false;
     }
-  } else if (!e.altKey) {
+  } else if (e.altKey) {
+    // Alt + flèches : décaler le clip d'une image (Maj : 10) ; Alt + X : retirer la zone de travail
+    if (e.key === 'ArrowLeft') X.nudge(e.shiftKey ? -10 : -1);
+    else if (e.key === 'ArrowRight') X.nudge(e.shiftKey ? 10 : 1);
+    else if (k === 'x') X.clearRange();
+    else done = false;
+  } else {
     switch (e.key) {
-      case ' ': case 'k': case 'K': toggle(); break;
+      case ' ': toggle(); break;
+      case 'k': case 'K': M.playing ? pause() : play(); break;
+      case 'j': case 'J': shuttle(-1); break;
+      case 'l': case 'L': shuttle(1); break;
+      case 'i': case 'I': X.setRange('a'); break;
+      case 'o': case 'O': X.setRange('b'); break;
+      case 'd': case 'D': X.toggleOff(); break;
+      case 'ArrowUp': X.jump(-1); break;
+      case 'ArrowDown': X.jump(1); break;
       case 's': case 'S': E.split(); break;
       case 'Delete': case 'Backspace': E.removeSelected(e.shiftKey); break;
       case 'ArrowLeft': step(-1, e.shiftKey); break;
@@ -801,7 +888,6 @@ window.addEventListener('keydown', (e) => {
       case 'm': case 'M': E.toggleMarker(); break;
       case 'q': case 'Q': E.trimTo('start'); break;
       case 'w': case 'W': E.trimTo('end'); break;
-      case 'l': case 'L': M.loop = !M.loop; renderControls(); toast(M.loop ? 'Lecture en boucle' : 'Boucle désactivée'); break;
       case 't': case 'T': E.addText('titre'); break;
       case 'Escape':
         M.sel.clear();
@@ -815,7 +901,7 @@ window.addEventListener('keydown', (e) => {
         else if (k === '-') setZoom(M.zoom / 1.3);
         else done = false;
     }
-  } else done = false;
+  }
   if (done) {
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -823,15 +909,28 @@ window.addEventListener('keydown', (e) => {
   }
 }, true);
 
+function openCommands() {
+  showCommands(allActions([
+    { label: 'Exporter…', icon: 'export', kbd: 'Ctrl+E', act: () => showMontageExport() },
+    { label: 'Enregistrer', icon: 'save', act: () => saveMontage() },
+    { label: 'Importer des médias…', icon: 'import', act: () => pickAndImport() },
+    { label: 'Raccourcis clavier', icon: 'keyboard', act: () => showMontageHelp() },
+    { label: 'Voir tout le montage', icon: 'fit', act: () => fitZoom() },
+    { label: 'Hauteur des lignes', icon: 'resize', act: () => cycleRowSize() },
+  ]));
+}
+
 function showMontageHelp() {
   const rows = [
-    ['Espace / K', 'Lecture / pause'], ['← / →', 'Image précédente / suivante (Maj : 1 s)'], ['Origine / Fin', 'Début / fin du montage'],
+    ['Ctrl+K', 'Chercher n’importe quelle action'], ['Espace', 'Lecture / pause'], ['J / K / L', 'En arrière / pause / en avant (appuie plusieurs fois pour accélérer)'], ['↑ / ↓', 'Coupe ou marqueur précédent / suivant'],
+    ['I / O', 'Début / fin de la zone de travail (boucle et export) ; Alt+X la retire'], ['Alt + ← / →', 'Décaler le clip d’une image (Maj : 10)'], ['Alt + glisser', 'Sur un clip : faire glisser la vidéo dedans sans le déplacer'],
+    ['D', 'Activer / désactiver le clip'], ['Ctrl+G', 'Grouper (Ctrl+Maj+G : dégrouper)'], ['Ctrl+Maj+C / V', 'Copier / coller les réglages d’un clip'], ['Clic droit', 'Menu des clips, des lignes et des marqueurs'], ['← / →', 'Image précédente / suivante (Maj : 1 s)'], ['Origine / Fin', 'Début / fin du montage'],
     ['S ou Ctrl+B', 'Couper à la tête de lecture'], ['Suppr', 'Supprimer (Maj+Suppr : supprimer et resserrer)'],
     ['Ctrl+D', 'Dupliquer'], ['Ctrl+C / X / V', 'Copier / couper / coller'], ['Ctrl+A', 'Tout sélectionner'], ['Échap', 'Désélectionner'],
-    ['M', 'Marqueur'], ['Q / W', 'Couper le début / la fin du clip jusqu’à la tête de lecture'], ['L', 'Lecture en boucle'], ['T', 'Ajouter un titre'], ['+ / −', 'Zoom de la timeline (ou Ctrl + molette)'],
+    ['M', 'Marqueur'], ['Q / W', 'Couper le début / la fin du clip jusqu’à la tête de lecture'], ['Ctrl+L', 'Lecture en boucle'], ['T', 'Ajouter un titre'], ['+ / −', 'Zoom de la timeline (ou Ctrl + molette)'],
     ['Ctrl+I', 'Importer des médias'], ['Ctrl+S', 'Enregistrer (Ctrl+Maj+S : sous)'], ['Ctrl+E', 'Exporter'], ['Ctrl+Z / Y', 'Annuler / rétablir'],
     ['Aperçu', 'Glisse un clip pour le déplacer, les coins pour la taille, le rond pour tourner (Maj : par 15°, Alt : sans aimant)'],
-    ['Ctrl + molette', 'Sur l’aperçu : taille du clip sélectionné'], ['Timeline', 'Glisse les bords d’un clip pour le raccourcir, Maj+clic pour en sélectionner plusieurs'],
+    ['Ctrl + molette', 'Sur l’aperçu : taille du clip sélectionné'], ['Timeline', 'Glisse les bords d’un clip pour le raccourcir, Maj+clic ou un cadre à la souris pour en sélectionner plusieurs'],
   ];
   modal({
     title: 'Raccourcis du montage',

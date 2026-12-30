@@ -26,15 +26,17 @@ export function closeCommands() {
   open?.remove();
   open = null;
 }
-export function showCommands() {
+/** list : actions à proposer (par défaut celles du ruban) ; le montage donne les siennes */
+export function showCommands(actions = null) {
+  if (!Array.isArray(actions)) actions = null;
   if (open) return closeCommands();
-  if (!app.doc || isModalOpen()) return;
+  if ((!app.doc && !actions) || isModalOpen()) return;
   const recent = store('cmdRecent') || [];
   // le texte cherché est celui qu'on voit : français ou anglais
-  const list = allCommands().map((c) => ({ ...c, id: [c.tab, c.where, c.icon, c.tip].join('/'), name: tr(c.label), place: `${tr(c.tab)} › ${tr(c.where)}`, tipText: tr(c.tip || '') }));
+  const list = (actions || allCommands()).map((c) => ({ ...c, id: [c.tab, c.where, c.icon, c.tip, actions ? c.label : ''].join('/'), name: tr(c.label), place: `${tr(c.tab)} › ${tr(c.where)}`, tipText: tr(c.tip || '') }));
   open = el('div', 'cmd-overlay no-i18n');
   const box = el('div', 'cmd-box'), input = el('input', 'cmd-input'), out = el('div', 'cmd-list');
-  input.placeholder = tr('Tape une action : miroir, exporter, grille…');
+  input.placeholder = tr(actions ? 'Tape une action : couper, silence, vitesse…' : 'Tape une action : miroir, exporter, grille…');
   input.spellcheck = false;
   box.append(input, out);
   open.appendChild(box);

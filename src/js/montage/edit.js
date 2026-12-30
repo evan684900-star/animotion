@@ -130,6 +130,11 @@ export function applyToSelection(fn, msg) {
 }
 
 // ---------------------------------------------------------- découpe
+/** Copies de clips groupés : elles forment un nouveau groupe, à part des originaux */
+function regroup(list) {
+  const map = new Map();
+  for (const c of list) if (c.group) { if (!map.has(c.group)) map.set(c.group, newId()); c.group = map.get(c.group); }
+}
 const lerp = (a, b, p) => a + (b - a) * p;
 export function split(t = M.time) {
   let targets = selectedClips().filter((c) => t > c.start + 0.03 && t < clipEnd(c) - 0.03);
@@ -166,6 +171,7 @@ export function split(t = M.time) {
     M.project.clips.push(b);
     created.push(b.id);
   }
+  regroup(created.map(clipById));
   M.sel = new Set(created);
   commit();
 }
@@ -192,6 +198,7 @@ export function duplicateSelected() {
     M.project.clips.push(d);
     created.push(d.id);
   }
+  regroup(created.map(clipById));
   M.sel = new Set(created);
   commit();
 }
@@ -215,6 +222,7 @@ export function paste() {
     M.project.clips.push(c);
     created.push(c.id);
   }
+  regroup(created.map(clipById));
   M.sel = new Set(created);
   commit();
 }
@@ -291,7 +299,10 @@ export async function removeTrack(id) {
 }
 export function toggleMarker(t = M.time) {
   const i = M.project.markers.findIndex((m) => Math.abs(m - t) < 0.08);
-  if (i >= 0) M.project.markers.splice(i, 1);
+  if (i >= 0) {
+    const [m] = M.project.markers.splice(i, 1);
+    if (M.project.markerNames) delete M.project.markerNames[String(m)];
+  }
   else M.project.markers.push(+t.toFixed(3));
   M.project.markers.sort((a, b) => a - b);
   commit();
@@ -363,5 +374,5 @@ export function trimTo(side, t = M.time) {
 export function youtubeChapters() {
   const fmt = (s) => { s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(x).padStart(2, '0'); };
   const times = [0, ...M.project.markers.filter((m) => m >= 1)].filter((v, i, a) => a.indexOf(v) === i).sort((a, b) => a - b);
-  return times.map((t, i) => `${fmt(t)} ${i === 0 ? tr('Introduction') : tr('Chapitre') + ' ' + (i + 1)}`).join('\n');
+  return times.map((t, i) => `${fmt(t)} ${M.project.markerNames?.[String(t)] || (i === 0 ? tr('Introduction') : tr('Chapitre') + ' ' + (i + 1))}`).join('\n');
 }

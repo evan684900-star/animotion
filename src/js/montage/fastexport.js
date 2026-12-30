@@ -192,7 +192,7 @@ function stretchClip(pcm, c) {
 
 /** Mixe le son du montage entre from et to, par morceaux de 20 s : onChunk(AudioBuffer) */
 export async function mixAudio({ from, to, onChunk, onProgress, isCancelled }) {
-  const clips = M.project.clips.filter((c) => (c.type === 'audio' || c.type === 'video') && c.media && !c.muted && (c.volume > 0 || c.keys?.some((k) => k.volume > 0))
+  const clips = M.project.clips.filter((c) => (c.type === 'audio' || c.type === 'video') && c.media && !c.muted && !c.off && (c.volume > 0 || c.keys?.some((k) => k.volume > 0))
     && !trackById(c.track)?.muted && c.start < to && c.start + c.duration > from);
   const pcm = new Map();
   for (const c of clips) if (!pcm.has(c.media)) pcm.set(c.media, await decodeAudio(c.media));
@@ -222,7 +222,9 @@ export async function mixAudio({ from, to, onChunk, onProgress, isCancelled }) {
         const curve = new Float32Array(n);
         for (let i = 0; i < n; i++) curve[i] = gainAt(c, s0 + ((s1 - s0) * i) / (n - 1));
         g.gain.setValueCurveAtTime(curve, s0 - a, s1 - s0);
-        node.connect(g).connect(ac.destination);
+        let last = node.connect(g);
+        if (c.pan) { const pn = ac.createStereoPanner(); pn.pan.value = c.pan / 100; last = last.connect(pn); }
+        last.connect(ac.destination);
         node.start(s0 - a, offset, s1 - s0);
       }
       await onChunk(await ac.startRendering());

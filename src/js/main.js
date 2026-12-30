@@ -219,7 +219,7 @@ window.addEventListener('keydown', (e) => {
       z: () => (e.shiftKey ? redo() : undo()), y: redo,
       s: () => A.saveProject(e.shiftKey), o: () => A.openProject(), n: A.newProject, e: () => showExportDialog(),
       c: () => Tl.copySel(), x: Tl.cutSel, v: Tl.paste, a: Tl.selectAll, d: () => (e.shiftKey ? X.reselect() : X.deselect()),
-      i: () => { if (e.shiftKey) X.invertSelection(); }, j: X.duplicateSelection, k: showCommands,
+      i: () => { if (e.shiftKey) X.invertSelection(); }, j: X.duplicateSelection, k: () => showCommands(),
       g: () => A.toggle('showGrid'), r: () => A.toggle('showRulers'),
       '=': () => zoomStep(1), '+': () => zoomStep(1), '-': () => zoomStep(-1), '0': fitView, '1': () => setZoom(1),
     };

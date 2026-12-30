@@ -21,6 +21,7 @@ export const M = {
   zoom: 80, // pixels par seconde dans la timeline
   snap: true,
   loop: false,
+  rate: 1, // vitesse de l'aperçu (touches J K L)
   undo: [],
   redo: [],
   last: null, // dernier état enregistré dans l'historique
@@ -202,6 +203,7 @@ export const fmtTime = (s, withFrames = true) => {
 // la valeur glisse en douceur (ou de façon régulière avec ease « linear »)
 export const KEY_PROPS = ['x', 'y', 'scale', 'rotation', 'opacity', 'volume'];
 const smooth = (t) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const EASES = { linear: (p) => p, in: (p) => p * p * p, out: (p) => 1 - (1 - p) ** 3, hold: () => 0 };
 /** Valeurs des images clés à l'instant `local` du clip (null s'il n'y en a pas) */
 export function keyAt(c, local) {
   const ks = c.keys;
@@ -217,7 +219,7 @@ export function keyAt(c, local) {
     while (i < list.length - 2 && list[i + 1].t < local) i++;
     const a = list[i], b = list[i + 1];
     let p = (local - a.t) / Math.max(1e-6, b.t - a.t);
-    if (b.ease !== 'linear') p = smooth(p);
+    p = (EASES[b.ease] || smooth)(p);
     out[prop] = a[prop] + (b[prop] - a[prop]) * p;
   }
   return out;

@@ -10,10 +10,9 @@ function connect(el) {
   if (gains.has(el)) return;
   try {
     const src = actx.createMediaElementSource(el);
-    const g = actx.createGain();
-    src.connect(g);
-    g.connect(master);
-    gains.set(el, g);
+    const g = actx.createGain(), pan = actx.createStereoPanner();
+    src.connect(g).connect(pan).connect(master);
+    gains.set(el, { g, pan });
   } catch {}
 }
 /** Crée (au premier clic) le mixeur audio : sources -> master -> sortie (haut-parleurs) */
@@ -23,6 +22,9 @@ export function audio() {
     master = actx.createGain();
     out = actx.createGain();
     master.connect(out);
+    const split = actx.createChannelSplitter(2);
+    master.connect(split);
+    meters = [0, 1].map((i) => { const a = actx.createAnalyser(); a.fftSize = 1024; split.connect(a, i); return a; });
     out.connect(actx.destination);
     for (const el of pending) connect(el);
     pending.clear();
@@ -30,13 +32,17 @@ export function audio() {
   if (actx.state === 'suspended') actx.resume();
   return { actx, master, out };
 }
+let meters = null;
+const meterBuf = new Float32Array(1024);
+/** Niveau du son en ce moment, à gauche et à droite (0 à 1 ; au-dessus de 1 : ça sature) */
+export const levels = () => (meters || []).map((a) => { a.getFloatTimeDomainData(meterBuf); let p = 0; for (const v of meterBuf) if (Math.abs(v) > p) p = Math.abs(v); return p; });
 export function setPreviewMuted(v) {
   M.previewMuted = v;
   if (out) out.gain.value = v ? 0 : 1;
 }
-function setVolume(el, v) {
-  const g = gains.get(el);
-  if (g) { el.volume = 1; g.gain.value = v; }
+function setVolume(el, v, pan = 0) {
+  const n = gains.get(el);
+  if (n) { el.volume = 1; n.g.gain.value = v; n.pan.pan.value = pan / 100; }
   else el.volume = Math.max(0, Math.min(1, v));
 }
 
@@ -49,17 +55,17 @@ export function syncMedia(t, playing) {
     if (!el) continue;
     const tr = trackById(c.track);
     const local = t - c.start;
-    let vol = c.muted || tr?.muted ? 0 : volumeAt(c, local);
+    let vol = c.muted || c.off || tr?.muted ? 0 : volumeAt(c, local);
     if (c.fadeIn > 0 && local < c.fadeIn) vol *= clamp(local / c.fadeIn, 0, 1);
     if (c.fadeOut > 0 && c.duration - local < c.fadeOut) vol *= clamp((c.duration - local) / c.fadeOut, 0, 1);
     if (local > c.duration) vol = 0; // pendant la transition vers le clip suivant : l'image seulement
-    setVolume(el, vol);
+    setVolume(el, vol, c.pan || 0);
     if (!playsAt(c, t)) {
       if (!el.paused) el.pause();
       continue;
     }
     const mt = Math.max(0, mediaTimeAt(c, t));
-    const rate = clamp(c.speed, 0.0625, 16);
+    const rate = clamp(c.speed * (playing ? Math.abs(M.rate || 1) : 1), 0.0625, 16);
     if (el.playbackRate !== rate) el.playbackRate = rate;
     if (playing) {
       if (el.paused) {
@@ -68,7 +74,8 @@ export function syncMedia(t, playing) {
       } else if (Math.abs(el.currentTime - mt) > 0.25) el.currentTime = mt;
     } else {
       if (!el.paused) el.pause();
-      if (Math.abs(el.currentTime - mt) > 0.5 / M.project.fps) el.currentTime = mt;
+      // lecture en arrière : on attend la fin d'un saut avant d'en demander un autre
+      if (!(M.playing && el.seeking) && Math.abs(el.currentTime - mt) > 0.5 / M.project.fps) el.currentTime = mt;
     }
   }
 }
@@ -93,11 +100,17 @@ export async function settle(t, timeout = 2500) {
 export const player = { onFrame: () => {}, onState: () => {} };
 let raf = 0, t0 = 0, p0 = 0;
 
-export function play(from = M.time) {
+/** Zone de travail (touches I et O), si elle est posée */
+export const range = () => { const r = M.project?.range; return r && r.b > r.a ? r : null; };
+/** rate : vitesse de lecture de l'aperçu (négatif = en arrière) ; l'export n'en tient pas compte */
+export function play(from = M.time, rate = 1) {
   audio();
   const end = projectDuration();
   if (end <= 0) return;
-  if (from >= end - 0.01) from = 0;
+  const r = M.loop && range();
+  if (r && (from < r.a || from >= r.b - 0.01)) from = r.a;
+  else if (rate > 0 && from >= end - 0.01) from = 0;
+  M.rate = rate;
   M.playing = true;
   p0 = from;
   t0 = performance.now();
@@ -107,13 +120,18 @@ export function play(from = M.time) {
 }
 function tick() {
   if (!M.playing) return;
-  const end = projectDuration();
-  let t = p0 + (performance.now() - t0) / 1000;
-  if (t >= end) {
+  const r = M.loop && range(), end = r ? Math.min(r.b, projectDuration()) : projectDuration();
+  let t = p0 + ((performance.now() - t0) / 1000) * M.rate;
+  if (t <= 0 && M.rate < 0) {
+    M.time = 0;
+    pause();
+    return;
+  }
+  if (t >= end && M.rate > 0) {
     if (M.loop) {
-      p0 = 0;
+      p0 = r ? r.a : 0;
       t0 = performance.now();
-      t = 0;
+      t = p0;
     } else {
       M.time = end;
       pause();
@@ -121,12 +139,13 @@ function tick() {
     }
   }
   M.time = t;
-  syncMedia(t, true);
+  syncMedia(t, M.rate > 0);
   player.onFrame(t);
   raf = requestAnimationFrame(tick);
 }
 export function pause() {
   M.playing = false;
+  M.rate = 1;
   cancelAnimationFrame(raf);
   syncMedia(M.time, false);
   player.onFrame(M.time);
@@ -139,6 +158,6 @@ export function seek(t) {
     p0 = M.time;
     t0 = performance.now();
   }
-  syncMedia(M.time, M.playing);
+  syncMedia(M.time, M.playing && M.rate > 0);
   player.onFrame(M.time);
 }
