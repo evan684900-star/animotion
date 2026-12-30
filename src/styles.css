@@ -1235,3 +1235,9 @@ body.resizing.h { cursor: row-resize !important; }
 .cam-poids.n1 { color: #ffc46b; }
 .cam-poids.n2 { color: var(--danger); }
 @media (max-width: 860px) { .cam { grid-template-columns: 1fr; } }
+/* mode « Caméra » de l'accueil : choix de l'image */
+.cfg-image { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; min-height: 130px; padding: 14px; border: 1px dashed var(--border2); border-radius: 12px; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
+.cfg-image:hover { border-color: var(--accent); }
+.cfg-image span { color: var(--accent); display: grid; }
+.cfg-image img { max-width: 100%; max-height: 180px; border-radius: 6px; }
+@media (max-width: 1320px) { .start-cards { max-width: 640px; } } /* 4 cartes : 2 × 2 plutôt que 3 + 1 */

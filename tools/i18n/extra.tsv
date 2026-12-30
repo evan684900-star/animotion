@@ -744,3 +744,11 @@ Lieu {0}	Place {0}
 Étape {0} : t doit être positif ou nul (reçu : {1}).	Step {0}: t must be zero or positive (received: {1}).
 Marqueur {0} : t doit être positif ou nul (reçu : {1}).	Marker {0}: t must be zero or positive (received: {1}).
 Les étapes doivent être dans l’ordre du temps : l’étape {0} (t = {1}) doit venir après l’étape {2} (t = {3}).	Steps must be in time order: step {0} (t = {1}) must come after step {2} (t = {3}).
+Une caméra voyage et zoome sur ta grande image, avec des marqueurs : comme une carte animée dans un film.	A camera travels and zooms over your large picture, with markers: like an animated map in a movie.
+Carte	Map
+Nouvelle caméra	New camera
+Choisir une image…	Choose a picture…
+Une grande image donne un zoom plus net : une carte, un décor, une page de BD…	A large picture gives a sharper zoom: a map, a background, a comic page…
+Placer la caméra	Place the camera
+Cette image ne peut pas être lue	This picture cannot be read
+Caméra prête ! Lis-la avec Espace, puis clique sur Exporter en haut à droite	Camera ready! Play it with Space, then click Export at the top right

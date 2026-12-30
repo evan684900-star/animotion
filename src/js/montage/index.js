@@ -726,7 +726,7 @@ export async function openMontage(obj = null, meta = {}) {
     if (missing.length) toast(`${missing.length} média${missing.length > 1 ? 's' : ''} introuvable${missing.length > 1 ? 's' : ''} (fichier déplacé ou supprimé) : ${missing.slice(0, 3).map((m) => m.name).join(', ')}`, 'error', 8000);
     emitChange('all');
   }
-  import('../tour.js').then((t) => t.maybeTour('montage')); // première fois dans le montage : visite guidée
+  if (!meta.sansVisite) import('../tour.js').then((t) => t.maybeTour('montage')); // première fois dans le montage : visite guidée
   requestAnimationFrame(() => {
     layoutStage();
     if (project.clips.length) fitZoom();

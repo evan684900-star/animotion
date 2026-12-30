@@ -3,7 +3,7 @@ import { el, escapeHtml, baseName } from './util.js';
 import { icon, LOGO } from './icons.js';
 import { SIZE_PRESETS } from './palettes.js';
 import { createProject, openProject, getRecents } from './actions.js';
-import { isTauri } from './platform.js';
+import { isTauri, openFile } from './platform.js';
 import { toast } from './dialogs.js';
 import { importSpriteScript } from './sprites.js';
 import { showUpdateDot } from './update.js';
@@ -72,7 +72,8 @@ export function showStart(cancellable = false) {
   cards.append(
     mk('vector', 'brush', 'Dessin', 'Animation vectorielle : traits lisses, modifiables après coup, zoom infini. Idéal pour du dessin animé.', ['Vectoriel', 'Courbes éditables', 'HD']),
     mk('pixel', 'pixel', 'Pixel art', 'Animation pixel par pixel sur une vraie grille, à la taille que tu veux. Parfait pour des sprites de jeu.', ['Grille', 'Taille libre', 'Sprites']),
-    mk('montage', 'clap', 'Montage', 'Montage vidéo multipiste : vidéos, musique, textes, transitions, effets, filtres… puis export MP4.', ['Vidéo', 'Multipiste', 'MP4'])
+    mk('montage', 'clap', 'Montage', 'Montage vidéo multipiste : vidéos, musique, textes, transitions, effets, filtres… puis export MP4.', ['Vidéo', 'Multipiste', 'MP4']),
+    mk('camera', 'camera', 'Caméra', 'Une caméra voyage et zoome sur ta grande image, avec des marqueurs : comme une carte animée dans un film.', ['Carte', 'Zoom', 'Marqueurs'])
   );
   wrap.appendChild(cards);
 
@@ -109,6 +110,7 @@ export function showStart(cancellable = false) {
 
   function config(mode) {
     if (mode === 'montage') return montageConfig();
+    if (mode === 'camera') return cameraConfig();
     const presets = SIZE_PRESETS[mode];
     const def = mode === 'pixel' ? [32, 32] : [1280, 720];
     const panel = el('div', 'start-config');
@@ -155,6 +157,23 @@ export function showStart(cancellable = false) {
     setTimeout(() => wI.focus(), 30);
   }
 
+  /** Grille des formats (16:9, 9:16…) : pick(format) au clic, go() au double-clic */
+  function formats(panel, pick, go) {
+    const grid = panel.querySelector('.cfg-formats');
+    for (const f of FORMATS) {
+      const [name, w, h, desc] = f;
+      const k = 30 / Math.max(w, h);
+      const b = el('button', 'cfg-format' + (f === FORMATS[0] ? ' active' : ''), `<i style="--w:${Math.round(w * k)}px;--h:${Math.round(h * k)}px"></i><div><b>${name}</b><span>${escapeHtml(desc)}</span></div>`);
+      b.title = `${w} × ${h} px`;
+      b.onclick = () => {
+        pick(f);
+        grid.querySelectorAll('.cfg-format').forEach((x) => x.classList.toggle('active', x === b));
+      };
+      b.ondblclick = () => go();
+      grid.appendChild(b);
+    }
+  }
+
   function montageConfig() {
     let fmt = FORMATS[0];
     const panel = el('div', 'start-config');
@@ -167,19 +186,7 @@ export function showStart(cancellable = false) {
       </div>
       <p class="cfg-hint">Tu pourras changer le format à tout moment dans les réglages du projet (panneau de droite).</p>
       <button class="btn primary big create">Créer le montage ${icon('right', 16)}</button>`;
-    const grid = panel.querySelector('.cfg-formats');
-    for (const f of FORMATS) {
-      const [name, w, h, desc] = f;
-      const k = 30 / Math.max(w, h);
-      const b = el('button', 'cfg-format' + (f === fmt ? ' active' : ''), `<i style="--w:${Math.round(w * k)}px;--h:${Math.round(h * k)}px"></i><div><b>${name}</b><span>${escapeHtml(desc)}</span></div>`);
-      b.title = `${w} × ${h} px`;
-      b.onclick = () => {
-        fmt = f;
-        grid.querySelectorAll('.cfg-format').forEach((x) => x.classList.toggle('active', x === b));
-      };
-      b.ondblclick = () => go();
-      grid.appendChild(b);
-    }
+    formats(panel, (f) => (fmt = f), () => go());
     const go = async () => {
       const { openMontage } = await import('./montage/index.js');
       if (await openMontage(null, { width: fmt[1], height: fmt[2], fps: +panel.querySelector('[name=fps]').value })) {
@@ -188,6 +195,57 @@ export function showStart(cancellable = false) {
     };
     panel.querySelector('.back').onclick = () => showStart(cancellable);
     panel.querySelector('.create').onclick = go;
+    wrap.innerHTML = '';
+    wrap.appendChild(panel);
+    requestAnimationFrame(drawBeam);
+  }
+
+  /** Mode Caméra : une image, un format, et la fenêtre Caméra s'ouvre (le projet est un montage normal) */
+  function cameraConfig() {
+    let fmt = FORMATS[0], fichier = null, url = null;
+    const panel = el('div', 'start-config');
+    panel.innerHTML = `
+      <button class="btn ghost back">${icon('left', 16)} Retour</button>
+      <div class="cfg-title">${icon('camera', 28)}<h2>Nouvelle caméra</h2></div>
+      <button class="cfg-image"><span>${icon('image', 30, 1.5)}</span><b>Choisir une image…</b></button>
+      <div class="cfg-formats"></div>
+      <p class="cfg-hint">Une grande image donne un zoom plus net : une carte, un décor, une page de BD…</p>
+      <button class="btn primary big create" disabled>Placer la caméra ${icon('right', 16)}</button>`;
+    const creer = panel.querySelector('.create'), choix = panel.querySelector('.cfg-image');
+    formats(panel, (f) => (fmt = f), () => go());
+    const oublie = () => { if (url) URL.revokeObjectURL(url); url = null; };
+    choix.onclick = async () => {
+      try {
+        const f = await openFile([{ name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'avif'] }]);
+        if (!f || !panel.isConnected) return;
+        const u = URL.createObjectURL(new Blob([f.bytes])), img = new Image();
+        img.src = u;
+        try {
+          await img.decode();
+        } catch {
+          URL.revokeObjectURL(u);
+          return toast('Cette image ne peut pas être lue', 'error');
+        }
+        oublie();
+        url = u;
+        fichier = f;
+        choix.querySelector('span').replaceChildren(img);
+        choix.querySelector('b').textContent = `${f.name} (${img.naturalWidth} × ${img.naturalHeight})`;
+        creer.disabled = false;
+        requestAnimationFrame(drawBeam);
+      } catch (e) {
+        toast('Impossible d’ouvrir : ' + (e.message || e), 'error', 5000);
+      }
+    };
+    const go = async () => {
+      if (!fichier) return choix.click();
+      creer.disabled = true;
+      const { cameraDepuisImage } = await import('./montage/cameraui.js');
+      if (await cameraDepuisImage(fichier, fmt)) oublie();
+      else creer.disabled = false;
+    };
+    creer.onclick = go;
+    panel.querySelector('.back').onclick = () => { oublie(); showStart(cancellable); };
     wrap.innerHTML = '';
     wrap.appendChild(panel);
     requestAnimationFrame(drawBeam);

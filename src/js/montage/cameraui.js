@@ -20,7 +20,7 @@ function sujet(id) {
   return { c, m, img };
 }
 
-export async function ouvreCamera(id) {
+export async function ouvreCamera(id, bravo = 'Effet Caméra enregistré') {
   const s = sujet(id);
   if (!s) return;
   pause();
@@ -37,10 +37,28 @@ export async function ouvreCamera(id) {
       commit();
       emitChange('all');
       if (r === 'frames') return convertirEnFrames(id);
-      return toast('Effet Caméra enregistré', 'ok');
+      return toast(bravo, 'ok', 5000);
     }
     if (JSON.stringify(etat.scene) === etat.avant || (await confirmDialog('Abandonner les changements ?', 'Les étapes et les marqueurs modifiés dans cette fenêtre seront perdus.', 'Abandonner', true))) return;
   }
+}
+
+/** Mode « Caméra » de l'accueil : nouveau montage avec l'image, et la fenêtre s'ouvre tout de suite */
+export async function cameraDepuisImage(fichier, [, width, height]) {
+  const [{ openMontage }, { addMedia }, { addMediaClip }] = await Promise.all([import('./index.js'), import('./media.js'), import('./edit.js')]);
+  if (!(await openMontage(null, { width, height, fps: 30, name: fichier.name.replace(/\.[a-z0-9]+$/i, ''), sansVisite: true }))) return false;
+  try {
+    const c = addMediaClip(await addMedia(fichier), { start: 0 });
+    c.duration = 8;
+    poseCamera(c, sceneParDefaut(mediaById(c.media)));
+    M.sel = new Set([c.id]);
+    commit();
+    emitChange('all');
+    ouvreCamera(c.id, 'Caméra prête ! Lis-la avec Espace, puis clique sur Exporter en haut à droite');
+  } catch (e) {
+    toast('Impossible d’ouvrir : ' + (e.message || e), 'error', 5000);
+  }
+  return true;
 }
 
 export function retireCamera(id) {
