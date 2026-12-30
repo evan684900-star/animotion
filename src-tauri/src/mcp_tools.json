@@ -1720,6 +1720,10 @@
      "type": "string",
      "description": "Id du clip image (montage_state)"
     },
+    "police": {
+     "type": "string",
+     "description": "Police des noms : pixel (par défaut pour un nouvel effet), classique, Segoe UI, Arial, Arial Black, Impact, Georgia, Courier New, Comic Sans MS ou Consolas. Absente : garde la police actuelle"
+    },
     "etapes": {
      "type": "array",
      "description": "Étapes de la caméra, dans l'ordre du temps",
@@ -1775,6 +1779,12 @@
        "couleur": {
         "type": "string",
         "description": "#rrggbb"
+       },
+       "taille": {
+        "type": "number",
+        "minimum": 0.5,
+        "maximum": 4,
+        "description": "Taille du marqueur et de son nom, de 0.5 à 4 (1 par défaut)"
        },
        "icone": {
         "type": "string",

@@ -1944,6 +1944,8 @@ export const EN = {
  "Placer la caméra": "Place the camera",
  "Cette image ne peut pas être lue": "This picture cannot be read",
  "Caméra prête ! Lis-la avec Espace, puis clique sur Exporter en haut à droite": "Camera ready! Play it with Space, then click Export at the top right",
+ "Police des noms": "Name font",
+ "Taille du marqueur": "Marker size",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",

@@ -52,7 +52,8 @@ export function montageTools(h) {
     const im = m.model.mediaById(c.media), [a, b] = m.camera.plage(c);
     return {
       etapes: c.camera.cles.map((k) => ({ ...k })),
-      marqueurs: c.camera.marqueurs.map(({ icone, ...k }) => ({ ...k, ...(icone ? { icone: icone.emoji || m.model.mediaById(icone.media)?.name || 'image supprimée' } : {}) })),
+      marqueurs: c.camera.marqueurs.map(({ icone, ...k }) => ({ ...k, taille: k.taille ?? 1, ...(icone ? { icone: icone.emoji || m.model.mediaById(icone.media)?.name || 'image supprimée' } : {}) })),
+      police: c.camera.police || 'classique',
       image: im ? { largeur: im.width, hauteur: im.height } : undefined,
       visible_s: [r2(a), r2(b)],
     };
@@ -249,16 +250,18 @@ export function montageTools(h) {
       return text({ fait: action, clips: [...M.project.clips].sort((a, b) => a.start - b.start).map((c) => clipInfo(m, c)) });
     },
 
-    async montage_camera({ clip, etapes, marqueurs }) {
+    async montage_camera({ clip, etapes, marqueurs, police }) {
       const m = await requireMontage();
       need(clip, 'clip : id du clip image (voir montage_state).');
       const c = clipArg(m, clip);
       need(c.type === 'image', `L’effet Caméra s’applique seulement à un clip image (« ${c.name || clip} » est de type ${c.type}).`);
       const im = m.model.mediaById(c.media);
       need(im?.width && m.model.M.media.get(im.id)?.img, 'L’image de ce clip est introuvable : réimporte-la avec montage_import.');
-      need(etapes || marqueurs || !c.camera, 'Donne etapes et/ou marqueurs.');
+      need(etapes || marqueurs || police || !c.camera, 'Donne etapes, marqueurs et/ou police.');
       need(etapes || c.camera, 'etapes : liste des étapes [{ t, x, y, largeur }] (obligatoire pour ajouter l’effet).');
       const { cles: anciennes, marqueurs: anciens = [] } = c.camera || {};
+      // sans police : un nouvel effet prend la police pixel, un effet existant garde la sienne
+      const choix = police === undefined ? (c.camera ? c.camera.police : 'pixel') : Object.keys(m.camera.POLICES).find((p) => p.toLowerCase() === String(police).trim().toLowerCase()) ?? String(police);
       // icône : le nom ou l'id d'une image du montage, sinon un emoji
       const images = m.model.M.project.media.filter((x) => x.kind === 'image');
       const icone = (v, i) => {
@@ -273,6 +276,7 @@ export function montageTools(h) {
         scene = m.camera.verifieScene({
           cles: etapes ?? anciennes,
           marqueurs: marqueurs ? marqueurs.map((k, i) => (k && typeof k === 'object' && k.icone ? { ...k, icone: icone(k.icone, i) } : k && typeof k === 'object' ? { ...k, icone: undefined } : k)) : anciens,
+          police: choix,
         });
       } catch (e) {
         need(false, e.message);

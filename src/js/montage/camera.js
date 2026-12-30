@@ -1,16 +1,24 @@
 // Effet « Caméra » : une caméra se déplace et zoome sur une grande image, avec des marqueurs qui tombent dessus.
-// clip.camera = { cles: [{ t, x, y, largeur }], marqueurs: [{ t, x, y, nom, couleur, icone? }] }
+// clip.camera = { cles: [{ t, x, y, largeur }], marqueurs: [{ t, x, y, nom, couleur, icone?, taille? }], police? }
 //  - x, y, largeur : en pixels de l'image ; largeur = ce qu'on voit à l'écran (petit = zoomé) ;
 //  - t : en secondes DANS le clip d'origine (clip.in + temps écoulé × vitesse) : couper, rogner ou accélérer
 //    le clip ne décale donc jamais les étapes ;
-//  - icone : { emoji } ou { media } (image du montage). Sans icône : le carré de couleur.
+//  - icone : { emoji } ou { media } (image du montage). Sans icône : le carré de couleur ;
+//  - taille : 0,5 à 4 (absente = 1) ; police : voir POLICES (absente = « classique », celle des premiers projets).
 // Une seule fonction de dessin (dessineCarte) pour la fenêtre d'édition, la lecture, l'export et les frames.
 import { M, mediaById } from './model.js';
 import { makeCanvas } from '../util.js';
+import { drawPixelText, measurePixelText, canPixelText } from '../pixelfont.js';
 import { Doc, packCanvas } from '../doc.js';
 
 export const FOND = '#11181e';
 export const COULEUR = '#f0503e';
+/** Polices des noms : id → [nom affiché, police du système]. « pixel » est la police maison (celle de l'outil Texte) */
+export const POLICES = {
+  pixel: ['Pixel'], classique: ['Classique', 'monospace'],
+  ...Object.fromEntries(['Segoe UI', 'Arial', 'Arial Black', 'Impact', 'Georgia', 'Courier New', 'Comic Sans MS', 'Consolas'].map((f) => [f, [f, `"${f}", sans-serif`]])),
+};
+export const TAILLE_MIN = 0.5, TAILLE_MAX = 4;
 const MAX = 500; // étapes ou marqueurs par clip
 
 /** Où est la caméra à l'instant t ? */
@@ -37,6 +45,14 @@ function imageIcone(icone) {
   return img && (img.naturalWidth || img.width) ? img : null;
 }
 
+/** Nom d'un marqueur en police pixel : des carrés nets, avec un contour noir d'un « pixel » */
+function nomPixel(ctx, nom, x, base, u) {
+  const s = Math.max(1, Math.round(u * 0.17)), w = measurePixelText(nom, s).w, x0 = Math.round(x - w / 2), y0 = Math.round(base) - 7 * s;
+  if (x0 - s > ctx.canvas.width || x0 + w + s < 0 || y0 - s > ctx.canvas.height || y0 + 10 * s < 0) return; // hors de l'image
+  for (const dx of [-s, 0, s]) for (const dy of [-s, 0, s]) if (dx || dy) drawPixelText(ctx, nom, x0 + dx, y0 + dy, '#000', s);
+  drawPixelText(ctx, nom, x0, y0, '#fff', s);
+}
+
 /** Dessine l'image de l'instant t. cam : cadrage imposé (déplacement à la souris dans la fenêtre d'édition) */
 export function dessineCarte(ctx, carte, scene, t, cam = camera(scene.cles, t)) {
   const L = ctx.canvas.width, H = ctx.canvas.height;
@@ -54,7 +70,7 @@ export function dessineCarte(ctx, carte, scene, t, cam = camera(scene.cles, t)) 
   for (const m of scene.marqueurs) {
     const age = t - m.t;
     if (age < 0) continue; // pas encore apparu
-    const x = Math.round(ecranX(m.x)), y = Math.round(ecranY(m.y)), u = L / 64;
+    const x = Math.round(ecranX(m.x)), y = Math.round(ecranY(m.y)), u = (L / 64) * (m.taille ?? 1);
     if (age < 0.75) { // le cercle qui s'élargit
       ctx.strokeStyle = m.couleur;
       ctx.lineWidth = Math.max(1, u / 4);
@@ -79,7 +95,12 @@ export function dessineCarte(ctx, carte, scene, t, cam = camera(scene.cles, t)) 
       ctx.fillRect(x - u * 0.5, y - u * 0.5 - chute, u, u);
     }
     if (!m.nom) continue;
-    ctx.font = `bold ${Math.round(u * 1.6)}px monospace`;
+    // une langue absente de la police pixel (japonais, russe…) s'écrit avec la police classique
+    if (scene.police === 'pixel' && canPixelText(m.nom)) {
+      nomPixel(ctx, m.nom, x, y + u * 2.6, u);
+      continue;
+    }
+    ctx.font = `bold ${Math.round(u * 1.6)}px ${POLICES[scene.police]?.[1] || 'monospace'}`;
     ctx.lineWidth = u / 3;
     ctx.strokeStyle = '#000';
     ctx.strokeText(m.nom, x, y + u * 2.6);
@@ -111,19 +132,20 @@ export const finUtile = (s) => Math.max(s.cles[s.cles.length - 1].t, ...s.marque
 
 /** Largeur de caméra qui montre toute l'image */
 export const largeurEntiere = (m, W = M.project.width, H = M.project.height) => Math.max(m.width, (m.height * W) / H);
-export const sceneParDefaut = (m) => ({ cles: [{ t: 0, x: m.width / 2, y: m.height / 2, largeur: Math.round(largeurEntiere(m)) }], marqueurs: [] });
+export const sceneParDefaut = (m) => ({ cles: [{ t: 0, x: m.width / 2, y: m.height / 2, largeur: Math.round(largeurEntiere(m)) }], marqueurs: [], police: 'pixel' });
 
 /**
  * Vérifie une liste d'étapes et de marqueurs, et renvoie une copie propre. Erreur claire en français sinon.
  * La même vérification sert à la fenêtre, à Claude et à l'ouverture d'un projet.
  */
-export function verifieScene({ cles, marqueurs = [] } = {}) {
+export function verifieScene({ cles, marqueurs = [], police } = {}) {
   const faux = (m) => { throw new Error(m); };
   const nb = (v, quoi) => (typeof v === 'number' && Number.isFinite(v) ? v : faux(`${quoi} doit être un nombre (reçu : ${JSON.stringify(v) ?? 'rien'}).`));
   const objet = (o, ou) => (o && typeof o === 'object' && !Array.isArray(o) ? o : faux(`${ou} doit être un objet.`));
   if (!Array.isArray(cles) || !cles.length) faux('Il faut au moins une étape { t, x, y, largeur }.');
   if (!Array.isArray(marqueurs)) faux('marqueurs doit être une liste.');
   if (cles.length > MAX || marqueurs.length > MAX) faux(`Maximum ${MAX} étapes et ${MAX} marqueurs par clip.`);
+  if (police !== undefined && !Object.hasOwn(POLICES, police)) faux(`Police « ${police} » inconnue. Choix : ${Object.keys(POLICES).join(', ')}.`);
   const temps = (o, ou) => (nb(o.t, `${ou} : t`) < 0 ? faux(`${ou} : t doit être positif ou nul (reçu : ${o.t}).`) : o.t);
   const etapes = cles.map((k, i) => {
     const ou = `Étape ${i + 1}`;
@@ -141,12 +163,17 @@ export function verifieScene({ cles, marqueurs = [] } = {}) {
     objet(k, ou);
     const m = { t: temps(k, ou), x: nb(k.x, `${ou} : x`), y: nb(k.y, `${ou} : y`), nom: String(k.nom ?? '').slice(0, 80), couleur: k.couleur ?? COULEUR };
     if (!/^#[0-9a-f]{6}$/i.test(m.couleur)) faux(`${ou} : couleur au format #rrggbb (reçu : ${JSON.stringify(m.couleur)}).`);
+    if (k.taille !== undefined) {
+      const v = nb(k.taille, `${ou} : taille`);
+      if (v < TAILLE_MIN || v > TAILLE_MAX) faux(`${ou} : la taille doit être entre ${TAILLE_MIN} et ${TAILLE_MAX} (reçu : ${v}).`);
+      if (v !== 1) m.taille = v;
+    }
     const { emoji, media } = k.icone || {};
     if (media) m.icone = { media: String(media) };
     else if (emoji) m.icone = { emoji: String(emoji).slice(0, 16) };
     return m;
   });
-  return { cles: etapes, marqueurs: reperes };
+  return { cles: etapes, marqueurs: reperes, ...(police && police !== 'classique' ? { police } : {}) };
 }
 
 /** Pose l'effet sur un clip image (l'appelant fait commit) */

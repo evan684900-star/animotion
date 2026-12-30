@@ -141,6 +141,8 @@ function glyph(ch) {
   cache.set(ch, g);
   return g;
 }
+/** Tous les caractères existent-ils dans la police pixel (au moins leur lettre de base) ? */
+export const canPixelText = (text) => [...String(text)].every((ch) => G[ch] || G[ch.normalize('NFD').replace(/[\u0300-\u036f]/g, '')]);
 /** Taille d'un texte (plusieurs lignes possibles), à l'échelle `scale` */
 export function measurePixelText(text, scale = 1, spacing = 1) {
   const lines = String(text).split('\n');

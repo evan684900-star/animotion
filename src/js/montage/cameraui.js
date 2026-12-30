@@ -1,6 +1,6 @@
 // Effet « Caméra » : fenêtre d'édition (aperçu, étapes, marqueurs) et conversion en frames pour l'éditeur pixel
 import { M, clipById, mediaById, commit, emitChange } from './model.js';
-import { camera, dessineCarte, sceneParDefaut, largeurEntiere, verifieScene, poseCamera, allonge, plage, finUtile, nbFrames, poids, creerFrames, COULEUR } from './camera.js';
+import { camera, dessineCarte, sceneParDefaut, largeurEntiere, verifieScene, poseCamera, allonge, plage, finUtile, nbFrames, poids, creerFrames, COULEUR, POLICES, TAILLE_MIN, TAILLE_MAX } from './camera.js';
 import { pause } from './player.js';
 import { el, escapeHtml, clamp, makeCanvas, shortcutKey } from '../util.js';
 import { icon } from '../icons.js';
@@ -94,7 +94,7 @@ function fenetre({ c, m, img }, etat) {
       <p class="mt-tip">Glisse l’image pour déplacer la caméra, molette pour zoomer, puis « + étape ».</p>
       <div class="cam-warn hidden"></div>
     </div>
-    <div class="cam-side"><h3>Étapes</h3><div class="cam-list" data-l="cles"></div><h3>Marqueurs</h3><div class="cam-list" data-l="marqueurs"></div></div>`;
+    <div class="cam-side"><h3>Étapes</h3><div class="cam-list" data-l="cles"></div><h3>Marqueurs</h3><label class="cam-police"><span>Police des noms</span><select></select></label><div class="cam-list" data-l="marqueurs"></div></div>`;
   const $ = (q) => root.querySelector(q);
   const cv = $('canvas'), bar = $('.cam-bar input'), champT = $('.cam-t'), scenePx = $('.cam-stage');
   cv.width = W;
@@ -214,6 +214,9 @@ function fenetre({ c, m, img }, etat) {
   function listeMarqueurs() {
     const l = $('[data-l=marqueurs]');
     l.innerHTML = scene().marqueurs.length ? '' : '<p class="mt-tip">Aucun marqueur pour l’instant.</p>';
+    const po = $('.cam-police select');
+    po.replaceChildren(...Object.entries(POLICES).map(([id, [nom]]) => { const o = el('option', null, escapeHtml(nom)); o.value = id; o.selected = id === (scene().police || 'classique'); return o; }));
+    po.onchange = () => change((s) => (s.police = po.value));
     scene().marqueurs.forEach((k, i) => {
       const poser = (fn) => change((s) => fn(s.marqueurs[i]));
       const r = el('div', 'cam-mk' + (choisi === i ? ' on' : ''));
@@ -244,8 +247,21 @@ function fenetre({ c, m, img }, etat) {
         poser((x) => { if (!ic.value) delete x.icone; else x.icone = ic.value[0] === 'e' ? { emoji: ic.value.slice(1) } : { media: ic.value.slice(1) }; });
       };
       const bas = el('div', 'cam-row2');
-      bas.append(el('span', null, 't'), nombre(k, 't', 'Moment d’apparition (secondes)', (v) => poser((x) => (x.t = v)), 0.1), el('span', null, 'x'), nombre(k, 'x', 'Position x (pixels de l’image)', (v) => poser((x) => (x.x = v))), el('span', null, 'y'), nombre(k, 'y', 'Position y (pixels de l’image)', (v) => poser((x) => (x.y = v))), ic);
-      r.append(haut, bas);
+      bas.append(el('span', null, 't'), nombre(k, 't', 'Moment d’apparition (secondes)', (v) => poser((x) => (x.t = v)), 0.1), el('span', null, 'x'), nombre(k, 'x', 'Position x (pixels de l’image)', (v) => poser((x) => (x.x = v))), el('span', null, 'y'), nombre(k, 'y', 'Position y (pixels de l’image)', (v) => poser((x) => (x.y = v))));
+      const der = el('div', 'cam-row3'), ta = el('input'), val = el('b', null, `×${k.taille ?? 1}`);
+      Object.assign(ta, { type: 'range', min: TAILLE_MIN, max: TAILLE_MAX, step: 0.1, title: 'Taille du marqueur' });
+      ta.value = k.taille ?? 1;
+      // pendant le glissé : aperçu seulement ; au relâchement : une seule étape d'annulation
+      const avant = etat.scene;
+      ta.oninput = () => {
+        etat.scene = structuredClone(avant);
+        etat.scene.marqueurs[i].taille = +ta.value;
+        val.textContent = `×${+ta.value}`;
+        dessine();
+      };
+      ta.onchange = () => { etat.scene = avant; poser((x) => (x.taille = +ta.value)); };
+      der.append(ic, el('span', null, 'Taille'), ta, val);
+      r.append(haut, bas, der);
       l.appendChild(r);
     });
   }
