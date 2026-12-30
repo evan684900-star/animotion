@@ -51,7 +51,8 @@ export const app = {
     bg: '#161a22',
     ...(JSON.parse(localStorage.getItem('animotion.grid') || 'null') || {}),
   },
-  onion: { enabled: false, before: 1, after: 1 },
+  onion: { enabled: false, before: 1, after: 1, opacity: 40 },
+  guides: '', // repères : '' | 'center' (axes du milieu) | 'thirds' (règle des tiers)
   playing: false,
   reveal: null, // { frameId, canvas } : animation redessinée à l'écran (reveal.js)
   playMode: 'loop',

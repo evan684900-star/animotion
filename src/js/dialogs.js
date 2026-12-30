@@ -65,7 +65,7 @@ export function modal({ title, content, buttons = [{ label: 'OK', value: true, p
 export async function form(title, fields, okLabel = 'OK') {
   const wrap = el('div', 'form');
   for (const f of fields) {
-    const row = el('label', 'form-row' + (f.type === 'checkbox' ? ' check' : ''));
+    const row = el(f.type === 'anchor' ? 'div' : 'label', 'form-row' + (f.type === 'checkbox' ? ' check' : ''));
     let input;
     if (f.type === 'select') {
       input = el('select');
@@ -75,6 +75,24 @@ export async function form(title, fields, okLabel = 'OK') {
         if (String(v) === String(f.value)) o.selected = true;
         input.appendChild(o);
       }
+    } else if (f.type === 'anchor') {
+      // grille 3 × 3 : de quel côté le dessin reste accroché
+      input = el('input');
+      input.type = 'hidden';
+      input.value = f.value || 'center';
+      const grid = el('div', 'anchor-grid');
+      for (const [id, t] of [['topleft', 'Haut-gauche'], ['top', 'Haut'], ['topright', 'Haut-droite'], ['left', 'Gauche'], ['center', 'Centre'], ['right', 'Droite'], ['bottomleft', 'Bas-gauche'], ['bottom', 'Bas'], ['bottomright', 'Bas-droite']]) {
+        const b = el('button', 'anchor-cell' + (id === input.value ? ' on' : ''));
+        b.type = 'button';
+        b.dataset.a = id;
+        b.title = t;
+        b.onclick = () => { input.value = id; grid.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); };
+        grid.appendChild(b);
+      }
+      row.append(el('span', null, escapeHtml(f.label)), grid, input);
+      input.name = f.name;
+      wrap.appendChild(row);
+      continue;
     } else {
       input = el('input');
       input.type = f.type || 'text';

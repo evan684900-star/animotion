@@ -66,6 +66,31 @@ export function shadowData(img, region, { color, dx = 1, dy = 1, alpha = 1 }) {
   return n;
 }
 
+/** Pixels perdus : efface ceux qui n'ont aucun voisin (lone) et bouche les trous d'un pixel (holes) */
+export function cleanData(img, region, { lone = true, holes = true } = {}) {
+  const { width: w, height: h } = img, D = new Uint32Array(img.data.buffer), S = D.slice();
+  const at = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : S[y * w + x]);
+  let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (region && !region[i]) continue;
+    if (S[i] >>> 24) {
+      if (!lone) continue;
+      let near = false;
+      for (let b = -1; b <= 1 && !near; b++) for (let a = -1; a <= 1; a++) if ((a || b) && at(x + a, y + b) >>> 24) { near = true; break; }
+      if (!near) { D[i] = 0; n++; }
+    } else if (holes) {
+      const v = [at(x, y - 1), at(x - 1, y), at(x + 1, y), at(x, y + 1)];
+      if (!v.every((c) => c >>> 24)) continue;
+      // la couleur la plus présente autour
+      D[i] = v.reduce((m, c) => (v.filter((k) => k === c).length > v.filter((k) => k === m).length ? c : m), v[0]);
+      n++;
+    }
+  }
+  return n;
+}
+const EFFECTS = { outline: outlineData, shadow: shadowData, clean: cleanData };
+
 /** Applique un effet à la sélection (ou au calque entier), sur la frame actuelle ou toutes les frames ; un seul Ctrl+Z */
 export function applyEffect(kind, opts, allFrames = false) {
   const d = app.doc;
@@ -80,7 +105,7 @@ export function applyEffect(kind, opts, allFrames = false) {
     for (const f of frames) {
       if (!d.hasContent(l.id, f.id)) continue;
       const ctx = ctx2d(d.getCel(l.id, f.id)), img = ctx.getImageData(0, 0, d.width, d.height);
-      const k = kind === 'outline' ? outlineData(img, region, opts) : shadowData(img, region, opts);
+      const k = EFFECTS[kind](img, region, opts);
       if (k) { ctx.putImageData(img, 0, 0); d.updateFlag(l.id, f.id); n += k; }
     }
     if (!n) return false;

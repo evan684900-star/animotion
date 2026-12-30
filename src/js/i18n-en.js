@@ -1595,6 +1595,122 @@ export const EN = {
  "À la main": "By hand",
  "Code permis": "Code allowed",
  "À la main : Claude dessine étape par étape sous tes yeux, sans créer toute l’animation d’un coup avec du code": "By hand: Claude draws step by step before your eyes, without creating the whole animation at once with code",
+ "Statistiques": "Statistics",
+ "Taille, durée, nombre de couleurs, surface dessinée…": "Size, duration, number of colors, area drawn…",
+ "Nettoyer": "Clean up",
+ "Effacer les pixels isolés et boucher les trous d’un pixel": "Erase stray pixels and fill one-pixel holes",
+ "Ctrl+Maj+I": "Ctrl+Shift+I",
+ "Ctrl+Maj+D": "Ctrl+Shift+D",
+ "Inverser": "Invert",
+ "Inverser l’ordre": "Reverse order",
+ "Agrandir": "Grow",
+ "Réduire": "Shrink",
+ "La zone gagne 1 pixel tout autour": "The area gains 1 pixel all around",
+ "La zone perd 1 pixel tout autour": "The area loses 1 pixel all around",
+ "Au milieu du canevas : la sélection, ou tout le calque s’il n’y en a pas": "In the middle of the canvas: the selection, or the whole layer if there is none",
+ "Recadrer…": "Crop…",
+ "Recadrer": "Crop",
+ "Échelle…": "Scale…",
+ "Couper le vide autour du dessin (ou garder seulement la sélection)": "Cut the empty space around the drawing (or keep only the selection)",
+ "Agrandir ou réduire le projet, dessin compris : ×2, ×3, ×4…": "Enlarge or shrink the project, drawing included: ×2, ×3, ×4…",
+ "Copier la frame avec tous ses calques, même vers un autre projet": "Copy the frame with all its layers, even to another project",
+ "Coller la frame copiée après celle-ci": "Paste the copied frame after this one",
+ "Jouer à l’envers : les frames changent d’ordre (celles du tag choisi, sinon toutes)": "Play backwards: the frames change order (those of the chosen tag, otherwise all)",
+ "Aller-retour": "Back and forth",
+ "Ajoute le chemin du retour pour une boucle sans saut": "Adds the way back for a loop without a jump",
+ "Animer le calque": "Animate layer",
+ "Animer le calque…": "Animate layer…",
+ "Défiler, flotter, rebondir, trembler, tourner… tout seul, sur le nombre de frames voulu": "Scroll, float, bounce, shake, spin… by itself, over as many frames as you want",
+ "Presse-papiers": "Clipboard",
+ "Copier l’image": "Copy image",
+ "La frame actuelle, prête à coller dans Discord ou un document": "The current frame, ready to paste into Discord or a document",
+ "Milieu": "Middle",
+ "Tiers": "Thirds",
+ "Axes du milieu du canevas (jamais exportés)": "Center axes of the canvas (never exported)",
+ "Règle des tiers pour bien composer l’image (jamais exportée)": "Rule of thirds to compose the image well (never exported)",
+ "Petite fenêtre où l’animation tourne pendant que tu dessines": "Small window where the animation plays while you draw",
+ "Vitesse de l’aperçu (l’animation ne change pas)": "Preview speed (the animation does not change)",
+ "Commandes": "Commands",
+ "Ctrl+K : tape quelques lettres pour trouver une action": "Ctrl+K: type a few letters to find an action",
+ "Tape une action : miroir, exporter, grille…": "Type an action: flip, export, grid…",
+ "Aucune action trouvée": "No action found",
+ "Ranger": "Sort",
+ "Ranger la palette : gris d’abord, puis par teinte, du sombre au clair": "Sort the palette: grays first, then by hue, dark to light",
+ "Palette rangée par couleur": "Palette sorted by color",
+ "Sélectionne d’abord une zone (touche M)": "Select an area first (M key)",
+ "La sélection est déjà au plus petit": "The selection is already as small as it gets",
+ "Rien à centrer sur ce calque": "Nothing to center on this layer",
+ "Aucune sélection à reprendre": "No selection to bring back",
+ "Il faut au moins 2 frames": "You need at least 2 frames",
+ "Il faut au moins 3 frames pour un aller-retour": "You need at least 3 frames to go back and forth",
+ "Frame copiée : colle-la où tu veux, même dans un autre projet": "Frame copied: paste it wherever you want, even in another project",
+ "Aucune frame copiée": "No frame copied",
+ "Frame collée": "Frame pasted",
+ "Aller à la frame": "Go to frame",
+ "Aller à la frame…": "Go to frame…",
+ "Y aller": "Go",
+ "Défiler vers la droite (boucle parfaite)": "Scroll right (perfect loop)",
+ "Défiler vers la gauche (boucle parfaite)": "Scroll left (perfect loop)",
+ "Défiler vers le bas (boucle parfaite)": "Scroll down (perfect loop)",
+ "Défiler vers le haut (boucle parfaite)": "Scroll up (perfect loop)",
+ "Flotter (monte et descend doucement)": "Float (gently up and down)",
+ "Tourner sur lui-même": "Spin",
+ "Apparaître en fondu (pixel art)": "Fade in (pixel art)",
+ "Ce calque est vide sur cette frame : dessine d’abord ce qui doit bouger": "This layer is empty on this frame: first draw what should move",
+ "Le calque est redessiné à partir de la frame actuelle ; les frames qui manquent sont créées avec le reste du décor": "The layer is redrawn from the current frame on; missing frames are created with the rest of the scene",
+ "Force du mouvement en pixels (flotter, rebondir, trembler)": "Motion strength in pixels (float, bounce, shake)",
+ "Calque animé : Entrée pour lire, Ctrl+Z pour annuler": "Layer animated: Enter to play, Ctrl+Z to undo",
+ "Le projet est vide : rien à recadrer": "The project is empty: nothing to crop",
+ "Recadrer sur la sélection": "Crop to selection",
+ "Recadrer sur le dessin": "Crop to drawing",
+ "Marge autour (pixels)": "Margin around (pixels)",
+ "Le canevas est déjà à la bonne taille": "The canvas is already the right size",
+ "Agrandir ou réduire le projet": "Enlarge or shrink the project",
+ "Nouvelle taille": "New size",
+ "Le dessin change de taille avec le canevas. Agrandir reste parfaitement net ; réduire perd des pixels": "The drawing is resized with the canvas. Enlarging stays perfectly sharp; shrinking loses pixels",
+ "Le dessin change de taille avec le canevas, épaisseur des traits comprise": "The drawing is resized with the canvas, stroke width included",
+ "Nettoyer le dessin": "Clean up the drawing",
+ "Effacer les pixels isolés (aucun voisin)": "Erase stray pixels (no neighbour)",
+ "Boucher les trous d’un seul pixel": "Fill single-pixel holes",
+ "Déjà tout propre !": "Already squeaky clean!",
+ "Image copiée : colle-la dans Discord, un document…": "Image copied: paste it into Discord, a document…",
+ "Copie impossible ici : utilise plutôt Exporter → Image PNG": "Cannot copy here: use Export → PNG image instead",
+ "Cases dessinées": "Cells drawn",
+ "Surface dessinée (cette frame)": "Area drawn (this frame)",
+ "Couleurs (cette frame)": "Colors (this frame)",
+ "Annulations possibles": "Undo steps available",
+ "Couleurs les plus utilisées": "Most used colors",
+ "Ces nuances sont déjà dans la palette": "These shades are already in the palette",
+ "Ajouter ces nuances à la palette": "Add these shades to the palette",
+ "Accepte #ff8800, 255 136 0, rgb(…), hsl(…) ou un nom anglais comme « gold »": "Accepts #ff8800, 255 136 0, rgb(…), hsl(…) or a name like “gold”",
+ "Où garder le dessin": "Where to keep the drawing",
+ "Haut-droite": "Top right",
+ "Bas-gauche": "Bottom left",
+ "Bas-droite": "Bottom right",
+ "Pour toutes les frames": "For all frames",
+ "Inverser la sélection": "Invert selection",
+ "Agrandir la zone de 1 px": "Grow the area by 1 px",
+ "Réduire la zone de 1 px": "Shrink the area by 1 px",
+ "Au milieu": "In the middle",
+ "Horizontalement": "Horizontally",
+ "Verticalement": "Vertically",
+ "Afficher seulement ce calque": "Show only this layer",
+ "Afficher / masquer (Alt : seulement ce calque)": "Show / hide (Alt: only this layer)",
+ "Copier la frame": "Copy frame",
+ "Coller la frame après": "Paste frame after",
+ "Alt + clic": "Alt + click",
+ "Pipette temporaire": "Temporary eyedropper",
+ "1 à 9": "1 to 9",
+ "Couleurs de la palette": "Palette colors",
+ "Reprendre la dernière sélection": "Bring back the last selection",
+ "Dupliquer la sélection": "Duplicate selection",
+ "Début / Fin": "Home / End",
+ "Première / dernière frame": "First / last frame",
+ "Alt + clic sur l’œil": "Alt + click on the eye",
+ "Glisser un numéro ou un calque": "Drag a number or a layer",
+ "Changer l’ordre": "Change the order",
+ "Commandes rapides : trouver une action": "Quick commands: find an action",
+ "Chercher un raccourci…": "Search a shortcut…",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1634,7 +1750,12 @@ export const EN = {
  "sous-titres exportés en .srt (YouTube, VLC, lecteurs vidéo…)": "subtitles exported as .srt (YouTube, VLC, video players…)",
  "Image clé à": "Keyframe at",
  "Image illisible (format HEVC ?) ·": "Unreadable picture (HEVC format?) ·",
- "Chargement…": "Loading…"
+ "Chargement…": "Loading…",
+ "frames ajoutées : l’animation revient en douceur à son début": "frames added: the animation smoothly returns to its start",
+ "pixels nettoyés · Ctrl+Z pour annuler": "pixels cleaned · Ctrl+Z to undo",
+ "Statistiques :": "Statistics:",
+ "nuances ajoutées à la palette": "shades added to the palette",
+ "— clic : couleur 1, clic droit : couleur 2 · touche": "— click: color 1, right-click: color 2 · key"
 };
 export const EN_PATTERNS = [
  [
@@ -2366,6 +2487,62 @@ export const EN_PATTERNS = [
   "Loading… {0} media"
  ],
  [
+  "Frames {0} à {1} inversées",
+  "Frames {0} to {1} reversed"
+ ],
+ [
+  "{0} frames ajoutées : l’animation revient en douceur à son début",
+  "{0} frames added: the animation smoothly returns to its start"
+ ],
+ [
+  "Numéro (1 à {0})",
+  "Number (1 to {0})"
+ ],
+ [
+  "Animer le calque « {0} »",
+  "Animate layer “{0}”"
+ ],
+ [
+  "Zone trouvée : {0} × {1} px, sur toutes les frames",
+  "Area found: {0} × {1} px, over all frames"
+ ],
+ [
+  "Trop grand ou trop petit : {0} × {1} (maximum {2})",
+  "Too big or too small: {0} × {1} (maximum {2})"
+ ],
+ [
+  "Projet : {0} × {1}",
+  "Project: {0} × {1}"
+ ],
+ [
+  "{0} pixels nettoyés · Ctrl+Z pour annuler",
+  "{0} pixels cleaned · Ctrl+Z to undo"
+ ],
+ [
+  "Statistiques : {0}",
+  "Statistics: {0}"
+ ],
+ [
+  "{0} nuances ajoutées à la palette",
+  "{0} shades added to the palette"
+ ],
+ [
+  "Durée {0} s",
+  "Duration {0} s"
+ ],
+ [
+  "Sélection {0} × {1}",
+  "Selection {0} × {1}"
+ ],
+ [
+  "Frame {0} — {1} ms (double-clic : durée · glisser : changer l’ordre)",
+  "Frame {0} — {1} ms (double-click: duration · drag: change order)"
+ ],
+ [
+  "{0} — clic : couleur 1, clic droit : couleur 2 · touche {1}",
+  "{0} — click: color 1, right-click: color 2 · key {1}"
+ ],
+ [
   "Canevas : {0} ×",
   "Canvas: {0} ×"
  ],
@@ -2520,5 +2697,21 @@ export const EN_PATTERNS = [
  [
   "sous-titres importés de « {1} » sur une nouvelle ligne",
   "subtitles imported from “{1}” on a new line"
+ ],
+ [
+  "Projet : {0} ×",
+  "Project: {0} ×"
+ ],
+ [
+  "Sélection {0} ×",
+  "Selection {0} ×"
+ ],
+ [
+  "— clic : couleur 1, clic droit : couleur 2 · touche {1}",
+  "— click: color 1, right-click: color 2 · key {1}"
+ ],
+ [
+  "{0} — clic : couleur 1, clic droit : couleur 2 · touche",
+  "{0} — click: color 1, right-click: color 2 · key"
  ]
 ];

@@ -37,6 +37,9 @@ import { presetStrip } from './presetlib.js';
 import { showMenu } from './ctxmenu.js';
 import { showExportDialog } from './exportdialog.js';
 import { showImageAdjust } from './imageedit.js';
+import * as X from './plus.js';
+import { previewOn, togglePreview } from './preview.js';
+import { showCommands } from './commands.js';
 import { layout, toggleLayout, setUiScale, resetLayout } from './layout.js';
 
 const TABS = [
@@ -135,6 +138,7 @@ function groups(tab) {
         { title: 'Projet', items: [
           B('new', 'Nouveau', A.newProject, { tip: 'Ctrl+N' }), B('open', 'Ouvrir', () => A.openProject(), { tip: 'Ctrl+O' }),
           B('save', 'Enregistrer', () => A.saveProject(), { tip: 'Ctrl+S' }), B('saveas', 'Enregistrer sous', () => A.saveProject(true), { tip: 'Ctrl+Maj+S' }),
+          B('info', 'Statistiques', X.showStats, { tip: 'Taille, durée, nombre de couleurs, surface dessinée…' }),
         ] },
         { title: 'Récents', items: [N(() => {
           const list = A.getRecents();
@@ -165,6 +169,7 @@ function groups(tab) {
           ...(isPixel ? [
             B('sparkle', 'Contour', () => FX.outlineDialog(), { tip: 'Entourer la sélection ou le calque d’un contour de couleur' }),
             B('layers', 'Ombre', () => FX.shadowDialog(), { tip: 'Ajouter une ombre portée décalée derrière la sélection ou le calque' }),
+            B('clean', 'Nettoyer', () => X.cleanDialog(), { tip: 'Effacer les pixels isolés et boucher les trous d’un pixel' }),
           ] : []),
           B('swap', 'Remplacer couleur', () => A.replaceColorDialog(), { tip: 'Remplacer une couleur par une autre dans le calque, la frame ou toute l’animation' }),
           B('palette', 'Modifier l’image', showImageAdjust, { tip: isPixel ? 'Luminosité, couleurs, effet pixel art… sur la sélection ou la frame' : 'Luminosité, couleurs… sur l’image sélectionnée avec le Pointeur' }),
@@ -177,6 +182,12 @@ function groups(tab) {
         { title: 'Transformer', items: [
           B('flipH', 'Miroir H', () => Tl.transform('flipH'), { tip: 'Maj+H' }), B('flipV', 'Miroir V', () => Tl.transform('flipV'), { tip: 'Maj+V' }),
           B('rotCW', 'Rotation ↻', () => Tl.transform('rotCW')), B('rotCCW', 'Rotation ↺', () => Tl.transform('rotCCW')),
+        ] },
+        { title: 'Sélection', items: [
+          B('dup', 'Dupliquer', X.duplicateSelection, { tip: 'Ctrl+J' }),
+          B('swap', 'Inverser', X.invertSelection, { tip: 'Ctrl+Maj+I' }),
+          ...(isPixel ? [B('plus', 'Agrandir', () => X.growSelection(1), { tip: 'La zone gagne 1 pixel tout autour' }), B('fit', 'Réduire', () => X.growSelection(-1), { tip: 'La zone perd 1 pixel tout autour' })] : []),
+          B('one', 'Centrer', () => X.centerSelection(), { tip: 'Au milieu du canevas : la sélection, ou tout le calque s’il n’y en a pas' }),
         ] },
         { title: 'Pinceau', items: [N(() => stack(
           field('Taille', sizeControl()),
@@ -239,7 +250,11 @@ function groups(tab) {
         ...(isPixel ? [] : [{ title: 'Magnétisme', items: [
           B('wand', g.snap ? 'Aimanté' : 'Libre', () => setGrid('snap', !g.snap), { active: g.snap, tip: 'Les formes et les points s’accrochent à la grille' }),
         ] }]),
-        { title: 'Canevas', items: [B('resize', 'Taille…', () => A.resizeCanvasDialog())] },
+        { title: 'Canevas', items: [
+          B('resize', 'Taille…', () => A.resizeCanvasDialog()),
+          B('cut', 'Recadrer…', X.cropDialog, { tip: 'Couper le vide autour du dessin (ou garder seulement la sélection)' }),
+          B('zoomIn', 'Échelle…', X.scaleDialog, { tip: 'Agrandir ou réduire le projet, dessin compris : ×2, ×3, ×4…' }),
+        ] },
       ];
     }
     case 'calques':
@@ -275,7 +290,12 @@ function groups(tab) {
           B('trash', 'Supprimer', A.deleteFrame, { disabled: app.doc.frames.length < 2 }),
           B('left', 'Déplacer ←', () => A.moveFrame(-1), { disabled: app.frameIndex === 0 }),
           B('right', 'Déplacer →', () => A.moveFrame(1), { disabled: app.frameIndex >= app.doc.frames.length - 1 }),
+          B('copy', 'Copier', X.copyFrame, { tip: 'Copier la frame avec tous ses calques, même vers un autre projet' }),
+          B('paste', 'Coller', X.pasteFrame, { disabled: !X.hasFrameClip(), tip: 'Coller la frame copiée après celle-ci' }),
+          B('swap', 'Inverser l’ordre', X.reverseFrames, { disabled: app.doc.frames.length < 2, tip: 'Jouer à l’envers : les frames changent d’ordre (celles du tag choisi, sinon toutes)' }),
+          B('loop', 'Aller-retour', X.pingPongFrames, { disabled: app.doc.frames.length < 3, tip: 'Ajoute le chemin du retour pour une boucle sans saut' }),
         ] },
+        { title: 'Mouvement', items: [B('motion', 'Animer le calque', X.animateLayerDialog, { tip: 'Défiler, flotter, rebondir, trembler, tourner… tout seul, sur le nombre de frames voulu' })] },
         ...(app.mode === 'vector' ? [{ title: 'Interpolation', items: [B('motion', 'Interpoler', () => TW.interpolateDialog(), { tip: 'Créer les images intermédiaires entre deux frames clés : les traits se transforment en douceur' })] }] : []),
         ...(app.mode === 'pixel' ? [{ title: 'Code', items: [B('code', 'Animer en code', showCodeAnimator, { tip: 'Écris quelques lignes de code et l’animation se dessine toute seule (exemples inclus)' })] }] : []),
         { title: 'Lecture', items: [
@@ -293,6 +313,14 @@ function groups(tab) {
             field('Frames avant (rouge)', number(app.onion.before, 0, 5, (v) => { app.onion.before = Math.max(0, Math.min(5, v | 0)); rr(); })),
             field('Frames après (bleu)', number(app.onion.after, 0, 5, (v) => { app.onion.after = Math.max(0, Math.min(5, v | 0)); rr(); })),
           )),
+          N(() => {
+            const r = el('input'), v = el('span', 'val', app.onion.opacity + ' %'), w = el('div', 'size-ctl');
+            Object.assign(r, { type: 'range', min: 5, max: 100, step: 5, value: app.onion.opacity });
+            r.oninput = () => { app.onion.opacity = Number(r.value); v.textContent = r.value + ' %'; requestRender(); };
+            r.onchange = rr;
+            w.append(r, v);
+            return stack(el('span', 'muted', 'Opacité'), w);
+          }),
         ] },
       ];
     case 'rendu':
@@ -303,6 +331,7 @@ function groups(tab) {
           B('image', 'Image PNG', () => showExportDialog('png')), B('zip', 'Frames (.zip)', () => showExportDialog('zip')),
           B('sheet', 'Spritesheet', () => showExportDialog('sheet')),
         ] },
+        { title: 'Presse-papiers', items: [B('copy', 'Copier l’image', X.copyImage, { tip: 'La frame actuelle, prête à coller dans Discord ou un document' })] },
       ];
     case 'presets':
       return [
@@ -339,6 +368,7 @@ function groups(tab) {
         }), N(() => stack(
           (() => { const b = el('button', 'rbtn-mini', icon('open', 14) + ' Importer'); b.title = 'Importer une palette (.gpl, .hex de Lospec, .pal, .txt) ou les couleurs d’une image'; b.onclick = () => A.importPalette(); return b; })(),
           (() => { const b = el('button', 'rbtn-mini', icon('picker', 14) + ' Du dessin'); b.title = 'Créer une palette avec les couleurs utilisées dans ton dessin'; b.onclick = () => A.paletteFromDrawing(); return b; })(),
+          (() => { const b = el('button', 'rbtn-mini', icon('list', 14) + ' Ranger'); b.title = 'Ranger la palette : gris d’abord, puis par teinte, du sombre au clair'; b.onclick = () => X.sortPalette(); return b; })(),
           (() => { const b = el('button', 'rbtn-mini', icon('save', 14) + ' Exporter'); b.title = 'Enregistrer la palette actuelle en .gpl (Aseprite, Krita, GIMP…)'; b.onclick = () => A.exportPalette(); return b; })(),
         ))] },
         { title: 'Pinceaux', items: [B('star', 'Enregistrer', A.saveBrush), N(() => {
@@ -363,13 +393,18 @@ function groups(tab) {
         ] },
         { title: 'Repères', items: [
           B('ruler', 'Règles', () => A.toggle('showRulers'), { active: app.showRulers, tip: 'Ctrl+R' }),
+          B('grid', 'Milieu', () => X.setGuides('center'), { active: app.guides === 'center', tip: 'Axes du milieu du canevas (jamais exportés)' }),
+          B('thirds', 'Tiers', () => X.setGuides('thirds'), { active: app.guides === 'thirds', tip: 'Règle des tiers pour bien composer l’image (jamais exportée)' }),
         ] },
         ...(app.mode === 'pixel' ? [{ title: 'Mode tuile', items: [
           B('tile', 'Mosaïque', () => A.setTile('xy'), { active: app.tile === 'xy', tip: 'Le dessin se répète tout autour et se raccorde sur les bords : parfait pour les textures et décors de jeu (Maj+T)' }),
           B('tileX', 'Horizontal', () => A.setTile('x'), { active: app.tile === 'x', tip: 'Se répète seulement à gauche et à droite (sol, frise…)' }),
           B('tileY', 'Vertical', () => A.setTile('y'), { active: app.tile === 'y', tip: 'Se répète seulement en haut et en bas (mur, cascade…)' }),
         ] }] : []),
-        { title: 'Fenêtre', items: [B('full', 'Plein écran', toggleFullscreen, { tip: 'F11' })] },
+        { title: 'Fenêtre', items: [
+          B('full', 'Plein écran', toggleFullscreen, { tip: 'F11' }),
+          B('film', 'Aperçu', () => togglePreview(), { active: previewOn(), tip: 'Petite fenêtre où l’animation tourne pendant que tu dessines' }),
+        ] },
         { title: 'Interface', items: [
           B('zoomOut', 'Plus petit', () => setUiScale(layout.ui - 0.1), { tip: 'Ctrl+Maj+-' }),
           N(() => {
@@ -410,7 +445,7 @@ function groups(tab) {
           N(() => stack(field('Vitesse', select([['rapide', 'Rapide'], ['normale', 'Normale'], ['lente', 'Lente']], ghostSettings.speed, (v) => setGhost('speed', v))))),
         ] },
         { title: 'Langue', items: [N(() => stack(field('Interface', select([['fr', 'Français'], ['en', 'English']], lang, (v) => { setLang(v); refreshUI(); }))))] },
-        { title: 'Aide', items: [B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('list', 'Journal', () => import('./journal.js').then((j) => j.showJournal()), { tip: 'Plantages, erreurs et activité de l’appli — avec un rapport à copier pour signaler un problème' }), B('info', 'À propos', showAbout)] },
+        { title: 'Aide', items: [B('wand', 'Commandes', showCommands, { tip: 'Ctrl+K : tape quelques lettres pour trouver une action' }), B('keyboard', 'Raccourcis', showShortcuts, { tip: 'F1' }), B('book', 'Tutoriels', showTutorial, { tip: 'Visites guidées : pixel art, dessin, montage' }), B('list', 'Journal', () => import('./journal.js').then((j) => j.showJournal()), { tip: 'Plantages, erreurs et activité de l’appli — avec un rapport à copier pour signaler un problème' }), B('info', 'À propos', showAbout)] },
         { title: 'Mises à jour', items: [
           B('import', 'Vérifier', () => checkForUpdate(false), { tip: 'Chercher une nouvelle version maintenant' }),
           B(autoUpdateOn() ? 'check' : 'close', autoUpdateOn() ? 'Automatiques' : 'Manuelles', () => { setAutoUpdate(!autoUpdateOn()); refreshUI(); }, {
@@ -431,6 +466,17 @@ function groups(tab) {
       ].filter(Boolean);
   }
   return [];
+}
+
+/** Tous les boutons du ruban, pour les commandes rapides (Ctrl+K) */
+export function allCommands() {
+  const out = [];
+  for (const [id, tab] of TABS) for (const g of groups(id)) for (const it of g.items) {
+    if (it.type !== 'btn' || it.disabled || it.act === showCommands) continue;
+    const twin = out.find((c) => c.label === it.label && c.icon === it.icon && c.where === g.title);
+    if (!twin) out.push({ label: it.label, icon: it.icon, act: it.act, tip: it.tip || '', where: g.title, tab });
+  }
+  return out;
 }
 
 const TAB_IDS = TABS.map((t) => t[0]);

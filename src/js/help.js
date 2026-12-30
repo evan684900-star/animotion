@@ -12,21 +12,21 @@ const SHORTCUTS = [
     ['B', 'Crayon / Pinceau'], ['E', 'Gomme'], ['G', 'Remplissage'], ['I', 'Pipette'], ['L', 'Ligne'],
     ['V', 'Pointeur (sélection, poignées pour ajuster la zone)'], ['H', 'Main (déplacer la vue)'],
     ['R', 'Rectangle'], ['O', 'Ellipse'], ['M', 'Sélection'], ['Q', 'Lasso (sélection à main levée)'], ['D', 'Dégradé (pixel art)'], ['T', 'Texte'], ['W', 'Baguette magique (pixel art)'], ['Maj+T', 'Mode tuile (pixel art)'], ['X', 'Inverser les couleurs'], ['[ et ] (AZERTY : ^ et $)', 'Taille −/+'],
-    ['Clic droit', 'Dessiner avec la couleur 2'],
+    ['Clic droit', 'Dessiner avec la couleur 2'], ['Alt + clic', 'Pipette temporaire'], ['1 à 9', 'Couleurs de la palette'],
   ]],
   ['Édition', [
     ['Ctrl+Z', 'Annuler'], ['Ctrl+Y / Ctrl+Maj+Z', 'Rétablir'], ['Ctrl+C / X / V', 'Copier / couper / coller'],
-    ['Suppr', 'Supprimer la sélection'], ['Ctrl+A', 'Tout sélectionner'], ['Ctrl+D / Échap', 'Désélectionner'],
+    ['Suppr', 'Supprimer la sélection'], ['Ctrl+A', 'Tout sélectionner'], ['Ctrl+D / Échap', 'Désélectionner'], ['Ctrl+Maj+D', 'Reprendre la dernière sélection'], ['Ctrl+Maj+I', 'Inverser la sélection'], ['Ctrl+J', 'Dupliquer la sélection'],
     ['Flèches', 'Décaler la sélection (Maj : ×10)'], ['Maj+H / Maj+V', 'Miroir horizontal / vertical'],
   ]],
   ['Animation', [
     ['Entrée', 'Lecture / pause'], [', et . (AZERTY : , et ;)', 'Frame précédente / suivante'], ['← →', 'Frame précédente / suivante (sans sélection)'],
-    ['↑ ↓', 'Calque au-dessus / en dessous (sans sélection)'], ['N', 'Nouvelle frame'], ['Maj+N', 'Dupliquer la frame'], ['U', 'Pelure d’oignon'],
+    ['↑ ↓', 'Calque au-dessus / en dessous (sans sélection)'], ['N', 'Nouvelle frame'], ['Maj+N', 'Dupliquer la frame'], ['U', 'Pelure d’oignon'], ['Début / Fin', 'Première / dernière frame'], ['F2', 'Renommer le calque'], ['Alt + clic sur l’œil', 'Afficher seulement ce calque'], ['Glisser un numéro ou un calque', 'Changer l’ordre'],
   ]],
   ['Vue & fichiers', [
     ['Molette', 'Zoom'], ['Espace + glisser / clic molette', 'Se déplacer'], ['Ctrl+0', 'Ajuster à l’écran'], ['Ctrl+1', 'Zoom 100 %'],
     ['Ctrl+G', 'Grille'], ['Ctrl+R', 'Règles'], ['F11', 'Plein écran'], ['Ctrl+N / O / S', 'Nouveau / ouvrir / enregistrer'],
-    ['Ctrl+Maj+S', 'Enregistrer sous'], ['Ctrl+E', 'Exporter (GIF, vidéo, PNG…)'], ['F1', 'Cette aide'],
+    ['Ctrl+Maj+S', 'Enregistrer sous'], ['Ctrl+E', 'Exporter (GIF, vidéo, PNG…)'], ['F1', 'Cette aide'], ['Ctrl+K', 'Commandes rapides : trouver une action'],
   ]],
 ];
 
@@ -37,7 +37,20 @@ export function showShortcuts() {
     s.innerHTML = `<h3>${title}</h3>` + list.map(([k, v]) => `<div class="sc-row"><kbd>${k}</kbd><span>${v}</span></div>`).join('');
     wrap.appendChild(s);
   }
-  return modal({ title: 'Raccourcis clavier', content: wrap, wide: true, buttons: [{ label: 'Compris !', value: true, primary: true }] });
+  const plain = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const q = el('input', 'sc-find');
+  q.placeholder = 'Chercher un raccourci…';
+  q.oninput = () => {
+    const words = plain(q.value).split(/\s+/).filter(Boolean);
+    for (const col of wrap.querySelectorAll('.sc-col')) {
+      let n = 0;
+      for (const r of col.querySelectorAll('.sc-row')) { const ok = words.every((w) => plain(r.textContent).includes(w)); r.hidden = !ok; if (ok) n++; }
+      col.hidden = !n;
+    }
+  };
+  const all = el('div');
+  all.append(q, wrap);
+  return modal({ title: 'Raccourcis clavier', content: all, wide: true, buttons: [{ label: 'Compris !', value: true, primary: true }] });
 }
 
 const STEPS = [

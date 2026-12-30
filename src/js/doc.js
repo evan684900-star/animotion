@@ -287,11 +287,15 @@ export class Doc {
     this.tags = structuredClone(s.tags || []);
     this.cels = new CelStore(s.cels); // partagées : copiées seulement si on les modifie (getCel)
     this.flags = new Map(s.flags);
+    this.epoch = (this.epoch || 0) + 1; // les miniatures gardées ne valent plus rien
   }
 
+  /** anchor : 'center', 'topleft', 'top', 'topright', 'left', 'right', 'bottomleft', 'bottom', 'bottomright', ou un décalage {x, y} */
   resize(w, h, anchor = 'center') {
-    const ox = anchor === 'center' ? Math.round((w - this.width) / 2) : 0;
-    const oy = anchor === 'center' ? Math.round((h - this.height) / 2) : 0;
+    const side = (lo, hi, d) => (anchor.includes(lo) ? 0 : anchor.includes(hi) ? d : Math.round(d / 2));
+    const free = typeof anchor === 'object';
+    const ox = free ? anchor.x : side('left', 'right', w - this.width);
+    const oy = free ? anchor.y : side('top', 'bottom', h - this.height);
     for (const [k, c] of this.cels) {
       if (this.mode === 'pixel') {
         const n = makeCanvas(w, h);

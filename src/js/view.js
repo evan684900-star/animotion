@@ -203,8 +203,9 @@ function drawOnion(ctx, T) {
     ctx.drawImage(onionCanvas, 0, 0);
     ctx.restore();
   };
-  for (let k = app.onion.before; k >= 1; k--) layer(-k, '#ff4d6d', 0.4 / k);
-  for (let k = app.onion.after; k >= 1; k--) layer(k, css('--accent') || '#2f8cff', 0.4 / k);
+  const op = Math.max(0.05, Math.min(1, (app.onion.opacity ?? 40) / 100));
+  for (let k = app.onion.before; k >= 1; k--) layer(-k, '#ff4d6d', op / k);
+  for (let k = app.onion.after; k >= 1; k--) layer(k, css('--accent') || '#2f8cff', op / k);
 }
 
 // Pendant la lecture, chaque image affichée est gardée telle quelle (à la taille de l'écran) : à partir du 2e tour,
@@ -224,7 +225,7 @@ function renderView() {
   const cacheable = app.playing && d0 && !(d0.mode === 'pixel' && app.tile);
   let cacheKey = null;
   if (cacheable) {
-    cacheKey = [d0.frames[app.frameIndex]?.id, app.zoom, app.panX, app.panY, vp.width, vp.height, app.grid.checker, app.grid.bg, app.onion.enabled, app.showGrid].join('|');
+    cacheKey = [d0.frames[app.frameIndex]?.id, app.zoom, app.panX, app.panY, vp.width, vp.height, app.grid.checker, app.grid.bg, app.onion.enabled, app.showGrid, app.guides].join('|');
     const key = cacheKey.slice(cacheKey.indexOf('|'));
     if (playCache.key !== key) { clearPlayCache(); playCache.key = key; }
     const hit = playCache.map.get(cacheKey);
@@ -272,6 +273,21 @@ function drawVectorLive(ctx, d, T, live) {
   for (const s of cel.shapes) if (live.ids.has(s.id)) drawShape(ctx, s);
   flat(liveCache.above);
   return true;
+}
+
+/** Repères de composition : axes du milieu ou règle des tiers (jamais exportés) */
+function drawGuides(ctx, ox, oy, dw, dh) {
+  const at = app.guides === 'thirds' ? [1 / 3, 2 / 3] : [1 / 2];
+  const p = new Path2D();
+  for (const k of at) {
+    const x = Math.round(ox + dw * k) + 0.5, y = Math.round(oy + dh * k) + 0.5;
+    p.moveTo(x, oy); p.lineTo(x, oy + dh);
+    p.moveTo(ox, y); p.lineTo(ox + dw, y);
+  }
+  ctx.save();
+  ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.stroke(p);
+  ctx.lineWidth = 1; ctx.strokeStyle = '#ff7ce0'; ctx.stroke(p);
+  ctx.restore();
 }
 
 function renderViewNow(ctx) {
@@ -360,6 +376,7 @@ function renderViewNow(ctx) {
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (app.showGrid) drawGrid(ctx, z, ox, oy, dw, dh);
+  if (app.guides) drawGuides(ctx, ox, oy, dw, dh);
   ctx.strokeStyle = 'rgba(' + (css('--accent-rgb') || '47,140,255') + ',.45)';
   ctx.lineWidth = 1;
   ctx.strokeRect(ox - 0.5, oy - 0.5, dw + 1, dh + 1);

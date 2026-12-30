@@ -4,6 +4,7 @@ import { el, escapeHtml } from './util.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
 import { layout, setLayout, makeResizer } from './layout.js';
+import { moveFrameTo, moveLayerTo, soloLayer } from './plus.js';
 
 const root = el('div', 'tl-inner');
 root.style.cssText = 'display:flex;flex-direction:column;flex:1;min-height:0';
@@ -14,6 +15,53 @@ function btn(ic, title, fn, cls = '') {
   b.title = title;
   b.onclick = fn;
   return b;
+}
+
+/**
+ * Glisser une frame (son numéro) ou un calque (son nom) pour le ranger ailleurs. Souris suivie à la main :
+ * le glisser-déposer du navigateur est réservé aux fichiers qu'on lâche sur la fenêtre.
+ */
+let dragged = false;
+function sortable(node, axis, index, sel, drop) {
+  node.addEventListener('pointerdown', (e) => {
+    if (e.button || e.target.closest('button, input, .rz-lname')) return;
+    const x0 = e.clientX, y0 = e.clientY;
+    let target = null, over = null;
+    dragged = false;
+    const clear = () => over?.classList.remove('drop-before', 'drop-after');
+    const move = (ev) => {
+      if (!dragged && Math.hypot(ev.clientX - x0, ev.clientY - y0) < 6) return;
+      dragged = true;
+      root.classList.add('sorting');
+      node.classList.add('dragging');
+      clear();
+      over = null; target = null;
+      for (const n of root.querySelectorAll(sel)) {
+        const r = n.getBoundingClientRect(), p = axis === 'x' ? ev.clientX : ev.clientY, a = axis === 'x' ? r.left : r.top, b = axis === 'x' ? r.right : r.bottom;
+        if (p < a || p >= b) continue;
+        const after = p > (a + b) / 2, i = Number(axis === 'x' ? n.dataset.f : n.dataset.l);
+        over = n;
+        n.classList.add(after ? 'drop-after' : 'drop-before');
+        // calques : la liste affiche le dernier en haut, « après » veut dire en dessous
+        const slot = axis === 'x' ? (after ? i + 1 : i) : (after ? i : i + 1);
+        target = slot > index ? slot - 1 : slot;
+        break;
+      }
+    };
+    const end = (ev) => {
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', end, true);
+      window.removeEventListener('pointercancel', end, true);
+      root.classList.remove('sorting');
+      node.classList.remove('dragging');
+      clear();
+      if (dragged && target != null && ev.type === 'pointerup') drop(index, target);
+      setTimeout(() => { dragged = false; }); // le clic qui suit le lâcher ne compte pas
+    };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', end, true);
+    window.addEventListener('pointercancel', end, true);
+  });
 }
 
 // Sur un gros projet (des milliers de cases), reconstruire toute la timeline à chaque coup de crayon
@@ -112,8 +160,9 @@ function render() {
   d.frames.forEach((f, i) => {
     const th = el('th', 'fnum' + (i === app.frameIndex ? ' cur' : '') + (f.duration ? ' timed' : ''), String(i + 1));
     th.dataset.f = i;
-    th.title = `Frame ${i + 1} — ${Math.round(d.duration(i))} ms (double-clic : durée)`;
-    th.onclick = () => A.setFrame(i);
+    th.title = `Frame ${i + 1} — ${Math.round(d.duration(i))} ms (double-clic : durée · glisser : changer l’ordre)`;
+    th.onclick = () => dragged || A.setFrame(i);
+    sortable(th, 'x', i, 'th.fnum[data-f]', moveFrameTo);
     th.ondblclick = () => A.setFrameDuration(i);
     th.oncontextmenu = (e) => { e.preventDefault(); openFrameMenu(e, i); };
     hr.appendChild(th);
@@ -186,9 +235,10 @@ function render() {
     const tds = [];
     built.cells.push([l, tds]);
     const name = el('td', 'lname');
-    const eye = btn(l.visible ? 'eye' : 'eyeOff', 'Afficher / masquer', (e) => {
+    const eye = btn(l.visible ? 'eye' : 'eyeOff', 'Afficher / masquer (Alt : seulement ce calque)', (e) => {
       e.stopPropagation();
-      A.toggleLayerProp(li, 'visible');
+      if (e.altKey) soloLayer(li);
+      else A.toggleLayerProp(li, 'visible');
     }, l.visible ? '' : 'dim');
     const lock = btn(l.locked ? 'lock' : 'unlock', 'Verrouiller / déverrouiller', (e) => {
       e.stopPropagation();
@@ -201,7 +251,9 @@ function render() {
     const inner = el('div', 'lname-inner');
     inner.append(eye, lock, label, op);
     name.appendChild(inner);
-    name.onclick = () => A.setLayer(li);
+    name.dataset.l = li;
+    name.onclick = () => dragged || A.setLayer(li);
+    sortable(name, 'y', li, 'td.lname[data-l]', moveLayerTo);
     name.oncontextmenu = (e) => { e.preventDefault(); openLayerMenu(e, li); };
     tr.appendChild(name);
     d.frames.forEach((f, fi2) => {

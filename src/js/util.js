@@ -162,3 +162,17 @@ export function shortcutKey(e) {
   const k = String(e.key || '').toLowerCase();
   return k === ';' ? '.' : k;
 }
+
+/** Couleur tapée à la main : #abc, #aabbcc, « 255, 0, 128 », rgb(…), hsl(…) ou un nom anglais (red, gold…). null si illisible */
+export function parseColor(v) {
+  const s = String(v || '').trim(), h = normalizeHex(s);
+  if (h) return h;
+  const m = /^(\d{1,3})[\s,;]+(\d{1,3})[\s,;]+(\d{1,3})$/.exec(s);
+  if (m) return rgbToHex(...m.slice(1).map((n) => Math.min(255, +n)));
+  if (!s || !window.CSS?.supports('color', s) || /^(transparent|currentcolor|inherit|initial|unset|revert.*|var.*)$/i.test(s)) return null;
+  const x = ctx2d(makeCanvas(1, 1));
+  x.fillStyle = s;
+  x.fillRect(0, 0, 1, 1);
+  const [r, g, b, a] = x.getImageData(0, 0, 1, 1).data;
+  return a === 255 ? rgbToHex(r, g, b) : null;
+}

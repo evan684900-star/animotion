@@ -394,12 +394,14 @@ function floodFill(ctx, x, y, rgba) {
   ctx.putImageData(img, 0, 0);
 }
 
+/** Alt maintenu avec un outil de dessin : pipette le temps d'un clic */
+const altPick = (e) => e.altKey && !isSelTool() && app.tool !== 'text' && app.tool !== 'hand';
 let lastPoint = null;
 function pixelDown(p, e) {
   const x = Math.floor(p.x), y = Math.floor(p.y);
   const alt = e.button === 2;
   const color = alt ? app.color2 : app.color;
-  const tool = app.tool;
+  const tool = altPick(e) ? 'picker' : app.tool;
   if (tool === 'picker') {
     pickColor(x, y, alt);
     return { move: (q) => pickColor(q.x, q.y, alt) };
@@ -1758,7 +1760,7 @@ function vectorShapePts(tool, x0, y0, x1, y1) {
 }
 
 function vectorDown(p, e) {
-  let tool = app.tool;
+  let tool = altPick(e) ? 'picker' : app.tool;
   const alt = e.button === 2;
   const color = alt ? app.color2 : app.color;
   if (tool === 'picker') {

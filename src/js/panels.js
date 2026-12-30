@@ -1,6 +1,7 @@
 import { BLEND_MODES } from './render.js';
 import { app, on, curLayer, curFrame, refreshUI } from './state.js';
-import { el, escapeHtml, normalizeHex } from './util.js';
+import { el, escapeHtml, parseColor, ctx2d, rgbToHex } from './util.js';
+import * as X from './plus.js';
 import { icon } from './icons.js';
 import * as A from './actions.js';
 import { TOOL_DEFS, toolsFor, setTool, selectedShapes, PIXEL_BRUSHES, inBrush } from './tools.js';
@@ -54,24 +55,35 @@ function renderPanel() {
   hex.value = app.color === 'transparent' ? 'Transparent' : app.color;
   hex.spellcheck = false;
   hex.onchange = () => {
-    const v = /^transp/i.test(hex.value.trim()) ? 'transparent' : normalizeHex(hex.value);
+    const v = /^transp/i.test(hex.value.trim()) ? 'transparent' : parseColor(hex.value);
     if (v) A.setColor(v);
     else hex.value = app.color === 'transparent' ? 'Transparent' : app.color;
   };
   const row = el('div', 'color-row');
   row.append(colorPair(), stack(el('span', 'muted', 'Hex'), hex));
-  p.appendChild(section('Couleur', row));
+  hex.title = 'Accepte #ff8800, 255 136 0, rgb(…), hsl(…) ou un nom anglais comme « gold »';
+  // nuances de la couleur, du sombre au clair : pour ombrer sans chercher
+  const sh = el('div', 'shades');
+  for (const c of X.shades(app.color)) sh.appendChild(swatch(c));
+  if (sh.children.length) {
+    const more = el('button', 'sw add', icon('plus', 12));
+    more.title = 'Ajouter ces nuances à la palette';
+    more.onclick = X.addShades;
+    sh.appendChild(more);
+  }
+  p.appendChild(section('Couleur', row, sh));
 
   // Palette
   const pal = el('div', 'swatches');
   pal.appendChild(swatch('transparent')); // toujours en premier : peindre avec = effacer
-  for (const c of app.palette) {
+  app.palette.forEach((c, i) => {
     const s = swatch(c);
+    if (i < 9) s.title += ` · touche ${i + 1}`;
     s.addEventListener('auxclick', (e) => {
       if (e.button === 1) A.removeFromPalette(c);
     });
     pal.appendChild(s);
-  }
+  });
   const add = el('button', 'sw add', icon('plus', 14));
   add.title = 'Ajouter la couleur actuelle à la palette (clic molette sur une case pour la retirer)';
   add.onclick = () => A.addToPalette();
@@ -188,12 +200,24 @@ export function renderStatus() {
   const h = app.hover;
   const inside = h && h.x >= 0 && h.y >= 0 && h.x < app.doc.width && h.y < app.doc.height;
   const pos = inside ? (app.mode === 'pixel' ? `${Math.floor(h.x)}, ${Math.floor(h.y)}` : `${Math.round(h.x)}, ${Math.round(h.y)}`) : '—';
+  // couleur sous le curseur : le pixel visible le plus haut
+  let under = '';
+  if (inside && app.mode === 'pixel' && !app.playing) {
+    const f = curFrame();
+    for (let i = app.doc.layers.length - 1; i >= 0 && !under; i--) {
+      const l = app.doc.layers[i];
+      if (!l.visible || !app.doc.hasContent(l.id, f.id)) continue;
+      const c = app.doc.cels.get(app.doc.key(l.id, f.id)), [r, g, b, a] = ctx2d(c).getImageData(Math.floor(h.x), Math.floor(h.y), 1, 1).data;
+      if (a) under = rgbToHex(r, g, b);
+    }
+  }
+  const total = app.doc.frames.length > 1 ? app.doc.frames.reduce((t, _, i) => t + app.doc.duration(i), 0) / 1000 : 0;
   s.innerHTML = `
     <span class="st-mode">${app.mode === 'pixel' ? 'Pixel art' : 'Dessin'}</span>
     <span>${app.doc.width} × ${app.doc.height}</span>
     <span>Zoom ${Math.round(app.zoom * 100)} %</span>
-    <span>Curseur ${pos}</span>
-    <span>Frame ${app.frameIndex + 1}/${app.doc.frames.length}</span>
+    <span>Curseur ${pos}</span>${under ? `<span class="st-col"><i style="background:${under}"></i>${under}</span>` : ''}
+    <span>Frame ${app.frameIndex + 1}/${app.doc.frames.length}</span>${total ? `<span>Durée ${total.toFixed(2)} s</span>` : ''}${app.mode === 'pixel' && app.sel ? `<span>Sélection ${app.sel.w} × ${app.sel.h}</span>` : ''}
     <span class="grow"></span>
     <span>${app.dirty ? '● Non enregistré' + (app.lastBackup ? ` · copie de secours ${app.lastBackup.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })}` : '') : ''}</span>`;
 }

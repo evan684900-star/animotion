@@ -8,6 +8,7 @@ import * as P from './presets.js';
 import { showMenu } from './ctxmenu.js';
 import { showImageAdjust } from './imageedit.js';
 import { BLEND_MODES } from './render.js';
+import * as X from './plus.js';
 import { showExportDialog } from './exportdialog.js';
 
 const hasSel = () => (app.mode === 'pixel' ? !!(app.floating || app.sel) : app.vsel.size > 0);
@@ -44,7 +45,7 @@ export function openCanvasMenu(e) {
     { label: 'Copier', icon: 'copy', kbd: 'Ctrl+C', disabled: !sel, act: () => Tl.copySel() },
     { label: 'Couper', icon: 'cut', kbd: 'Ctrl+X', disabled: !sel, act: () => Tl.cutSel() },
     { label: 'Coller', icon: 'paste', kbd: 'Ctrl+V', disabled: !app.clipboard, act: () => Tl.paste() },
-    { label: 'Dupliquer', icon: 'dup', disabled: !sel, act: () => { if (Tl.copySel(true)) Tl.paste(); } },
+    { label: 'Dupliquer', icon: 'dup', disabled: !sel, kbd: 'Ctrl+J', act: X.duplicateSelection },
     { label: 'Supprimer', icon: 'trash', kbd: 'Suppr', disabled: !sel, danger: true, act: () => Tl.deleteSel() },
     sel ? orderMenu(pixel) : null,
     '-',
@@ -62,7 +63,15 @@ export function openCanvasMenu(e) {
     pixel ? { label: 'Ombre portée…', icon: 'layers', act: () => FX.shadowDialog() } : null,
     '-',
     { label: 'Tout sélectionner', icon: 'select', kbd: 'Ctrl+A', act: () => Tl.selectAll() },
-    { label: 'Désélectionner', icon: 'close', kbd: 'Échap', disabled: !sel, act: () => Tl.deselect() },
+    { label: 'Inverser la sélection', icon: 'swap', kbd: 'Ctrl+Maj+I', act: X.invertSelection },
+    pixel ? { label: 'Agrandir la zone de 1 px', icon: 'plus', disabled: !sel, act: () => X.growSelection(1) } : null,
+    pixel ? { label: 'Réduire la zone de 1 px', icon: 'fit', disabled: !sel, act: () => X.growSelection(-1) } : null,
+    { label: 'Centrer', icon: 'one', items: [
+      { label: 'Au milieu', act: () => X.centerSelection() },
+      { label: 'Horizontalement', act: () => X.centerSelection('x') },
+      { label: 'Verticalement', act: () => X.centerSelection('y') },
+    ] },
+    { label: 'Désélectionner', icon: 'close', kbd: 'Échap', disabled: !sel, act: X.deselect },
   ], sel ? 'Sélection' : curLayer().name);
 }
 
@@ -75,6 +84,8 @@ export function openLayerMenu(e, li) {
     { label: 'Renommer…', icon: 'rename', act: () => A.renameLayer(li) },
     '-',
     { label: l.visible ? 'Masquer' : 'Afficher', icon: l.visible ? 'eyeOff' : 'eye', act: () => A.toggleLayerProp(li, 'visible') },
+    { label: 'Afficher seulement ce calque', icon: 'eye', disabled: d.layers.length < 2, act: () => X.soloLayer(li) },
+    { label: 'Animer le calque…', icon: 'motion', act: X.animateLayerDialog },
     { label: l.locked ? 'Déverrouiller' : 'Verrouiller', icon: l.locked ? 'unlock' : 'lock', act: () => A.toggleLayerProp(li, 'locked') },
     { label: 'Monter', icon: 'up', disabled: li >= d.layers.length - 1, act: () => A.moveLayer(1) },
     { label: 'Descendre', icon: 'down', disabled: li <= 0, act: () => A.moveLayer(-1) },
@@ -95,6 +106,9 @@ export function openFrameMenu(e, fi) {
   showMenu(e.clientX, e.clientY, [
     { label: 'Nouvelle frame après', icon: 'plus', kbd: 'N', act: () => A.addFrame() },
     { label: 'Dupliquer', icon: 'dup', kbd: 'Maj+N', act: () => A.duplicateFrame() },
+    { label: 'Copier la frame', icon: 'copy', act: X.copyFrame },
+    { label: 'Coller la frame après', icon: 'paste', disabled: !X.hasFrameClip(), act: X.pasteFrame },
+    { label: 'Aller à la frame…', icon: 'right', disabled: d.frames.length < 2, act: X.goToFrame },
     { label: 'Durée de la frame…', icon: 'clock', act: () => A.setFrameDuration(fi) },
     '-',
     { label: 'Déplacer à gauche', icon: 'left', disabled: fi <= 0, act: () => A.moveFrame(-1) },

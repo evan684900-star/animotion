@@ -48,6 +48,13 @@ export function removeFromPalette(hex) {
   app.palette = app.palette.filter((c) => c !== hex);
   refreshUI();
 }
+/** Touches [ et ] : pas de 1 pour les petits pinceaux, plus grands pour les gros */
+export function stepSize(dir) {
+  const v = app.mode === 'pixel' ? app.pixelSize : app.vectorSize;
+  const at = dir > 0 ? v : v - 0.01, step = at < 10 ? 1 : at < 30 ? 2 : at < 80 ? 5 : 10;
+  setSize(v + dir * step);
+  refreshUI();
+}
 export function setSize(v) {
   if (app.mode === 'pixel') app.pixelSize = Math.max(1, Math.min(64, Math.round(v)));
   else {
@@ -231,10 +238,11 @@ export async function setFrameDuration(i = app.frameIndex) {
   const f = app.doc.frames[i];
   const r = await form(`Durée de la frame ${i + 1}`, [
     { name: 'ms', label: 'Durée en millisecondes (vide = automatique selon les FPS)', type: 'number', value: f.duration ?? '', min: 10, max: 60000, placeholder: Math.round(1000 / app.doc.fps) + ' (auto)' },
+    { name: 'all', label: 'Pour toutes les frames', type: 'checkbox', value: false },
   ], 'Appliquer');
   if (!r) return;
   structural(() => {
-    app.doc.frames[i].duration = r.ms ? Math.max(10, Math.round(r.ms)) : null;
+    for (const f of r.all ? app.doc.frames : [app.doc.frames[i]]) f.duration = r.ms ? Math.max(10, Math.min(60000, Math.round(r.ms))) : null;
   });
 }
 export function setFps(v) {
@@ -570,7 +578,7 @@ export async function resizeCanvasDialog(w = null, h = null) {
   const r = await form('Taille du canevas', [
     { name: 'w', label: 'Largeur', type: 'number', value: w ?? d.width, min: 1, max: 8192 },
     { name: 'h', label: 'Hauteur', type: 'number', value: h ?? d.height, min: 1, max: 8192 },
-    { name: 'anchor', label: 'Ancrage du contenu', type: 'select', value: 'center', options: [['center', 'Centre'], ['topleft', 'Haut-gauche']] },
+    { name: 'anchor', label: 'Où garder le dessin', type: 'anchor', value: 'center' },
   ], 'Redimensionner');
   if (!r || !r.w || !r.h) return;
   const nw = Math.max(1, Math.min(8192, Math.round(r.w))), nh = Math.max(1, Math.min(8192, Math.round(r.h)));

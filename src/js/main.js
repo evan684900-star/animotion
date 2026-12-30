@@ -26,6 +26,9 @@ import { initDiscord } from './discord.js';
 import { initMcp } from './mcp.js';
 import { showExportDialog } from './exportdialog.js';
 import { openCanvasMenu } from './canvasmenu.js';
+import * as X from './plus.js';
+import { showCommands } from './commands.js';
+import { initPreview } from './preview.js';
 
 initI18n(); // langue de l'interface (traduit aussi tout ce qui s'affichera ensuite)
 
@@ -86,6 +89,8 @@ initMcp();
 initRibbon();
 initPanels();
 initTimeline();
+X.initMemory(); // palette, couleurs récentes et réglages retrouvés
+initPreview();
 initOpenWith();
 
 // Double-clic sur un .animo (ou « Ouvrir avec Animotion ») : le projet s'ouvre, au lancement
@@ -213,7 +218,8 @@ window.addEventListener('keydown', (e) => {
     const map = {
       z: () => (e.shiftKey ? redo() : undo()), y: redo,
       s: () => A.saveProject(e.shiftKey), o: () => A.openProject(), n: A.newProject, e: () => showExportDialog(),
-      c: () => Tl.copySel(), x: Tl.cutSel, v: Tl.paste, a: Tl.selectAll, d: Tl.deselect,
+      c: () => Tl.copySel(), x: Tl.cutSel, v: Tl.paste, a: Tl.selectAll, d: () => (e.shiftKey ? X.reselect() : X.deselect()),
+      i: () => { if (e.shiftKey) X.invertSelection(); }, j: X.duplicateSelection, k: showCommands,
       g: () => A.toggle('showGrid'), r: () => A.toggle('showRulers'),
       '=': () => zoomStep(1), '+': () => zoomStep(1), '-': () => zoomStep(-1), '0': fitView, '1': () => setZoom(1),
     };
@@ -223,6 +229,7 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (e.key === 'Alt') return e.preventDefault(); // pipette temporaire : Windows ne doit pas prendre la touche pour ses menus
   if (e.altKey) return;
   const step = e.shiftKey ? 10 : 1;
   const tools = { v: 'pointer', h: 'hand', b: 'pencil', e: 'eraser', g: 'bucket', i: 'picker', l: 'line', r: 'rect', o: 'ellipse', m: 'select', w: 'wand', q: 'lasso', d: 'gradient', t: 'text' };
@@ -235,12 +242,21 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (tools[k] && !e.shiftKey) return Tl.setTool(tools[k]);
+  // 1 à 9 : couleurs de la palette (rangée du haut, même en AZERTY, ou pavé numérique)
+  const num = !e.shiftKey && /^Digit([1-9])$/.exec(e.code)?.[1] || (/^Numpad[1-9]$/.test(e.code) && /^[1-9]$/.test(e.key) && e.key);
+  if (num) {
+    if (app.palette[num - 1]) A.setColor(app.palette[num - 1]);
+    return;
+  }
   switch (k) {
     case 'x': return A.swapColors();
-    case '[': A.setSize((app.mode === 'pixel' ? app.pixelSize : app.vectorSize) - (app.mode === 'pixel' ? 1 : 1)); return refreshUI();
-    case ']': A.setSize((app.mode === 'pixel' ? app.pixelSize : app.vectorSize) + 1); return refreshUI();
+    case '[': return A.stepSize(-1);
+    case ']': return A.stepSize(1);
+    case 'home': e.preventDefault(); return A.setFrame(0);
+    case 'end': e.preventDefault(); return A.setFrame(app.doc.frames.length - 1);
+    case 'f2': e.preventDefault(); return A.renameLayer();
     case 'delete': case 'backspace': e.preventDefault(); return Tl.deleteSel();
-    case 'escape': return Tl.deselect();
+    case 'escape': return X.deselect();
     case 'enter':
       e.preventDefault();
       if (app.floating) {
