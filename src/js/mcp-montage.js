@@ -6,11 +6,11 @@ import { readPath, isTauri } from './platform.js';
 let MOD = null;
 async function mods() {
   if (MOD) return MOD;
-  const [index, model, edit, media, player, engine, fx, exporter, audio, grade] = await Promise.all([
+  const [index, model, edit, media, player, engine, fx, exporter, audio, grade, camera] = await Promise.all([
     import('./montage/index.js'), import('./montage/model.js'), import('./montage/edit.js'), import('./montage/media.js'),
-    import('./montage/player.js'), import('./montage/engine.js'), import('./montage/fx.js'), import('./montage/exporter.js'), import('./montage/audiotools.js'), import('./montage/grade.js'),
+    import('./montage/player.js'), import('./montage/engine.js'), import('./montage/fx.js'), import('./montage/exporter.js'), import('./montage/audiotools.js'), import('./montage/grade.js'), import('./montage/camera.js'),
   ]);
-  MOD = { index, model, edit, media, player, engine, fx, exporter, audio, grade };
+  MOD = { index, model, edit, media, player, engine, fx, exporter, audio, grade, camera };
   return MOD;
 }
 
@@ -44,7 +44,18 @@ export function montageTools(h) {
     else if (c.volume !== 1 && c.type !== 'text' && c.type !== 'shape') o.volume = c.volume;
     const tf = c.transform;
     if (tf && (tf.x !== 0.5 || tf.y !== 0.5 || tf.scale !== 1 || tf.rotation || tf.opacity !== 1)) o.position = { x: r2(tf.x), y: r2(tf.y), taille: r2(tf.scale), rotation: tf.rotation, opacite: r2(tf.opacity) };
+    if (c.camera) o.camera = cameraInfo(m, c);
     return o;
+  }
+  /** Effet « Caméra » : étapes et marqueurs, au format accepté par montage_camera */
+  function cameraInfo(m, c) {
+    const im = m.model.mediaById(c.media), [a, b] = m.camera.plage(c);
+    return {
+      etapes: c.camera.cles.map((k) => ({ ...k })),
+      marqueurs: c.camera.marqueurs.map(({ icone, ...k }) => ({ ...k, ...(icone ? { icone: icone.emoji || m.model.mediaById(icone.media)?.name || 'image supprimée' } : {}) })),
+      image: im ? { largeur: im.width, hauteur: im.height } : undefined,
+      visible_s: [r2(a), r2(b)],
+    };
   }
   function state(m) {
     const { M, projectDuration } = m.model, P = M.project;
@@ -236,6 +247,54 @@ export function montageTools(h) {
       }
       m.model.commit();
       return text({ fait: action, clips: [...M.project.clips].sort((a, b) => a.start - b.start).map((c) => clipInfo(m, c)) });
+    },
+
+    async montage_camera({ clip, etapes, marqueurs }) {
+      const m = await requireMontage();
+      need(clip, 'clip : id du clip image (voir montage_state).');
+      const c = clipArg(m, clip);
+      need(c.type === 'image', `L’effet Caméra s’applique seulement à un clip image (« ${c.name || clip} » est de type ${c.type}).`);
+      const im = m.model.mediaById(c.media);
+      need(im?.width && m.model.M.media.get(im.id)?.img, 'L’image de ce clip est introuvable : réimporte-la avec montage_import.');
+      need(etapes || marqueurs || !c.camera, 'Donne etapes et/ou marqueurs.');
+      need(etapes || c.camera, 'etapes : liste des étapes [{ t, x, y, largeur }] (obligatoire pour ajouter l’effet).');
+      const { cles: anciennes, marqueurs: anciens = [] } = c.camera || {};
+      // icône : le nom ou l'id d'une image du montage, sinon un emoji
+      const images = m.model.M.project.media.filter((x) => x.kind === 'image');
+      const icone = (v, i) => {
+        const s = String(v).trim(), x = images.find((q) => q.id === s) || images.find((q) => q.name.toLowerCase() === s.toLowerCase());
+        if (x) return { media: x.id };
+        need(/\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) && s.length <= 16, `Marqueur ${i + 1} : icône « ${s} » inconnue. Donne un emoji, ou le nom d’une image importée dans le montage${images.length ? ' (' + images.slice(0, 8).map((q) => q.name).join(', ') + ')' : ''}.`);
+        return { emoji: s };
+      };
+      if (marqueurs !== undefined) need(Array.isArray(marqueurs), 'marqueurs doit être une liste (vide pour tous les enlever).');
+      let scene;
+      try {
+        scene = m.camera.verifieScene({
+          cles: etapes ?? anciennes,
+          marqueurs: marqueurs ? marqueurs.map((k, i) => (k && typeof k === 'object' && k.icone ? { ...k, icone: icone(k.icone, i) } : k && typeof k === 'object' ? { ...k, icone: undefined } : k)) : anciens,
+        });
+      } catch (e) {
+        need(false, e.message);
+      }
+      m.camera.poseCamera(c, scene);
+      m.model.commit();
+      const [debut, fin] = m.camera.plage(c), avis = [];
+      const hors = [...scene.cles.map((k, i) => [k.t, `étape ${i + 1}`]), ...scene.marqueurs.map((k, i) => [k.t, `marqueur ${i + 1}`])].filter(([t]) => t < debut || t > fin).map(([, n]) => n);
+      if (hors.length) avis.push(`Pas visible (le clip montre de ${r2(debut)} à ${r2(fin)} s) : ${hors.join(', ')}. Change la durée du clip avec montage_update (duration).`);
+      const dehors = [...scene.cles.map((k, i) => [k, `étape ${i + 1}`]), ...scene.marqueurs.map((k, i) => [k, `marqueur ${i + 1}`])].filter(([k]) => k.x < 0 || k.y < 0 || k.x > im.width || k.y > im.height).map(([, n]) => n);
+      if (dehors.length) avis.push(`En dehors de l’image (${im.width} × ${im.height}) : ${dehors.join(', ')}.`);
+      return text({ clip: clipInfo(m, c), ...(avis.length ? { attention: avis } : {}), conseil: 'Vérifie le rendu avec montage_frame_image à plusieurs instants.' });
+    },
+
+    async montage_camera_remove({ clip }) {
+      const m = await requireMontage();
+      need(clip, 'clip : id du clip (voir montage_state).');
+      const c = clipArg(m, clip);
+      need(c.camera, `Le clip « ${c.name || clip} » n’a pas d’effet Caméra.`);
+      delete c.camera;
+      m.model.commit();
+      return text({ retire: clipInfo(m, c) });
     },
 
     async montage_list({ what }) {

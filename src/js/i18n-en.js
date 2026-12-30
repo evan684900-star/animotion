@@ -1887,6 +1887,55 @@ export const EN = {
  "Figer l’image": "Freeze frame",
  "cette vidéo ne peut pas être décodée ici": "this video cannot be decoded here",
  "aucun encodeur vidéo disponible": "no video encoder available",
+ "Caméra": "Camera",
+ "Étapes": "Steps",
+ "Marqueurs": "Markers",
+ "Une caméra se déplace et zoome sur l’image, avec des marqueurs qui apparaissent : comme une carte animée dans un film.": "A camera moves and zooms over the picture, with markers popping up: like an animated map in a movie.",
+ "Ajouter l’effet Caméra…": "Add the Camera effect…",
+ "Modifier la caméra…": "Edit the camera…",
+ "Convertir en frames…": "Convert to frames…",
+ "Convertir en frames": "Convert to frames",
+ "Convertir": "Convert",
+ "Convertir quand même": "Convert anyway",
+ "Valider": "Apply",
+ "+ étape": "+ step",
+ "+ marqueur": "+ marker",
+ "Enregistre le cadrage actuel à cet instant": "Saves the current view at this moment",
+ "Clique ensuite sur l’image pour le poser": "Then click on the picture to place it",
+ "Montrer toute l’image": "Show the whole picture",
+ "Temps (secondes)": "Time (seconds)",
+ "Glisse l’image pour déplacer la caméra, molette pour zoomer, puis « + étape ».": "Drag the picture to move the camera, use the wheel to zoom, then “+ step”.",
+ "Aucun marqueur pour l’instant.": "No markers yet.",
+ "largeur": "width",
+ "Centre x (pixels de l’image)": "Center x (picture pixels)",
+ "Centre y (pixels de l’image)": "Center y (picture pixels)",
+ "Largeur visible (petit = zoomé)": "Visible width (small = zoomed in)",
+ "Position x (pixels de l’image)": "Position x (picture pixels)",
+ "Position y (pixels de l’image)": "Position y (picture pixels)",
+ "Moment d’apparition (secondes)": "Appears at (seconds)",
+ "Aller à ce moment": "Go to this moment",
+ "Il faut garder au moins une étape": "At least one step must be kept",
+ "Icône": "Icon",
+ "Carré de couleur": "Colored square",
+ "Images du montage": "Pictures from this project",
+ "Autre emoji…": "Other emoji…",
+ "Tape ou colle un emoji": "Type or paste an emoji",
+ "Image supprimée (carré de couleur)": "Deleted picture (colored square)",
+ "Effet Caméra enregistré": "Camera effect saved",
+ "Effet Caméra retiré": "Camera effect removed",
+ "L’effet Caméra s’applique à un clip image": "The Camera effect applies to a picture clip",
+ "L’image de ce clip est introuvable": "This clip's picture cannot be found",
+ "Ce clip n’existe plus": "This clip no longer exists",
+ "Abandonner les changements ?": "Discard changes?",
+ "Les étapes et les marqueurs modifiés dans cette fenêtre seront perdus.": "Steps and markers changed in this window will be lost.",
+ "Abandonner": "Discard",
+ "Un nouveau projet pixel sera créé. Ton montage sera fermé : Animotion te proposera de l’enregistrer.": "A new pixel project will be created. Your video project will be closed: Animotion will offer to save it.",
+ "Taille : de 2 à 4096. Images par seconde : de 1 à 60.": "Size: 2 to 4096. Frames per second: 1 to 60.",
+ "Très lourd : l’appli risque de manquer de mémoire et de planter. Réduis la taille ou les images par seconde.": "Very heavy: the app may run out of memory and crash. Reduce the size or the frames per second.",
+ "C’est beaucoup : l’éditeur pixel peut ralentir. Une taille ou un nombre d’images par seconde plus petits aideraient.": "That's a lot: the pixel editor may slow down. A smaller size or fewer frames per second would help.",
+ "Taille ou images par seconde invalides": "Invalid size or frames per second",
+ "Création des frames": "Creating frames",
+ "Conversion annulée": "Conversion cancelled",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1929,7 +1978,10 @@ export const EN = {
  "— clic : couleur 1, clic droit : couleur 2 · touche": "— click: color 1, right-click: color 2 · key",
  "clips groupés : ils bougent ensemble": "clips grouped: they move together",
  "plans trouvés et séparés": "shots found and split",
- "clips calés sur le rythme": "clips matched to the beat"
+ "clips calés sur le rythme": "clips matched to the beat",
+ "Conversion impossible :": "Conversion failed:",
+ "frames créées ! Pense à enregistrer (Ctrl+S)": "frames created! Remember to save (Ctrl+S)",
+ "Lieu": "Place"
 };
 export const EN_PATTERNS = [
  [
@@ -2753,6 +2805,58 @@ export const EN_PATTERNS = [
   "Keyframe at {0} (drag to shift it)"
  ],
  [
+  "Étapes : {0} · Marqueurs : {1}",
+  "Steps: {0} · Markers: {1}"
+ ],
+ [
+  "{0} Toute l’image",
+  "{0} Whole image"
+ ],
+ [
+  "x {0} · y {1} · largeur {2}",
+  "x {0} · y {1} · width {2}"
+ ],
+ [
+  "La scène dure plus longtemps que le clip : allonger le clip de {0} s",
+  "The scene lasts longer than the clip: extend the clip by {0} s"
+ ],
+ [
+  "{0} frames de {1} × {2}, environ {3} en mémoire",
+  "{0} frames of {1} × {2}, about {3} in memory"
+ ],
+ [
+  "Conversion impossible : {0}",
+  "Conversion failed: {0}"
+ ],
+ [
+  "{0} frames créées ! Pense à enregistrer (Ctrl+S)",
+  "{0} frames created! Remember to save (Ctrl+S)"
+ ],
+ [
+  "Lieu {0}",
+  "Place {0}"
+ ],
+ [
+  "Étape {0} : la largeur doit être positive (reçu : {1}).",
+  "Step {0}: the width must be positive (received: {1})."
+ ],
+ [
+  "Étape {0} : la largeur doit être d’au moins 1 pixel (reçu : {1}).",
+  "Step {0}: the width must be at least 1 pixel (received: {1})."
+ ],
+ [
+  "Étape {0} : t doit être positif ou nul (reçu : {1}).",
+  "Step {0}: t must be zero or positive (received: {1})."
+ ],
+ [
+  "Marqueur {0} : t doit être positif ou nul (reçu : {1}).",
+  "Marker {0}: t must be zero or positive (received: {1})."
+ ],
+ [
+  "Les étapes doivent être dans l’ordre du temps : l’étape {0} (t = {1}) doit venir après l’étape {2} (t = {3}).",
+  "Steps must be in time order: step {0} (t = {1}) must come after step {2} (t = {3})."
+ ],
+ [
   "Canevas : {0} ×",
   "Canvas: {0} ×"
  ],
@@ -2927,5 +3031,17 @@ export const EN_PATTERNS = [
  [
   "s de silence en moins, {1} morceaux · Ctrl+Z pour annuler",
   "s of silence removed, {1} pieces · Ctrl+Z to undo"
+ ],
+ [
+  "Étapes : {0} · Marqueurs :",
+  "Steps: {0} · Markers:"
+ ],
+ [
+  "x {0} · y {1} · largeur",
+  "x {0} · y {1} · width"
+ ],
+ [
+  "frames de {1} × {2}, environ {3} en mémoire",
+  "frames of {1} × {2}, about {3} in memory"
  ]
 ];

@@ -16,6 +16,7 @@ import { showMontageExport } from './exporter.js';
 import { app, hooks, emit, store } from '../state.js';
 import { el, escapeHtml, baseName, shortcutKey } from '../util.js';
 import { icon } from '../icons.js';
+import { verifieScene } from './camera.js';
 import { modal, toast, progress, isModalOpen } from '../dialogs.js';
 import { saveFile, setWindowTitle, isTauri, logActivity } from '../platform.js';
 import { tr } from '../i18n.js';
@@ -681,6 +682,7 @@ function normalize(o) {
     for (const k of ['transform', 'crop', 'adjust', 'filter', 'chroma', 'animIn', 'animOut', 'transition']) n[k] = { ...d[k], ...(c[k] || {}) };
     n.motion = { ...d.motion, ...(c.motion || {}), to: { ...d.motion.to, ...(c.motion?.to || {}) } };
     if (c.type === 'text') n.text = { ...TEXT_DEFAULT(), ...(c.text || {}) };
+    if (c.camera) try { n.camera = verifieScene(c.camera); } catch { delete n.camera; } // fichier abîmé : l'image reste
     return n;
   });
   return p;

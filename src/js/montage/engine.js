@@ -1,6 +1,7 @@
 // Mode Montage : composition d'une image du montage au temps t
 import { M, clipsOn, clipEnd, mediaById, trackById, keyAt } from './model.js';
 import { animFrame, gifFrame } from './media.js';
+import { sourceCamera, libereCamera } from './camera.js';
 import { makeCanvas } from '../util.js';
 import { gradeActive, applyGrade, GRADE } from './grade.js';
 import { TRANSITION_LIST, TRANSITION_BY_ID, EFFECT_LIST, applyFx, applyTransition, layer } from './fx.js';
@@ -38,6 +39,7 @@ export function pruneElements() {
 export function disposeAll() {
   for (const el of elements.values()) { el.pause(); el.removeAttribute('src'); el.load(); }
   elements.clear();
+  libereCamera();
 }
 
 // ---------------------------------------------------------- filtres prédéfinis
@@ -323,6 +325,8 @@ function sourceOf(c, local, W, H) {
       return { src: el, w: el.videoWidth, h: el.videoHeight };
     }
     case 'image':
+      // effet « Caméra » : dessiné à la taille du projet, puis placé comme une image normale (net dès qu'on agrandit)
+      if (c.camera && rt?.img) return { src: sourceCamera(c, rt.img, mt), w: M.project.width, h: M.project.height, pixel: W * (c.transform?.scale ?? 1) >= M.project.width };
       return rt?.img ? { src: rt.img, w: m.width, h: m.height } : null;
     case 'gif': {
       const f = gifFrame(rt, mt, c.loop);

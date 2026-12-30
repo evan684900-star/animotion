@@ -387,7 +387,8 @@ function onMove(e) {
     if (limited && o.in + shift * c.speed < 0) ns = o.start - o.in / c.speed;
     c.start = ns;
     c.duration = o.duration - (ns - o.start);
-    c.in = Math.max(0, o.in + (ns - o.start) * c.speed);
+    c.in = o.in + (ns - o.start) * c.speed;
+    if (!c.camera) c.in = Math.max(0, c.in); // effet « Caméra » : les étapes restent calées, même si le clip commence plus tôt
     // les images clés restent au même moment de la vidéo
     if (c.keys?.length) {
       o.keyT ||= c.keys.map((k) => k.t);
