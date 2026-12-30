@@ -47,12 +47,18 @@ export function montageTools(h) {
     if (c.camera) o.camera = cameraInfo(m, c);
     return o;
   }
-  /** Effet « Caméra » : étapes et marqueurs, au format accepté par montage_camera */
+  /** Nom d'un média, ou son id si deux médias ont le même nom */
+  const nomMedia = (m, id) => { const x = m.model.mediaById(id); return !x ? 'image supprimée' : m.model.M.project.media.filter((q) => q.name === x.name).length > 1 ? id : x.name; };
+  /** Effet « Caméra » : étapes, marqueurs et trajets, au format accepté par montage_camera */
   function cameraInfo(m, c) {
     const im = m.model.mediaById(c.media), [a, b] = m.camera.plage(c);
     return {
       etapes: c.camera.cles.map((k) => ({ ...k })),
       marqueurs: c.camera.marqueurs.map(({ icone, ...k }) => ({ ...k, taille: k.taille ?? 1, ...(icone ? { icone: icone.emoji || m.model.mediaById(icone.media)?.name || 'image supprimée' } : {}) })),
+      ...(c.camera.trajets ? { trajets: c.camera.trajets.map((j) => ({
+        image: nomMedia(m, j.media), ...(j.gauche ? { image_gauche: j.gauche === j.media ? 'aucune' : nomMedia(m, j.gauche) } : {}),
+        hauteur: j.hauteur, ...(j.pointilles ? { pointilles: j.pointilles } : {}), etapes: j.etapes.map((k) => ({ ...k })),
+      })) } : {}),
       police: c.camera.police || 'classique',
       image: im ? { largeur: im.width, hauteur: im.height } : undefined,
       visible_s: [r2(a), r2(b)],
@@ -82,6 +88,24 @@ export function montageTools(h) {
     need(n >= 1 && n <= 40, 'line : numéro de ligne à partir de 1.');
     while (P.tracks.length < n) m.edit.addTrack();
     return P.tracks[n - 1].id;
+  }
+  const sec = (v) => String(r2(v)).replace('.', ',') + ' s';
+  /** Pose un clip tout juste créé à l'endroit demandé. Renvoie l'explication s'il a fallu le mettre ailleurs, sinon null */
+  function poserClip(m, c, { start, line, media }) {
+    const { M, placeLibre, clipsOn, clipEnd, trackById } = m.model, P = M.project, tol = 0.5 / (P.fps || 30);
+    const voulue = line ? P.tracks[Math.round(+line) - 1] : null, demande = start ?? c.start;
+    if (voulue && !voulue.locked) c.track = voulue.id;
+    else if (voulue || start !== undefined || !media) c.track = m.edit.trackFor(c.type, null, demande, c.duration, c.id).id;
+    const r = placeLibre(c.track, demande, c.duration, c.id), bouge = Math.abs(r.start - demande) > tol;
+    const ligne = P.tracks.indexOf(trackById(c.track)) + 1, avis = [];
+    if (voulue && voulue.id !== c.track) avis.push(`La ligne ${Math.round(+line)} est verrouillée : le clip a été mis sur la ligne ${ligne}.`);
+    if (bouge) {
+      const autres = clipsOn(c.track).filter((x) => x.id !== c.id), dessus = autres.find((x) => demande >= x.start - tol && demande < clipEnd(x) - tol);
+      const libre = dessus ? 0 : Math.min(...autres.filter((x) => x.start > demande - tol).map((x) => x.start)) - demande;
+      avis.push(`Le clip n’est PAS à ${sec(demande)} : ${dessus ? `la place est prise par « ${dessus.name} » (${sec(dessus.start)} → ${sec(clipEnd(dessus))})` : `il dure ${sec(c.duration)} et il n’y a que ${sec(libre)} de libre`} sur la ligne ${ligne}. Il a été placé à ${sec(r.start)}. Pour le garder à ${sec(demande)}, change ${dessus ? 'de ligne (line)' : 'sa durée (duration) ou sa ligne (line)'}.`);
+    }
+    Object.assign(c, r);
+    return avis.length ? avis.join(' ') : null;
   }
   const deep = (target, patch) => {
     for (const [k, v] of Object.entries(patch)) {
@@ -148,9 +172,12 @@ export function montageTools(h) {
           }
           if (/\.animo$/i.test(f.name)) entry = await m.media.addAnimation(m.media.parseAnimo(f.bytes), f.name.replace(/\.animo$/i, ''), isTauri ? p : null);
           else entry = await m.media.addMedia(f);
-          let clip = null;
-          if (add_to_timeline) clip = m.edit.addMediaClip(entry, { track: line ? trackForLine(m, line) : undefined, start });
-          out.push({ media: entry.id, nom: entry.name, type: entry.kind, duree_s: entry.duration ? r2(entry.duration) : undefined, clip: clip?.id });
+          let clip = null, deplace = null;
+          if (add_to_timeline) {
+            clip = m.edit.addMediaClip(entry, { track: line ? trackForLine(m, line) : undefined, start });
+            if (start !== undefined && Math.abs(clip.start - Math.max(0, +start)) > 0.5 / m.model.M.project.fps) deplace = `Pas assez de place à ${sec(+start)} pour ${sec(clip.duration)} : le clip a été placé à ${sec(clip.start)}.`;
+          }
+          out.push({ media: entry.id, nom: entry.name, type: entry.kind, duree_s: entry.duration ? r2(entry.duration) : undefined, clip: clip?.id, ...(deplace ? { deplace } : {}) });
         } catch (e) {
           out.push({ fichier: p, erreur: e.message || String(e) });
         }
@@ -162,6 +189,7 @@ export function montageTools(h) {
       const m = await requireMontage();
       const { M } = m.model, E = m.edit;
       if (start !== undefined) M.time = Math.max(0, +start);
+      const lignes = M.project.tracks.length, positions = new Map(M.project.clips.map((x) => [x.id, x.start]));
       let c;
       switch (kind) {
         case 'media': {
@@ -198,11 +226,16 @@ export function montageTools(h) {
       }
       need(c, 'Le clip n’a pas pu être ajouté.');
       if (line && kind !== 'media') c.track = trackForLine(m, line);
-      if (start !== undefined && kind !== 'media') c.start = Math.max(0, +start);
       if (duration !== undefined) c.duration = Math.max(0.05, +duration);
       applyPatch(m, c, rest);
+      // la place se cherche avec la durée FINALE (à la création, le clip avait sa durée par défaut : 4 s pour une image)
+      for (const [id, s] of positions) { const x = m.model.clipById(id); if (x) x.start = s; } // la vitesse du nouveau clip ne pousse pas les autres
+      const deplace = poserClip(m, c, { start: start !== undefined ? Math.max(0, +start) : undefined, line, media: kind === 'media' });
+      // lignes créées en route et restées vides
+      while (M.project.tracks.length > lignes && !m.model.clipsOn(M.project.tracks.at(-1).id).length) M.project.tracks.pop();
       m.model.commit();
-      return text({ ajoute: clipInfo(m, c) });
+      m.model.emitChange('all');
+      return text({ ajoute: clipInfo(m, c), ...(deplace ? { deplace } : {}) });
     },
 
     async montage_update({ clip, clips, ...patch }) {
@@ -250,14 +283,14 @@ export function montageTools(h) {
       return text({ fait: action, clips: [...M.project.clips].sort((a, b) => a.start - b.start).map((c) => clipInfo(m, c)) });
     },
 
-    async montage_camera({ clip, etapes, marqueurs, police }) {
+    async montage_camera({ clip, etapes, marqueurs, police, trajets }) {
       const m = await requireMontage();
       need(clip, 'clip : id du clip image (voir montage_state).');
       const c = clipArg(m, clip);
       need(c.type === 'image', `L’effet Caméra s’applique seulement à un clip image (« ${c.name || clip} » est de type ${c.type}).`);
       const im = m.model.mediaById(c.media);
       need(im?.width && m.model.M.media.get(im.id)?.img, 'L’image de ce clip est introuvable : réimporte-la avec montage_import.');
-      need(etapes || marqueurs || police || !c.camera, 'Donne etapes, marqueurs et/ou police.');
+      need(etapes || marqueurs || trajets || police || !c.camera, 'Donne etapes, marqueurs, trajets et/ou police.');
       need(etapes || c.camera, 'etapes : liste des étapes [{ t, x, y, largeur }] (obligatoire pour ajouter l’effet).');
       const { cles: anciennes, marqueurs: anciens = [] } = c.camera || {};
       // sans police : un nouvel effet prend la police pixel, un effet existant garde la sienne
@@ -271,12 +304,33 @@ export function montageTools(h) {
         return { emoji: s };
       };
       if (marqueurs !== undefined) need(Array.isArray(marqueurs), 'marqueurs doit être une liste (vide pour tous les enlever).');
+      // trajets : personnage donné par le nom ou l'id d'une image ou d'un GIF du montage
+      const persos = m.model.M.project.media.filter((x) => x.kind === 'image' || x.kind === 'gif');
+      const perso = (v, i, quoi) => {
+        const s = String(v ?? '').trim(), x = persos.find((q) => q.id === s) || persos.find((q) => q.name.toLowerCase() === s.toLowerCase());
+        need(s, `Trajet ${i + 1} : il manque ${quoi} (nom d’une image ou d’un GIF importé dans le montage).`);
+        need(x, `Trajet ${i + 1} : ${quoi} « ${s} » introuvable. Importe-la avec montage_import. Images et GIF du montage : ${persos.slice(0, 12).map((q) => q.name).join(', ')}.`);
+        return x.id;
+      };
+      let chemins = c.camera?.trajets;
+      if (trajets !== undefined) {
+        need(Array.isArray(trajets), 'trajets doit être une liste (vide pour tous les enlever).');
+        chemins = trajets.map((k, i) => {
+          need(k && typeof k === 'object' && !Array.isArray(k), `Trajet ${i + 1} doit être un objet.`);
+          const media = perso(k.image, i, 'image'), g = k.image_gauche === undefined || k.image_gauche === null || k.image_gauche === '' ? undefined : /^aucune?$/i.test(String(k.image_gauche).trim()) ? media : perso(k.image_gauche, i, 'image_gauche');
+          return { media, gauche: g, pointilles: k.pointilles, etapes: k.etapes, hauteur: k.hauteur ?? null };
+        });
+      }
       let scene;
       try {
+        // hauteur absente : bien visible avec le zoom du départ (une fois les étapes de la caméra vérifiées)
+        const cles = m.camera.verifieScene({ cles: etapes ?? anciennes }).cles;
+        if (trajets) for (const j of chemins) j.hauteur ??= m.camera.hauteurParDefaut(cles, +j.etapes?.[0]?.t || 0);
         scene = m.camera.verifieScene({
           cles: etapes ?? anciennes,
           marqueurs: marqueurs ? marqueurs.map((k, i) => (k && typeof k === 'object' && k.icone ? { ...k, icone: icone(k.icone, i) } : k && typeof k === 'object' ? { ...k, icone: undefined } : k)) : anciens,
           police: choix,
+          trajets: chemins,
         });
       } catch (e) {
         need(false, e.message);
@@ -284,9 +338,10 @@ export function montageTools(h) {
       m.camera.poseCamera(c, scene);
       m.model.commit();
       const [debut, fin] = m.camera.plage(c), avis = [];
-      const hors = [...scene.cles.map((k, i) => [k.t, `étape ${i + 1}`]), ...scene.marqueurs.map((k, i) => [k.t, `marqueur ${i + 1}`])].filter(([t]) => t < debut || t > fin).map(([, n]) => n);
+      const pas = (scene.trajets || []).flatMap((j, i) => j.etapes.map((k, n) => [k, `trajet ${i + 1} étape ${n + 1}`]));
+      const hors = [...scene.cles.map((k, i) => [k.t, `étape ${i + 1}`]), ...scene.marqueurs.map((k, i) => [k.t, `marqueur ${i + 1}`]), ...pas.map(([k, n]) => [k.t, n])].filter(([t]) => t < debut || t > fin).map(([, n]) => n);
       if (hors.length) avis.push(`Pas visible (le clip montre de ${r2(debut)} à ${r2(fin)} s) : ${hors.join(', ')}. Change la durée du clip avec montage_update (duration).`);
-      const dehors = [...scene.cles.map((k, i) => [k, `étape ${i + 1}`]), ...scene.marqueurs.map((k, i) => [k, `marqueur ${i + 1}`])].filter(([k]) => k.x < 0 || k.y < 0 || k.x > im.width || k.y > im.height).map(([, n]) => n);
+      const dehors = [...scene.cles.map((k, i) => [k, `étape ${i + 1}`]), ...scene.marqueurs.map((k, i) => [k, `marqueur ${i + 1}`]), ...pas].filter(([k]) => k.x < 0 || k.y < 0 || k.x > im.width || k.y > im.height).map(([, n]) => n);
       if (dehors.length) avis.push(`En dehors de l’image (${im.width} × ${im.height}) : ${dehors.join(', ')}.`);
       return text({ clip: clipInfo(m, c), ...(avis.length ? { attention: avis } : {}), conseil: 'Vérifie le rendu avec montage_frame_image à plusieurs instants.' });
     },

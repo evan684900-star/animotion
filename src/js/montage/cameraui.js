@@ -1,10 +1,12 @@
 // Effet « Caméra » : fenêtre d'édition (aperçu, étapes, marqueurs) et conversion en frames pour l'éditeur pixel
 import { M, clipById, mediaById, commit, emitChange } from './model.js';
-import { camera, dessineCarte, sceneParDefaut, largeurEntiere, verifieScene, poseCamera, allonge, plage, finUtile, nbFrames, poids, creerFrames, COULEUR, POLICES, TAILLE_MIN, TAILLE_MAX } from './camera.js';
+import { camera, dessineCarte, sceneParDefaut, largeurEntiere, verifieScene, poseCamera, allonge, plage, finUtile, nbFrames, poids, creerFrames, COULEUR, POLICES, TAILLE_MIN, TAILLE_MAX, hauteurParDefaut } from './camera.js';
 import { pause } from './player.js';
 import { el, escapeHtml, clamp, makeCanvas, shortcutKey } from '../util.js';
 import { icon } from '../icons.js';
 import { modal, toast, confirmDialog, progress } from '../dialogs.js';
+import { addMedia } from './media.js';
+import { openFile } from '../platform.js';
 import { app, refreshUI } from '../state.js';
 import { tr } from '../i18n.js';
 
@@ -77,6 +79,8 @@ function fenetre({ c, m, img }, etat) {
   const [debut, fin] = plage(clip);
   const scene = () => etat.scene;
   let vue = null; // cadrage déplacé à la main, pas encore enregistré comme étape
+  // placer : false, 'marqueur' ou 'trajet' (chaque clic pose une étape) ; trajet : numéro du trajet choisi ; neuf : trajet sans étape encore
+  let trajet = null, neuf = null;
   let joue = false, placer = false, raf = 0, dernier = 0, choisi = null;
   const cam = () => vue || camera(scene().cles, etat.t);
 
@@ -88,28 +92,52 @@ function fenetre({ c, m, img }, etat) {
         <input type="number" class="cam-t" step="0.1" min="0" title="Temps (secondes)"><span class="mt-unit">s</span></div>
       <div class="cam-btns"><button class="btn primary" data-a="etape" title="Enregistre le cadrage actuel à cet instant">+ étape</button>
         <button class="btn" data-a="marqueur" title="Clique ensuite sur l’image pour le poser">+ marqueur</button>
+        <button class="btn" data-a="trajet" title="Un personnage (image ou GIF) qui se déplace sur la carte">+ trajet</button>
         <button class="btn" data-a="tout" title="Montrer toute l’image">${icon('fit', 14)} Toute l’image</button>
         <button class="icon-btn" data-a="undo" title="Annuler (Ctrl+Z)">${icon('undo', 16)}</button>
         <button class="icon-btn" data-a="redo" title="Rétablir (Ctrl+Y)">${icon('redo', 16)}</button></div>
-      <p class="mt-tip">Glisse l’image pour déplacer la caméra, molette pour zoomer, puis « + étape ».</p>
+      <p class="mt-tip cam-aide">Glisse l’image pour déplacer la caméra, molette pour zoomer, puis « + étape ».</p>
       <div class="cam-warn hidden"></div>
     </div>
-    <div class="cam-side"><h3>Étapes</h3><div class="cam-list" data-l="cles"></div><h3>Marqueurs</h3><label class="cam-police"><span>Police des noms</span><select></select></label><div class="cam-list" data-l="marqueurs"></div></div>`;
+    <div class="cam-side"><h3>Étapes</h3><div class="cam-list" data-l="cles"></div><h3>Marqueurs</h3><label class="cam-police"><span>Police des noms</span><select></select></label><div class="cam-list" data-l="marqueurs"></div><h3>Trajets</h3><div class="cam-list" data-l="trajets"></div></div>`;
   const $ = (q) => root.querySelector(q);
   const cv = $('canvas'), bar = $('.cam-bar input'), champT = $('.cam-t'), scenePx = $('.cam-stage');
   cv.width = W;
   cv.height = H;
   const ctx = cv.getContext('2d');
   const total = () => Math.max(fin, finUtile(scene()));
+  const choisiT = () => scene().trajets?.[trajet];
+  const persos = () => M.project.media.filter((x) => (x.kind === 'image' || x.kind === 'gif') && x.id !== m.id);
 
   // ---- affichage
   function dessine() {
     dessineCarte(ctx, img, scene(), etat.t, cam());
+    if (!joue && choisiT()) poignees(choisiT().etapes);
     bar.value = etat.t;
     if (document.activeElement !== champT) champT.value = rond(etat.t);
     const v = cam();
     $('.cam-info').textContent = `x ${Math.round(v.x)} · y ${Math.round(v.y)} · largeur ${Math.round(v.largeur)}`;
     $('.cam-info').classList.toggle('neuf', !!vue);
+  }
+  /** Seulement dans cette fenêtre : le chemin du trajet choisi, avec ses étapes à attraper */
+  const versEcran = (k) => { const v = cam(), z = W / v.largeur; return [(k.x - v.x) * z + W / 2, (k.y - v.y) * z + H / 2]; };
+  function poignees(E) {
+    const e = W / (cv.clientWidth || W);
+    ctx.save();
+    ctx.beginPath();
+    E.forEach((k, i) => ctx[i ? 'lineTo' : 'moveTo'](...versEcran(k)));
+    ctx.lineWidth = 1.5 * e;
+    ctx.strokeStyle = 'rgba(255,255,255,.6)';
+    ctx.stroke();
+    for (const k of E) {
+      ctx.beginPath();
+      ctx.arc(...versEcran(k), 5 * e, 0, Math.PI * 2);
+      ctx.fillStyle = Math.abs(k.t - etat.t) < 0.02 ? '#ffec27' : '#fff';
+      ctx.fill();
+      ctx.strokeStyle = '#10131a';
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   function rendu() {
     const s = scene(), T = total(), pc = (t) => (clamp(t / T, 0, 1) * 100).toFixed(3) + '%';
@@ -117,9 +145,11 @@ function fenetre({ c, m, img }, etat) {
     bar.max = T;
     champT.max = T;
     Object.assign($('.cam-clip').style, { left: pc(debut), width: ((clamp(fin / T, 0, 1) - clamp(debut / T, 0, 1)) * 100).toFixed(3) + '%' });
-    $('.cam-ticks').innerHTML = s.cles.map((k) => `<i style="left:${pc(k.t)}"></i>`).join('') + s.marqueurs.map((k) => `<i class="m" style="left:${pc(k.t)};background:${k.couleur}"></i>`).join('');
+    $('.cam-ticks').innerHTML = s.cles.map((k) => `<i style="left:${pc(k.t)}"></i>`).join('') + s.marqueurs.map((k) => `<i class="m" style="left:${pc(k.t)};background:${k.couleur}"></i>`).join('')
+      + (choisiT()?.etapes || []).map((k) => `<i class="r" style="left:${pc(k.t)}"></i>`).join('');
     listeEtapes();
     listeMarqueurs();
+    listeTrajets();
     $('[data-a=undo]').disabled = !etat.annuler.length;
     $('[data-a=redo]').disabled = !etat.refaire.length;
     const w = $('.cam-warn'), manque = finUtile(s) > fin + 1e-6;
@@ -136,6 +166,7 @@ function fenetre({ c, m, img }, etat) {
     const neuve = structuredClone(scene());
     fn(neuve);
     neuve.cles.sort((a, b) => a.t - b.t);
+    for (const j of neuve.trajets || []) j.etapes.sort((a, b) => a.t - b.t);
     try {
       const propre = verifieScene(neuve);
       if (JSON.stringify(propre) !== JSON.stringify(scene())) {
@@ -178,10 +209,13 @@ function fenetre({ c, m, img }, etat) {
     raf = requestAnimationFrame(boucle);
   }
   function mode(oui) {
+    if (placer === 'trajet' && oui !== 'trajet') vue = null, neuf = null; // le cadrage était figé pendant les clics
     placer = oui;
     if (oui) lecture(false);
-    scenePx.classList.toggle('placer', oui);
-    $('[data-a=marqueur]').classList.toggle('primary', oui);
+    scenePx.classList.toggle('placer', !!oui);
+    $('[data-a=marqueur]').classList.toggle('primary', oui === 'marqueur');
+    $('[data-a=trajet]').classList.toggle('primary', oui === 'trajet');
+    $('.cam-aide').textContent = tr(oui === 'trajet' ? 'Clique sur l’image pour poser chaque étape du trajet, une seconde entre deux. Échap pour finir.' : 'Glisse l’image pour déplacer la caméra, molette pour zoomer, puis « + étape ».');
   }
 
   // ---- listes
@@ -265,6 +299,94 @@ function fenetre({ c, m, img }, etat) {
       l.appendChild(r);
     });
   }
+  /** Choisit un fichier image ou GIF et l'ajoute au montage. Renvoie son id, ou null */
+  async function importer() {
+    try {
+      const f = await openFile([{ name: 'Images et GIF', extensions: ['png', 'gif', 'webp', 'jpg', 'jpeg', 'bmp', 'avif'] }]);
+      if (!f) return null;
+      const x = await addMedia(f);
+      return root.isConnected ? x.id : null;
+    } catch (e) {
+      toast('Impossible d’ouvrir : ' + (e.message || e), 'error', 5000);
+      return null;
+    }
+  }
+  function listeTrajets() {
+    const l = $('[data-l=trajets]'), T = scene().trajets || [];
+    l.innerHTML = T.length ? '' : '<p class="mt-tip">Aucun trajet pour l’instant.</p>';
+    T.forEach((k, i) => {
+      const poser = (fn) => change((s) => fn(s.trajets[i]));
+      const r = el('div', 'cam-mk' + (trajet === i ? ' on' : ''));
+      // toucher une fiche la choisit : son chemin s'affiche sur l'image
+      r.addEventListener('pointerdown', () => {
+        if (trajet === i) return;
+        trajet = i;
+        if (placer === 'trajet') mode(false);
+        l.querySelectorAll('.cam-mk').forEach((x, n) => x.classList.toggle('on', n === i));
+        dessine();
+      });
+      const choix = (valeur, debut, titre, poserId) => {
+        const s = el('select'), opt = (v, txt) => { const o = el('option', null, escapeHtml(txt)); o.value = v; o.selected = v === valeur; s.appendChild(o); };
+        s.title = titre;
+        for (const [v, txt] of debut) opt(v, txt);
+        for (const x of persos()) if (!debut.some(([v]) => v === x.id)) opt(x.id, x.name);
+        if (valeur && !mediaById(valeur)) opt(valeur, 'Image supprimée (carré de couleur)');
+        opt('?', 'Importer une image ou un GIF…');
+        s.onchange = async () => {
+          const v = s.value === '?' ? await importer() : s.value;
+          if (v === null) return root.isConnected && rendu();
+          poserId(v);
+        };
+        return s;
+      };
+      const perso = choix(k.media, [], 'Personnage', (v) => poser((x) => { if (x.gauche === x.media) x.gauche = v; x.media = v; }));
+      const gauche = choix(k.gauche || '', [['', 'Retournée toute seule'], [k.media, 'Ne pas retourner']], 'Image pour aller vers la gauche', (v) => poser((x) => { if (v) x.gauche = v; else delete x.gauche; }));
+      const haut = el('div', 'cam-row1 tj');
+      haut.append(perso, ...boutons(k.etapes[0].t, () => ((trajet = null), mode(false), change((s) => s.trajets.splice(i, 1)))));
+      const l1 = el('label', 'cam-police');
+      l1.append(el('span', null, 'Vers la gauche'), gauche);
+      const l2 = el('div', 'cam-row4'), pt = el('input'), co = el('input');
+      Object.assign(pt, { type: 'checkbox', checked: !!k.pointilles });
+      Object.assign(co, { type: 'color', value: k.pointilles || '#ffec27', title: 'Couleur des pointillés', disabled: !k.pointilles });
+      pt.onchange = () => poser((x) => { if (pt.checked) x.pointilles = co.value; else delete x.pointilles; });
+      co.onchange = () => poser((x) => (x.pointilles = co.value));
+      const lp = el('label', 'rcheck');
+      lp.append(pt, el('span', null, 'Pointillés'));
+      l2.append(el('span', null, 'Hauteur'), nombre(k, 'hauteur', 'Hauteur du personnage (pixels de l’image)', (v) => poser((x) => (x.hauteur = v)), 5), lp, co);
+      r.append(haut, l1, l2);
+      r.appendChild(el('div', 'cam-row tj head', '<span>t (s)</span><span>x</span><span>y</span>'));
+      k.etapes.forEach((e, n) => {
+        const g = el('div', 'cam-row tj'), p = (cle) => (v) => poser((x) => (x.etapes[n][cle] = v));
+        g.append(nombre(e, 't', 'Temps (secondes)', p('t'), 0.1), nombre(e, 'x', 'Position x (pixels de l’image)', p('x')), nombre(e, 'y', 'Position y (pixels de l’image)', p('y')),
+          ...boutons(e.t, () => poser((x) => x.etapes.splice(n, 1)), k.etapes.length < 2));
+        r.appendChild(g);
+      });
+      const plus = el('button', 'btn cam-plus', 'Ajouter des étapes');
+      plus.onclick = () => { trajet = i; neuf = null; mode('trajet'); rendu(); plus.blur(); };
+      r.appendChild(plus);
+      l.appendChild(r);
+    });
+  }
+  /** Clic en mode trajet : une étape de plus (à l'instant affiché, sinon une seconde après la dernière) */
+  function etapeTrajet(p) {
+    const v = { ...cam() }, k = { x: Math.round(p.x), y: Math.round(p.y) };
+    if (neuf) {
+      k.t = rond(etat.t);
+      trajet = (scene().trajets || []).length;
+      const j = { ...neuf, hauteur: hauteurParDefaut(scene().cles, etat.t), etapes: [k] };
+      neuf = null;
+      change((s) => (s.trajets ||= []).push(j));
+    } else {
+      if (!choisiT()) return mode(false);
+      const der = choisiT().etapes.at(-1).t;
+      k.t = etat.t > der + 0.05 ? rond(etat.t) : rond(der + 1);
+      change((s) => s.trajets[trajet].etapes.push(k));
+    }
+    etat.t = k.t;
+    vue = v; // l'image ne bouge pas sous la souris entre deux clics
+    dessine();
+    root.querySelector('[data-l=trajets] .on')?.scrollIntoView({ block: 'nearest' });
+  }
   function autreEmoji(ic, poser) {
     const i = el('input');
     Object.assign(i, { type: 'text', maxLength: 16, placeholder: '🐉', title: 'Tape ou colle un emoji' });
@@ -284,6 +406,19 @@ function fenetre({ c, m, img }, etat) {
   cv.onpointerdown = (e) => {
     if (e.button) return;
     const p = surImage(e);
+    if (placer === 'trajet') {
+      e.preventDefault();
+      return etapeTrajet(p);
+    }
+    // une étape du trajet choisi : on l'attrape
+    const E = placer ? null : choisiT()?.etapes, ech = W / cv.getBoundingClientRect().width;
+    const q = versEcran(p), i = E ? E.findIndex((k) => { const a = versEcran(k); return Math.hypot(a[0] - q[0], a[1] - q[1]) < 9 * ech; }) : -1;
+    if (i >= 0) {
+      lecture(false);
+      cv.setPointerCapture(e.pointerId);
+      tire = { etape: i, avant: etat.scene, dx: E[i].x - p.x, dy: E[i].y - p.y };
+      return;
+    }
     if (placer) {
       mode(false);
       const n = scene().marqueurs.length;
@@ -300,12 +435,27 @@ function fenetre({ c, m, img }, etat) {
   };
   cv.onpointermove = (e) => {
     if (!tire) return;
+    if (tire.etape !== undefined) {
+      const p = surImage(e);
+      tire.a = { x: Math.round(p.x + tire.dx), y: Math.round(p.y + tire.dy) };
+      etat.scene = structuredClone(tire.avant);
+      Object.assign(etat.scene.trajets[trajet].etapes[tire.etape], tire.a);
+      return dessine();
+    }
     const dx = e.clientX - tire.x, dy = e.clientY - tire.y;
     if (!vue && Math.hypot(dx, dy) < 3) return;
     vue = borne({ ...tire.v, x: tire.v.x - dx * tire.k, y: tire.v.y - dy * tire.k });
     dessine();
   };
-  cv.onpointerup = cv.onpointercancel = () => (tire = null);
+  cv.onpointerup = cv.onpointercancel = () => {
+    const f = tire;
+    tire = null;
+    if (!f?.a) return;
+    etat.scene = f.avant; // l'aperçu du glissé devient une seule étape d'annulation
+    const garde = vue;
+    change((s) => Object.assign(s.trajets[trajet].etapes[f.etape], f.a));
+    vue = garde;
+  };
   cv.addEventListener('wheel', (e) => {
     e.preventDefault();
     lecture(false);
@@ -326,7 +476,17 @@ function fenetre({ c, m, img }, etat) {
         else s.cles.push(k);
       });
     },
-    marqueur: () => mode(!placer),
+    marqueur: () => mode(placer === 'marqueur' ? false : 'marqueur'),
+    async trajet() {
+      if (placer === 'trajet') return mode(false);
+      lecture(false);
+      const id = persos().at(-1)?.id || (await importer());
+      if (!id) return;
+      mode('trajet');
+      trajet = null;
+      neuf = { media: id, pointilles: '#ffec27' };
+      rendu();
+    },
     tout() { lecture(false); vue = { x: m.width / 2, y: m.height / 2, largeur: entiere }; dessine(); },
     undo: () => histo(etat.annuler, etat.refaire),
     redo: () => histo(etat.refaire, etat.annuler),

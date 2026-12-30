@@ -1405,7 +1405,7 @@
  },
  {
   "name": "montage_add",
-  "description": "Ajoute un clip au montage. kind : 'media' (media = id ou nom d'un média importé), 'text' (text, preset : montage_list text_presets), 'shape' (shape, color), 'sticker' (emoji ou autocollant animé), 'color' (fond de couleur), 'effect' (effect : montage_list effects, s'applique à tout ce qui est en dessous), 'sfx' (bruitage : montage_list sfx). Accepte aussi tous les réglages de montage_update.",
+  "description": "Ajoute un clip au montage. kind : 'media' (media = id ou nom d'un média importé), 'text' (text, preset : montage_list text_presets), 'shape' (shape, color), 'sticker' (emoji ou autocollant animé), 'color' (fond de couleur), 'effect' (effect : montage_list effects, s'applique à tout ce qui est en dessous), 'sfx' (bruitage : montage_list sfx). Accepte aussi tous les réglages de montage_update. S'il n'y a pas assez de place à l'endroit demandé, le clip est mis plus loin et la réponse le dit (deplace).",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1712,7 +1712,7 @@
  },
  {
   "name": "montage_camera",
-  "description": "Effet « Caméra » sur un clip IMAGE du montage : la caméra se déplace et zoome sur une grande image, avec des marqueurs qui tombent dessus (carte animée de film). Ajoute l'effet ou le modifie : etapes et marqueurs sont chacun la liste COMPLÈTE (elle remplace l'ancienne) ; une liste absente reste comme elle est. x, y et largeur en pixels de l'image (taille donnée par montage_state) ; t en secondes depuis le début du clip d'origine (il suit la vitesse et les coupes du clip). Mêmes valeurs sur deux étapes = la caméra attend. Vérifie ensuite avec montage_frame_image.",
+  "description": "Effet « Caméra » sur un clip IMAGE du montage : la caméra se déplace et zoome sur une grande image, avec des marqueurs qui tombent dessus et des personnages qui s'y déplacent (carte animée de film). Ajoute l'effet ou le modifie : etapes, marqueurs et trajets sont chacun la liste COMPLÈTE (elle remplace l'ancienne) ; une liste absente reste comme elle est. x, y et largeur en pixels de l'image (taille donnée par montage_state) ; t en secondes depuis le début du clip d'origine (il suit la vitesse et les coupes du clip). Mêmes valeurs sur deux étapes = la caméra attend. Vérifie ensuite avec montage_frame_image.",
   "inputSchema": {
    "type": "object",
    "properties": {
@@ -1752,6 +1752,60 @@
        "x",
        "y",
        "largeur"
+      ]
+     }
+    },
+    "trajets": {
+     "type": "array",
+     "description": "Personnages qui se déplacent sur l'image ([] pour tous les enlever). Ils suivent l'image quand la caméra bouge ou zoome ; vitesse constante entre deux étapes ; ils apparaissent à la première et restent à la dernière. Deux étapes au même endroit = pause (le GIF s'arrête)",
+     "items": {
+      "type": "object",
+      "properties": {
+       "image": {
+        "type": "string",
+        "description": "Nom ou id d'une image ou d'un GIF importé dans le montage, personnage tourné vers la DROITE"
+       },
+       "image_gauche": {
+        "type": "string",
+        "description": "Facultatif : image ou GIF pour aller à gauche. Absent : l'image est retournée toute seule. « aucune » : jamais retournée"
+       },
+       "hauteur": {
+        "type": "number",
+        "minimum": 1,
+        "description": "Hauteur du personnage en pixels de l'image (il grandit avec le zoom). Absente : calculée selon le zoom au départ"
+       },
+       "pointilles": {
+        "type": "string",
+        "description": "Facultatif : couleur #rrggbb des pointillés du chemin déjà parcouru. Absent : pas de pointillés"
+       },
+       "etapes": {
+        "type": "array",
+        "description": "Étapes dans l'ordre du temps ; le point est sous les pieds du personnage",
+        "items": {
+         "type": "object",
+         "properties": {
+          "t": {
+           "type": "number",
+           "description": "Secondes"
+          },
+          "x": {
+           "type": "number"
+          },
+          "y": {
+           "type": "number"
+          }
+         },
+         "required": [
+          "t",
+          "x",
+          "y"
+         ]
+        }
+       }
+      },
+      "required": [
+       "image",
+       "etapes"
       ]
      }
     },

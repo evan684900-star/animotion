@@ -1946,6 +1946,21 @@ export const EN = {
  "Caméra prête ! Lis-la avec Espace, puis clique sur Exporter en haut à droite": "Camera ready! Play it with Space, then click Export at the top right",
  "Police des noms": "Name font",
  "Taille du marqueur": "Marker size",
+ "+ trajet": "+ path",
+ "Un personnage (image ou GIF) qui se déplace sur la carte": "A character (picture or GIF) that moves across the map",
+ "Trajets": "Paths",
+ "Aucun trajet pour l’instant.": "No paths yet.",
+ "Clique sur l’image pour poser chaque étape du trajet, une seconde entre deux. Échap pour finir.": "Click the picture to place each step of the path, one second apart. Esc to finish.",
+ "Images et GIF": "Pictures and GIFs",
+ "Importer une image ou un GIF…": "Import a picture or GIF…",
+ "Personnage": "Character",
+ "Image pour aller vers la gauche": "Picture for moving left",
+ "Vers la gauche": "Moving left",
+ "Retournée toute seule": "Flipped automatically",
+ "Ne pas retourner": "Don’t flip",
+ "Couleur des pointillés": "Dot color",
+ "Hauteur du personnage (pixels de l’image)": "Character height (picture pixels)",
+ "Ajouter des étapes": "Add steps",
  "Durée de la frame": "Duration of frame",
  "frames importées": "frames imported",
  "Exporté :": "Exported:",
@@ -1991,7 +2006,8 @@ export const EN = {
  "clips calés sur le rythme": "clips matched to the beat",
  "Conversion impossible :": "Conversion failed:",
  "frames créées ! Pense à enregistrer (Ctrl+S)": "frames created! Remember to save (Ctrl+S)",
- "Lieu": "Place"
+ "Lieu": "Place",
+ "Trajets :": "Paths:"
 };
 export const EN_PATTERNS = [
  [
@@ -2865,6 +2881,10 @@ export const EN_PATTERNS = [
  [
   "Les étapes doivent être dans l’ordre du temps : l’étape {0} (t = {1}) doit venir après l’étape {2} (t = {3}).",
   "Steps must be in time order: step {0} (t = {1}) must come after step {2} (t = {3})."
+ ],
+ [
+  "Trajets : {0}",
+  "Paths: {0}"
  ],
  [
   "Canevas : {0} ×",

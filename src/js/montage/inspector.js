@@ -257,6 +257,7 @@ function clipPanel(c, count) {
     if (c.type === 'image') {
       const cam = section('Caméra', !!c.camera);
       if (c.camera) cam.appendChild(el('p', 'mt-tip', `Étapes : ${c.camera.cles.length} · Marqueurs : ${c.camera.marqueurs.length}`));
+      if (c.camera?.trajets) cam.appendChild(el('p', 'mt-tip', `Trajets : ${c.camera.trajets.length}`));
       else cam.appendChild(el('p', 'mt-tip', 'Une caméra se déplace et zoome sur l’image, avec des marqueurs qui apparaissent : comme une carte animée dans un film.'));
       const br = el('div', 'mt-btnrow');
       button(br, c.camera ? 'Modifier la caméra…' : 'Ajouter l’effet Caméra…', () => ouvreCamera(c.id));

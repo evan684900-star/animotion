@@ -1,7 +1,7 @@
 import { tr } from '../i18n.js';
 // Mode Montage : opérations d'édition (ajout, découpe, suppression, duplication, vitesse, pistes…)
 import {
-  M, makeClip, makeTrack, TEXT_DEFAULT, clipById, mediaById, freeStart, clipEnd, commit, emitChange, selectedClips,
+  M, makeClip, makeTrack, TEXT_DEFAULT, clipById, mediaById, freeStart, placeLibre, clipEnd, commit, emitChange, selectedClips,
   trackById, clipsOn, kindFor, mediaLength, keyAt, editTarget,
 } from './model.js';
 import { addMedia } from './media.js';
@@ -11,13 +11,13 @@ import { canvasToBytes, makeCanvas } from '../util.js';
 import { toast, confirmDialog } from '../dialogs.js';
 
 const VISUAL_MEDIA = ['video', 'image', 'gif', 'anim', 'color'];
-const freeOn = (trackId, start, dur, ignore = null) => !clipsOn(trackId).some((c) => c.id !== ignore && start < clipEnd(c) - 1e-6 && start + dur > c.start + 1e-6);
+const freeOn = (trackId, start, dur, ignore = null) => Math.abs(placeLibre(trackId, start, dur, ignore).start - start) <= 0.5 / (M.project.fps || 30);
 
 /** Ligne qui accueille un clip : celle demandée si possible, sinon la plus basse libre à cet endroit, sinon une nouvelle */
-export function trackFor(type, preferId = null, start = M.time, dur = 0.5) {
+export function trackFor(type, preferId = null, start = M.time, dur = 0.5, ignoreId = null) {
   const pref = preferId && trackById(preferId);
   if (pref && !pref.locked) return pref;
-  return M.project.tracks.find((t) => !t.locked && freeOn(t.id, start, dur)) || addTrack();
+  return M.project.tracks.find((t) => !t.locked && freeOn(t.id, start, dur, ignoreId)) || addTrack();
 }
 
 function place(c, trackId, start) {
@@ -28,7 +28,7 @@ function place(c, trackId, start) {
   }
   if (start === undefined) start = M.time;
   c.track = trackFor(c.type, trackId, start, c.duration).id;
-  c.start = freeStart(c.track, start, c.duration);
+  Object.assign(c, placeLibre(c.track, start, c.duration));
   M.project.clips.push(c);
   M.sel = new Set([c.id]);
   commit();

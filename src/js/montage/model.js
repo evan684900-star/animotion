@@ -156,6 +156,23 @@ export function freeStart(trackId, start, duration, ignoreId = null) {
   return s;
 }
 
+/**
+ * Comme freeStart, avec une demi-frame de tolérance : un clip qui rentre pile entre deux autres y va, même si un
+ * arrondi le fait dépasser d'un poil. Il est alors recalé sur ses voisins : renvoie { start, duration }, sans chevauchement.
+ */
+export function placeLibre(trackId, start, duration, ignoreId = null) {
+  const tol = 0.5 / (M.project.fps || 30), clips = clipsOn(trackId).filter((c) => c.id !== ignoreId);
+  let s = Math.max(0, start);
+  for (let guard = 0; guard < 500; guard++) {
+    const hit = clips.find((c) => Math.min(s + duration, clipEnd(c)) - Math.max(s, c.start) > Math.max(1e-6, Math.min(tol, duration / 4, c.duration / 4)));
+    if (!hit) break;
+    s = clipEnd(hit);
+  }
+  let a = s, b = s + duration;
+  for (const c of clips) if (a < clipEnd(c) && b > c.start) { if (c.start <= a) a = clipEnd(c); else b = c.start; }
+  return a === s && b === s + duration ? { start: s, duration } : { start: a, duration: b - a };
+}
+
 // ---------------------------------------------------------- historique (instantanés du projet)
 export function resetHistory() {
   M.undo = [];

@@ -755,3 +755,20 @@ Caméra prête ! Lis-la avec Espace, puis clique sur Exporter en haut à droite	
 Police des noms	Name font
 Classique	Classic
 Taille du marqueur	Marker size
++ trajet	+ path
+Un personnage (image ou GIF) qui se déplace sur la carte	A character (picture or GIF) that moves across the map
+Trajets	Paths
+Trajets : {0}	Paths: {0}
+Aucun trajet pour l’instant.	No paths yet.
+Clique sur l’image pour poser chaque étape du trajet, une seconde entre deux. Échap pour finir.	Click the picture to place each step of the path, one second apart. Esc to finish.
+Images et GIF	Pictures and GIFs
+Importer une image ou un GIF…	Import a picture or GIF…
+Personnage	Character
+Image pour aller vers la gauche	Picture for moving left
+Vers la gauche	Moving left
+Retournée toute seule	Flipped automatically
+Ne pas retourner	Don’t flip
+Couleur des pointillés	Dot color
+Pointillés	Dots
+Hauteur du personnage (pixels de l’image)	Character height (picture pixels)
+Ajouter des étapes	Add steps

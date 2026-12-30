@@ -190,7 +190,7 @@ function togglePreview(r) {
 // ---------------------------------------------------------- crédits
 /** Médias en ligne utilisés dans le montage */
 export function usedCredits() {
-  const used = new Set(M.project.clips.map((c) => c.media).filter(Boolean));
+  const used = new Set(M.project.clips.flatMap((c) => [c.media, ...(c.camera?.marqueurs || []).map((k) => k.icone?.media), ...(c.camera?.trajets || []).flatMap((j) => [j.media, j.gauche])]).filter(Boolean));
   return M.project.media.filter((m) => m.credit && used.has(m.id)).map((m) => m.credit);
 }
 export const creditsNeeded = () => usedCredits().filter(needsCredit).length;
